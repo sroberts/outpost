@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outpost — run your own apps from one binary, behind one login</title>
+<meta name="description" content="Outpost is a small Go daemon that supervises the apps you run at home, installs and updates them from GitHub releases with automatic rollback, and puts them behind one login and on your tailnet.">
+<link rel="canonical" href="https://sroberts.github.io/outpost/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#141a21">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Outpost — supervise your own services">
+<meta property="og:description" content="One static binary that keeps your self-hosted apps running, backed up, updated and behind one login. macOS and Linux, no containers.">
+<meta property="og:url" content="https://sroberts.github.io/outpost/">
+<meta property="og:image" content="https://sroberts.github.io/outpost/assets/outpost-header.jpg">
+<meta property="og:image:alt" content="A lighthouse on a dark headland sending beams to four stations, under the word Outpost.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Outpost — supervise your own services">
+<meta name="twitter:description" content="One static binary that keeps your self-hosted apps running, backed up, updated and behind one login.">
+<meta name="twitter:image" content="https://sroberts.github.io/outpost/assets/outpost-header.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="mark" href="./" aria-label="Outpost home"><span class="lamp-dot" aria-hidden="true"></span>outpost</a>
+    <nav aria-label="Sections">
+      <a href="#why">Why</a>
+      <a href="#features">Features</a>
+      <a href="#start">Get started</a>
+      <a href="https://github.com/sroberts/outpost">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-labelledby="pitch">
+  <div class="wrap">
+    <img class="banner" src="assets/outpost-header.jpg" width="1600" height="791"
+      alt="A lighthouse on a dark headland sending beams to four stations, under the word Outpost and the line: supervise your own services.">
+    <div class="hero-text">
+      <h1 id="pitch">Run your own apps from one binary, behind&nbsp;one&nbsp;login.</h1>
+      <div class="hero-side">
+        <p class="lede">You run a handful of apps on a Mac mini or a Linux box. You want them restarted when they crash, backed up, kept up to date and reachable from your phone. That usually means Docker, a reverse proxy, an identity provider and a few cron jobs.</p>
+        <p class="lede">Outpost does it with one TOML file per app and one static binary that is the daemon, the CLI, a terminal dashboard and the login front door.</p>
+        <p class="actions">
+          <a class="btn" href="#start">Get started</a>
+          <a class="btn btn-quiet" href="https://github.com/sroberts/outpost/releases/latest">Latest release</a>
+        </p>
+      </div>
+    </div>
+    <ul class="facts" aria-label="At a glance">
+      <li>v0.9.9</li>
+      <li>macOS &amp; Linux</li>
+      <li>arm64 &amp; amd64</li>
+      <li>pure Go, no cgo</li>
+      <li>MIT</li>
+    </ul>
+  </div>
+</section>
+
+<section id="why" class="band" aria-labelledby="why-h">
+  <div class="wrap">
+    <h2 id="why-h">What makes it different</h2>
+    <p class="section-intro">Four decisions shape Outpost. Each one links to the code that carries it.</p>
+    <ol class="line">
+      <li class="station">
+        <h3>One file to copy onto a machine</h3>
+        <p>The supervisor, CLI, terminal dashboard and login gateway ship as a single statically linked binary. The SQLite driver is pure Go, so there is no cgo and nothing to install on the target. There is no container runtime. Each app runs as a plain process, in its own process group.</p>
+        <p class="cite"><a href="https://github.com/sroberts/outpost/blob/main/go.mod">go.mod</a> · <a href="https://github.com/sroberts/outpost/tree/main/cmd/outpost">cmd/outpost</a></p>
+      </li>
+      <li class="station">
+        <h3>Updates that undo themselves</h3>
+        <p><code>outpost update</code> backs up the app's data, downloads the release and checks it against the release's checksums, then swaps the binary in. It waits for the app's healthcheck to pass twice in a row. If it doesn't, the old binary and manifest go back and the app restarts on them. Outpost updates itself the same way.</p>
+        <p class="cite"><a href="https://github.com/sroberts/outpost/blob/main/cmd/outpost/update.go">cmd/outpost/update.go</a> · <a href="https://github.com/sroberts/outpost/blob/main/cmd/outpost/update_self.go">update_self.go</a></p>
+      </li>
+      <li class="station">
+        <h3>Your apps never write a login page</h3>
+        <p>People sign in once at the portal. Every request an app receives says who sent it, in <code>X-Outpost-User</code> and related headers, plus an Ed25519-signed token that is valid for 60 seconds. Outpost removes any identity headers a client sends before it does anything else, so a caller can't pick who the app thinks it is.</p>
+        <p class="cite"><a href="https://github.com/sroberts/outpost/blob/main/internal/gateway/jwt.go">internal/gateway/jwt.go</a> · <a href="https://github.com/sroberts/outpost/blob/main/internal/auth/keys.go">internal/auth/keys.go</a></p>
+      </li>
+      <li class="station">
+        <h3>A tailnet address per app, with no way around the login</h3>
+        <p>Turn on Tailscale and each app gets a node of its own, at <code>https://yarr.&lt;tailnet&gt;.ts.net</code>. Each node runs in its own child process, so a Tailscale crash ends that node and not the daemon. With the gateway on, a node hands every request to the login first.</p>
+        <p class="cite"><a href="https://github.com/sroberts/outpost/tree/main/internal/tsnet/node">internal/tsnet/node</a> · <a href="https://github.com/sroberts/outpost/blob/main/internal/tsnet/router.go">router.go</a></p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="portal" aria-labelledby="portal-h">
+  <div class="wrap">
+    <h2 id="portal-h">The portal</h2>
+    <p class="section-intro">After signing in you get the apps you're allowed to open, each with its status. A stopped app says why. Admins can start, stop, back up and update an app from their phone. These screenshots come from a real v0.9.9 daemon running three Outpost-ready apps, with Domestique stopped by <code>outpost stop</code>.</p>
+    <div class="shots">
+      <figure class="shot shot-wide">
+        <img src="assets/portal-desktop.png" width="2200" height="1482" loading="lazy"
+          alt="The Outpost portal on a desktop browser. A vertical line runs from a glowing lamp past three apps: Sous and Yarr are running, with CPU, memory and storage figures; Domestique is marked Stopped, Stopped on purpose, with a Start button. Each app has a Manage menu.">
+      </figure>
+      <figure class="shot shot-phone">
+        <img src="assets/portal-phone.png" width="562" height="1200" loading="lazy"
+          alt="The same portal on a phone-sized screen, with the apps stacked along the line and links to Updates, Add an app, Secrets, AI models, Mail and Logs below.">
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="features" class="band" aria-labelledby="features-h">
+  <div class="wrap">
+    <h2 id="features-h">What you get</h2>
+    <div class="groups">
+      <div class="group">
+        <h3>Keeps it running</h3>
+        <dl>
+          <dt>Supervision</dt>
+          <dd>Apps restart after a crash or a failed healthcheck. Backoff doubles up to five minutes, and slow starters get a grace period.</dd>
+          <dt>Start at boot</dt>
+          <dd><code>outpost install</code> writes a launchd job or a systemd unit, so the daemon comes back after a reboot.</dd>
+          <dt>Logs and a dashboard</dt>
+          <dd>Filter any app's output by level, time or text. <code>outpost tui</code> shows every app and its CPU and memory, with controls.</dd>
+        </dl>
+      </div>
+      <div class="group">
+        <h3>Keeps it current</h3>
+        <dl>
+          <dt>Install from GitHub</dt>
+          <dd><code>outpost add owner/repo</code> picks your platform's release asset, checks it against the release's checksums and writes the manifest.</dd>
+          <dt>Update, one app or all</dt>
+          <dd>From the CLI or the portal's Updates page. Outpost checks for new releases once a day and doesn't install anything on its own.</dd>
+          <dt>Backups</dt>
+          <dd>Plain <code>tar.gz</code> archives of each app's data. Schedule them with a launchd or systemd timer, and restore with one command.</dd>
+        </dl>
+      </div>
+      <div class="group">
+        <h3>Makes it reachable</h3>
+        <dl>
+          <dt>Login gateway</dt>
+          <dd>One sign-in for every app at <code>&lt;name&gt;.&lt;domain&gt;</code>, with per-app allow rules for users and groups.</dd>
+          <dt>Tailscale and Funnel</dt>
+          <dd>A tailnet address per app, or none. You can also put just an app's webhook paths on the internet.</dd>
+          <dt>Tokens, secrets and shared services</dt>
+          <dd>Scoped access tokens for scripts and MCP clients. Encrypted secrets handed to the apps that need them. An AI model endpoint, mail and Web Push that apps can share.</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="start" aria-labelledby="start-h">
+  <div class="wrap narrow">
+    <h2 id="start-h">Get started</h2>
+    <p class="section-intro">Releases include static binaries for <code>darwin-arm64</code>, <code>darwin-amd64</code>, <code>linux-arm64</code> and <code>linux-amd64</code>. The steps below are for an Apple Silicon Mac. For another platform, change the last part of the download URL.</p>
+
+    <ol class="steps">
+      <li>
+        <h3>Install the binary</h3>
+        <div class="code"><pre><code>curl -fsSLo outpost https://github.com/sroberts/outpost/releases/latest/download/outpost-darwin-arm64
+chmod +x outpost
+mkdir -p ~/.local/bin &amp;&amp; mv outpost ~/.local/bin/</code></pre></div>
+        <p class="note">This assumes <code>~/.local/bin</code> is on your <code>PATH</code>. Each binary also carries a build provenance attestation, which the GitHub CLI can check:</p>
+        <div class="code"><pre><code>gh attestation verify ~/.local/bin/outpost --owner sroberts</code></pre></div>
+      </li>
+      <li>
+        <h3>Add an app</h3>
+        <div class="code"><pre><code>outpost add sroberts/yarr</code></pre></div>
+        <p class="note">This downloads Yarr's latest release, checks its checksum, and writes <code>~/.outpost/services/yarr.toml</code> with a free port and a data directory.</p>
+      </li>
+      <li>
+        <h3>Run the daemon</h3>
+        <div class="code"><pre><code>outpost serve</code></pre></div>
+        <p class="note">From another shell:</p>
+        <div class="code"><pre><code>outpost list</code></pre></div>
+<pre class="output" aria-label="Example output of outpost list"><samp>NAME  RUNTIME  STATUS   UPTIME  RESTARTS  TAILSCALE  VISIBILITY
+yarr  process  running  1s      0         -          tailnet</samp></pre>
+        <p class="note"><code>outpost serve</code> stays in the foreground, and when it exits it stops every app it started. To start it at login instead, run <code>outpost install --enable</code>.</p>
+      </li>
+    </ol>
+    <p>The <a href="https://github.com/sroberts/outpost#the-login-gateway">login gateway</a> and <a href="https://github.com/sroberts/outpost#tailscale">Tailscale</a> are off until you turn them on. The README covers both, along with the <a href="https://github.com/sroberts/outpost#manifest-schema">manifest schema</a> and the full <a href="https://github.com/sroberts/outpost#cli">CLI</a>.</p>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="apps-h">
+  <div class="wrap narrow">
+    <h2 id="apps-h">Apps ready to run</h2>
+    <p class="section-intro">These projects follow the <a href="https://github.com/sroberts/outpost/blob/main/outpost-service-spec.md">service contract</a> and ship an <code>outpost.toml</code>, so Outpost knows how to run them. Your own app qualifies if it listens on one port, answers a healthcheck and keeps its data in one directory.</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">App</th><th scope="col">What it is</th><th scope="col">Install</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://github.com/sroberts/yarr">Yarr</a></td><td>RSS reader, a fork of nkanaev/yarr</td><td><code>outpost add sroberts/yarr</code></td></tr>
+          <tr><td><a href="https://github.com/sroberts/sous">Sous</a></td><td>Household recipes, with step-by-step cooking and timers</td><td><code>outpost add sroberts/sous</code></td></tr>
+          <tr><td><a href="https://github.com/sroberts/domestique">Domestique</a></td><td>Training log for cycling and lifting</td><td><code>outpost add sroberts/domestique</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Building something new with a coding agent? <a href="https://github.com/sroberts/outpost/blob/main/docs/new-app-with-an-agent.md">This guide</a> walks through it, and a running Outpost serves its own contract at <code>/.well-known/outpost-service-spec.md</code>.</p>
+  </div>
+</section>
+
+<section aria-labelledby="status-h">
+  <div class="wrap narrow">
+    <h2 id="status-h">Where it stands</h2>
+    <p class="section-intro">Outpost is a personal tool first: its author's setup decides what gets built. It is pre-1.0 and changes quickly.</p>
+    <ul class="status">
+      <li><strong>Built and tested:</strong> supervision, the CLI and dashboard, autostart on launchd and systemd, backups, updates with rollback, users, and the login gateway with its catalog.</li>
+      <li><strong>Checked by hand:</strong> Tailscale against a real tailnet, on macOS. Linux under systemd with Tailscale hasn't been tried yet.</li>
+      <li><strong>Not built:</strong> container apps. <code>runtime = "container"</code> is rejected.</li>
+      <li><strong>Trust:</strong> apps run as your user, with no sandbox. Adding one means trusting its author with the machine. <a href="https://github.com/sroberts/outpost#what-outpost-trusts">What Outpost trusts</a> sets out the boundaries.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-row">
+    <p><span class="mark-small">outpost</span> by <a href="https://github.com/sroberts">sroberts</a> · <a href="https://github.com/sroberts/outpost/blob/main/LICENSE">MIT License</a></p>
+    <p><a href="https://github.com/sroberts/outpost">Source</a> · <a href="https://github.com/sroberts/outpost/releases">Releases</a> · <a href="https://github.com/sroberts/outpost/issues">Issues</a></p>
+  </div>
+</footer>
+
+<script>
+document.querySelectorAll('.code').forEach(function (block) {
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'copy';
+  btn.textContent = 'Copy';
+  btn.setAttribute('aria-label', 'Copy command');
+  btn.addEventListener('click', function () {
+    var text = block.querySelector('code').innerText;
+    navigator.clipboard.writeText(text).then(function () {
+      btn.textContent = 'Copied';
+      setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+    }, function () {
+      btn.textContent = 'Press ⌘C';
+    });
+  });
+  block.appendChild(btn);
+});
+</script>
+</body>
+</html>
