@@ -399,6 +399,10 @@ func (m Model) usersPane() string {
 	}
 
 	rows := [][]string{{"NAME", "ROLE", "GROUPS", "STATUS", "LAST SIGN-IN", "SESSIONS"}}
+	keys := ipc.AnyKeys(m.users)
+	if keys {
+		rows[0] = append(rows[0], "KEYS")
+	}
 	for _, u := range m.users {
 		role := "user"
 		if u.Admin {
@@ -419,7 +423,11 @@ func (m Model) usersPane() string {
 		if groups == "" {
 			groups = "-"
 		}
-		rows = append(rows, []string{u.Username, role, groups, status, last, fmt.Sprintf("%d", u.Sessions)})
+		row := []string{u.Username, role, groups, status, last, fmt.Sprintf("%d", u.Sessions)}
+		if keys {
+			row = append(row, u.KeyWords())
+		}
+		rows = append(rows, row)
 	}
 	widths := cellWidths(rows)
 	b.WriteString("    " + headerStyle.Render(joinCells(rows[0], widths)) + "\n")

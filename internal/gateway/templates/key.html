@@ -1,0 +1,35 @@
+{{define "body"}}
+<main class="door">
+<img class="plate" src="{{.Art}}" alt="" width="760" height="243">
+<div class="hub bare">
+<h1>{{.Portal}}</h1>
+<p class="tally">{{.Host}}</p>
+</div>
+<section class="panel" aria-labelledby="key-title">
+<h2 id="key-title">Touch your security key</h2>
+{{if .App}}<p class="lede">to continue to <strong>{{.AppTitle}}</strong></p>{{end}}
+<p>Your password was right. Now insert your security key and touch it, or hold it to the top of your phone.</p>
+{{if .Error}}<p class="error" id="form-error" role="alert">{{.Error}}</p>{{end}}
+<p class="error" data-key-status role="alert" hidden></p>
+<form method="post" action="/login/key" data-keys="get"{{if .KeyOptions}} data-options="{{.KeyOptions}}"{{end}}>
+<input type="hidden" name="action" value="key">
+<input type="hidden" name="assertion" value="">
+<button type="submit" autofocus>Use security key</button>
+</form>
+<p class="hint" data-show="unsupported" hidden>This browser can't use security keys. Use a recovery code below, or sign in from a browser that can, such as a current Safari, Chrome, Firefox or Edge.</p>
+<noscript><p class="hint">Using a security key needs JavaScript, which is off in this browser. Turn it on and reload, or use a recovery code below.</p></noscript>
+<details class="confirm key-fallback"{{if .CodeOpen}} open{{end}}>
+<summary class="pill"><span>Use a recovery code instead…</span></summary>
+<p>If your key isn't with you, type one of the recovery codes you saved when you added it. Each one works once.{{if .CodesLeft}} You have {{.CodesLeft}} left.{{end}}</p>
+<form method="post" action="/login/key">
+<input type="hidden" name="action" value="recovery">
+<label>Recovery code
+<input name="code" class="code-input" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" inputmode="text" placeholder="xxxxx-xxxxx" required>
+</label>
+<button class="plain" type="submit">Sign in with the code</button>
+</form>
+</details>
+<p class="hint">No key and no codes? Whoever runs this Outpost can reset your second factor, and you add a key again. <a href="/login">Sign in as someone else</a></p>
+</section>
+</main>
+{{end}}

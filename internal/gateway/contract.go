@@ -122,9 +122,10 @@ func (g *Gateway) serveCapabilities(w http.ResponseWriter, r *http.Request) {
 		}
 		g.touchAccessToken(pt.token)
 	} else {
-		tok, s, _, ok := g.session(r)
-		// An app's session is for that app, not the portal.
-		if !ok || s.App != "" {
+		tok, s, u, ok := g.session(r)
+		// An app's session is for that app, not the portal, and a session
+		// still waiting for its security key reaches only the account page.
+		if !ok || s.App != "" || g.mustEnrol(u) {
 			// A plain answer rather than the sign-in page: whatever asks
 			// for JSON can't follow it.
 			g.unauthorizedToken(w)

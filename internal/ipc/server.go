@@ -277,7 +277,8 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 			Message: fmt.Sprintf("restored %s from %s", req.Service, archive.Timestamp)}
 
 	case CmdUserAdd, CmdUserPasswd, CmdUserRemove, CmdUserList, CmdUserGroups,
-		CmdUserDisable, CmdUserEnable, CmdUserLogout, CmdUserAdmin, CmdUserSignIns, CmdUserTailnet, CmdAuthRotate:
+		CmdUserDisable, CmdUserEnable, CmdUserLogout, CmdUserAdmin, CmdUserSignIns, CmdUserTailnet, CmdAuthRotate,
+		CmdUser2FAReset, CmdUser2FARequire:
 		return s.dispatchAuth(ctx, req)
 
 	case CmdTokenCreate, CmdTokenList, CmdTokenRevoke, CmdTokenClients, CmdTokenRevokeClient:
@@ -344,9 +345,10 @@ func (s *Server) dispatchAuth(ctx context.Context, req Request) Response {
 		if err != nil {
 			return errorResponse(err)
 		}
+		everyone := s.gateway != nil && s.gateway.Status().Require2FA
 		infos := make([]UserInfo, 0, len(users))
 		for _, u := range users {
-			infos = append(infos, userInfo(u))
+			infos = append(infos, userInfo(u, everyone))
 		}
 		return Response{OK: true, Users: infos}
 	}
@@ -443,6 +445,32 @@ func (s *Server) dispatchAuth(ctx context.Context, req Request) Response {
 			infos = append(infos, SignInInfo{UserAgent: si.UserAgent, IP: si.IP, CreatedAt: si.CreatedAt, LastSeen: si.LastSeen, Apps: si.Apps})
 		}
 		return Response{OK: true, SignIns: infos}
+
+	case CmdUser2FAReset:
+		keys, sessions, tokens, err := s.auth.ResetSecondFactor(u.Username)
+		if err != nil {
+			return errorResponse(err)
+		}
+		s.feed(ctx, gateway.EventTwoFactor, fmt.Sprintf("security keys for %s reset by an admin: %d key(s) and the recovery codes removed, %d sign-in(s) ended",
+			u.Username, keys, sessions))
+		s.tokensRevoked(ctx, tokens, u.Username, "security keys reset")
+		return Response{OK: true, Message: fmt.Sprintf("removed %d security key(s) and the recovery codes for %s, ended %d sign-in(s) and revoked %d access token(s); "+
+			"they sign in with their password next, and add a key again from their account page", keys, u.Username, sessions, tokens)}
+
+	case CmdUser2FARequire:
+		if err := s.auth.SetRequire2FA(u.Username, u.Require2FA); err != nil {
+			return errorResponse(err)
+		}
+		if u.Require2FA {
+			s.feed(ctx, gateway.EventTwoFactor, "a security key is now required of "+u.Username)
+			return Response{OK: true, Message: u.Username + " now needs a security key; until they add one, signing in reaches only their account page"}
+		}
+		s.feed(ctx, gateway.EventTwoFactor, "a security key is no longer required of "+u.Username)
+		msg := u.Username + " no longer needs a security key; any they have still ask to be used"
+		if s.gateway != nil && s.gateway.Status().Require2FA {
+			msg += ". [gateway] require_2fa still requires one of everyone"
+		}
+		return Response{OK: true, Message: msg}
 
 	case CmdUserLogout:
 		n, tokens, err := s.auth.RevokeUserAccess(u.Username)

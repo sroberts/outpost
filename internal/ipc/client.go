@@ -256,6 +256,19 @@ func (c *Client) UserTailnet(username, login string) (string, error) {
 	return resp.Message, err
 }
 
+// User2FAReset removes a user's security keys and recovery codes and ends
+// every session and access token they have.
+func (c *Client) User2FAReset(username string) (string, error) {
+	resp, err := c.do(Request{Command: CmdUser2FAReset, User: &UserRequest{Username: username}})
+	return resp.Message, err
+}
+
+// User2FARequire requires a security key of a user, or stops requiring it.
+func (c *Client) User2FARequire(username string, on bool) (string, error) {
+	resp, err := c.do(Request{Command: CmdUser2FARequire, User: &UserRequest{Username: username, Require2FA: on}})
+	return resp.Message, err
+}
+
 // UserLogout ends every session a user has.
 func (c *Client) UserLogout(username string) (string, error) {
 	resp, err := c.do(Request{Command: CmdUserLogout, User: &UserRequest{Username: username}})

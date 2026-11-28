@@ -259,6 +259,10 @@ func (g *Gateway) logsCaller(w http.ResponseWriter, r *http.Request, what string
 		http.Error(w, "admins only", http.StatusForbidden)
 		return logsAccess{}, false
 	}
+	if g.mustEnrol(u) {
+		http.Error(w, "add a security key on your account page first", http.StatusForbidden)
+		return logsAccess{}, false
+	}
 	return logsAccess{user: u}, true
 }
 

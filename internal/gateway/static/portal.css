@@ -319,6 +319,28 @@ button.small { padding: 0 0.95rem; font-size: 14px; }
 #where > form { margin-top: 0.75rem; }
 #where > .hint { margin-top: 0.4rem; }
 
+/* Security keys. A key's Remove sits at the row's end like a sign-in's
+   Sign out, and opens beneath it across the row. */
+#keys > .hint { margin-top: 0.5rem; }
+#keys h3 { margin: 1.5rem 0 0; font-size: 17px; font-weight: 650; }
+#keys > .confirm { margin-top: 0.75rem; }
+.device > .confirm[open] { flex-basis: 100%; }
+/* What an account still needs, before anything else on the page: porcelain
+   on a beam rule, a requirement rather than an error, so it spends no red. */
+.required {
+  margin: 0.75rem 0 0; padding: 0.15rem 0 0.15rem 0.85rem;
+  border-left: 3px solid var(--beam); color: var(--porcelain); font-weight: 600;
+}
+/* Recovery codes are read back by hand, so they're machine strings: mono,
+   two to a row where there's room, each large enough to copy without a slip. */
+.codes {
+  list-style: none; margin: 1rem 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.5rem 1rem;
+}
+.codes code { font-size: 17px; letter-spacing: 0.04em; color: var(--porcelain); user-select: all; }
+.code-input { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em; }
+.key-fallback { margin-top: 1.25rem; }
+
 @media (min-width: 42rem) {
   :root { --gutter: 28px; }
   h1 { font-size: 32px; }

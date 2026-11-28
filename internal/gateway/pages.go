@@ -15,7 +15,7 @@ import (
 	"github.com/sroberts/outpost/internal/version"
 )
 
-//go:embed templates/*.html static/portal.css static/catalog.js static/poll.js static/return.js static/selfupdate.js static/menus.js static/logs.js static/lighthouse.webp static/push.js static/sw.js static/icon-180.png static/icon-512.png static/glyphs/*.svg
+//go:embed templates/*.html static/portal.css static/catalog.js static/poll.js static/return.js static/selfupdate.js static/menus.js static/logs.js static/keys.js static/lighthouse.webp static/push.js static/sw.js static/icon-180.png static/icon-512.png static/glyphs/*.svg
 var assets embed.FS
 
 const (
@@ -110,7 +110,7 @@ func loadAsset(file string) (*staticAsset, error) {
 
 func loadPages() (pages, error) {
 	p := pages{}
-	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs"} {
+	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "key", "codes"} {
 		t, err := template.New(name).Funcs(template.FuncMap{"lower": strings.ToLower}).
 			ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
@@ -183,6 +183,22 @@ type pageData struct {
 	Consent *consentView
 	// Notify is the account page's Notifications section.
 	Notify *notifyView
+	// Keys is the account page's Security keys panel.
+	Keys *keysView
+	// Restricted marks a user who must add a security key before reaching
+	// anything but their account page, so nothing links them elsewhere.
+	Restricted bool
+	// KeyOptions is the challenge the key page hands the browser, as JSON,
+	// and KeysJS the script that answers it; CodesLeft is how many recovery
+	// codes the user has to fall back on.
+	KeyOptions string
+	KeysJS     string
+	CodesLeft  int
+	CodeOpen   bool // the recovery code form starts open
+	// Codes are new recovery codes, shown the once; FirstKey says they come
+	// with a first key.
+	Codes    []string
+	FirstKey bool
 
 	// Filled in by render for every page.
 	CSS, JS, PollJS, Art string // the assets' versioned URLs
@@ -227,12 +243,12 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 	d.Version = version.Get().Version
 	d.Page = name
 	d.TouchIcon = icon180URL
-	if g.push != nil && d.Who != "" {
+	if g.push != nil && d.Who != "" && !d.Restricted {
 		d.PushJS, d.PushKey = pushJSURL, g.push.PublicKey()
 	}
 	// Every page an admin sees links to the same places, from the same list
 	// at its foot, so getting from one to another never goes through home.
-	if d.Admin && d.Who != "" {
+	if d.Admin && d.Who != "" && !d.Restricted {
 		d.UpdatesLink = g.updater != nil
 		d.AddLink = g.adder != nil
 		d.SecretsLink = g.secrets != nil

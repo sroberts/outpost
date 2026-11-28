@@ -363,6 +363,12 @@ The one page that leaves the 40rem measure: at the breakpoint it, its rail and i
 ### Updates
 The page answers "what can I update?" before listing anything: a summary line (how many apps have a newer release, when that was checked) with a quiet pill to check again, and, with two or more waiting, an **Update all** pill (porcelain outline, 600 weight) that confirms like every other update. Rows are ordered by need: apps with a release waiting, running or queued; then Outpost; then apps whose check failed (14px Signal Red Ink, not bold, since nothing is down); then an "Up to date" group, a single line each with name and installed release. A finished update reads "Updated from vX" with the raw output behind "What happened".
 
+### Security keys
+The account page's **Security keys** panel follows the sign-ins list: each key a row (name, then "Added … · Last used …" in 14px dim), with a **Remove…** danger pill that opens a `details.confirm` holding the current password and the red ghost button "Remove <name>". The recovery-code count is a hint line with its own **New recovery codes…** confirm (password, then an outline button). Adding a key is a plain form (name, current password, one porcelain button) driven by `keys.js`; an error from the browser or the password check appears above it in the error style.
+- **Requirement callout:** when an account must add a key and has none, the panel moves to the top of the page and opens with one porcelain, 600-weight sentence on a 3px Beam Teal left rule. It is a requirement, not a failure, so it spends no red, and it is the only place the rule-and-text callout is used. Nothing else on such a page links away: the places list, Back to apps and notifications are left out.
+- **Recovery codes** are machine strings read back by hand: 17px porcelain mono with slight tracking, in a grid two or more across, each selectable whole. They are shown once, on their own page, with one onward button.
+- **The key page** is a door page like sign-in (plate, bare hub): "Touch your security key", one porcelain **Use security key** button, and a **Use a recovery code instead…** confirm pill holding a mono code field and an outline button.
+
 ### Filter
 Once the line is long, a "Filter apps" search field appears above it; it is present in the markup hidden and revealed by the one external script, so the page works without it.
 

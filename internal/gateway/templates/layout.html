@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="{{.TouchIcon}}">
 {{if .Who}}<script src="{{.MenusJS}}" defer></script>{{end}}
 {{if .PushJS}}<script src="{{.PushJS}}" defer></script>{{end}}
+{{if .KeysJS}}<script src="{{.KeysJS}}" defer></script>{{end}}
 </head>
 <body{{if .PushKey}} data-push-key="{{.PushKey}}"{{end}}>
 {{template "body" .}}

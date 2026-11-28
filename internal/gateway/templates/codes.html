@@ -1,0 +1,15 @@
+{{define "body"}}
+{{template "rail" .}}
+<main class="page">
+<h1>Save your recovery codes</h1>
+<p class="lede">{{if .FirstKey}}Your security key is added. {{end}}If your key is ever lost or not to hand, each of these codes signs you in once in its place. This is the only time they're shown.</p>
+<section class="panel" aria-labelledby="codes-title">
+<h2 id="codes-title">Recovery codes</h2>
+<ol class="codes">
+{{range .Codes}}<li><code>{{.}}</code></li>
+{{end}}</ol>
+<p class="hint">Keep them somewhere safe and apart from your key: a password manager, or printed and put away. {{if not .FirstKey}}The codes you had before no longer work. {{end}}Making new ones from your account page replaces these.</p>
+<p class="onward"><a class="button" href="/account?codes=saved#keys">I've saved them</a></p>
+</section>
+</main>
+{{end}}

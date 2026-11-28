@@ -1,10 +1,11 @@
 {{define "body"}}
 {{template "rail" .}}
 <main class="page">
-<p class="back"><a href="{{.Home}}">Back to apps</a></p>
-<h1>Account</h1>
+{{if not .Restricted}}<p class="back"><a href="{{.Home}}">Back to apps</a></p>
+{{end}}<h1>Account</h1>
 <p class="lede">Signed in as <strong>{{.Who}}</strong>{{if ne .Who .Username}}, username <code>{{.Username}}</code>{{end}}.{{if .Admin}} As an admin you can open every app.{{end}}</p>
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+{{if .Restricted}}{{template "keys" .}}{{end}}
 {{if .SignIns}}<section class="panel" aria-labelledby="where-title" id="where">
 <h2 id="where-title">Where you're signed in</h2>
 <p class="hint">Signing out a device also signs it out of every app it opened.</p>
@@ -80,7 +81,8 @@
 </form>
 {{if .Counts}}<p class="hint">{{.Counts}}</p>{{end}}
 </section>
-{{end}}<section class="panel" aria-labelledby="pw">
+{{end}}{{if not .Restricted}}{{template "keys" .}}{{end}}
+<section class="panel" aria-labelledby="pw">
 <h2 id="pw">Change password</h2>
 {{if .Error}}<p class="error" id="form-error" role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="/account#pw">
@@ -113,3 +115,63 @@
 </section>
 </main>
 {{end}}
+{{define "keys"}}{{with .Keys}}<section class="panel" aria-labelledby="keys-title" id="keys">
+<h2 id="keys-title">Security keys</h2>
+{{if .Missing}}<p class="required" role="status">Your account needs a security key. Until you add one here, you can't open apps or other pages; this page is all you can reach.</p>
+{{else if .Required}}<p class="hint">Your account needs a security key to sign in.</p>
+{{end}}<p class="hint">A security key, such as a YubiKey, or a passkey on this device, is asked for after your password every time you sign in here. Someone who learns your password still can't get in without it.</p>
+{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+{{if .Error}}<p class="error" id="keys-error" role="alert">{{.Error}}</p>{{end}}
+{{if .Keys}}<ul class="devices">
+{{range .Keys}}<li class="device">
+<div class="body">
+<span class="device-name">{{.Name}}</span>
+<p class="device-meta">Added {{.Added}} · {{.Used}}</p>
+</div>
+<details class="confirm"><summary class="pill danger"><span>Remove…</span></summary>
+<p>{{.Name}} stops working here at once.{{if eq (len $.Keys.Keys) 1}} It's your only key, so your recovery codes go with it.{{end}}</p>
+<form method="post" action="/account#keys">
+<input type="hidden" name="action" value="key-remove">
+<input type="hidden" name="id" value="{{.ID}}">
+<input type="hidden" name="username" value="{{$.Username}}" autocomplete="username">
+<label>Current password
+<input name="current" type="password" autocomplete="current-password" required>
+</label>
+<button class="ghost" type="submit">Remove {{.Name}}</button>
+</form>
+<noscript><p class="hint">Tap Remove… again to cancel.</p></noscript>
+</details>
+</li>
+{{end}}</ul>
+<p class="hint">{{.CodesLeft}} of 10 recovery codes left.{{if lt .CodesLeft 4}} Make new ones before they run out.{{end}}</p>
+<details class="confirm"><summary class="pill"><span>New recovery codes…</span></summary>
+<p>Ten new codes replace the ones you have, which stop working.</p>
+<form method="post" action="/account#keys">
+<input type="hidden" name="action" value="codes-new">
+<input type="hidden" name="username" value="{{$.Username}}" autocomplete="username">
+<label>Current password
+<input name="current" type="password" autocomplete="current-password" required>
+</label>
+<button class="plain" type="submit">Make new recovery codes</button>
+</form>
+<noscript><p class="hint">Tap New recovery codes… again to cancel.</p></noscript>
+</details>
+{{end}}<h3>Add a security key</h3>
+<p class="error" data-key-status role="alert" hidden></p>
+<form method="post" action="/account#keys" data-keys="create" data-begin="/account/keys/begin">
+<input type="hidden" name="action" value="key-add">
+<input type="hidden" name="credential" value="">
+<input type="hidden" name="username" value="{{$.Username}}" autocomplete="username">
+<label>Name <span class="hint">so you can tell your keys apart</span>
+<input name="name" value="{{.Name}}" maxlength="64" placeholder="YubiKey on my keyring" autocomplete="off">
+</label>
+<label>Current password
+<input name="current" type="password" autocomplete="current-password" required{{if .Error}} aria-describedby="keys-error"{{end}}>
+</label>
+<button type="submit">Add security key</button>
+</form>
+<p class="hint" data-show="unsupported" hidden>This browser can't add security keys. Try a current Safari, Chrome, Firefox or Edge.</p>
+<noscript><p class="hint">Adding a key needs JavaScript, which is off in this browser.</p></noscript>
+<p class="hint">Your browser asks next: insert the key and touch it, or confirm with this device. Keys work at {{$.Host}} only.{{if not .Keys}} Adding your first key gives you recovery codes to save.{{end}}</p>
+</section>
+{{end}}{{end}}

@@ -494,6 +494,10 @@ outpost user sessions <name>     where the user is signed in
 outpost user logout <name>       end every session and access token the user has
 outpost user tailnet <name> <login>|off
                                  link a Tailscale login to the user, for tcp forwards
+outpost user 2fa require|unrequire <name>
+                                 require a security key of the user, or stop
+outpost user 2fa reset <name>    remove the user's security keys and recovery codes
+                                 and end every session and access token they have
 outpost token create <user> [--name N] [--app A]... [--expires 90d]
                                  make an access token; prints the secret once
 outpost token list [<user>]      access tokens: scope, expiry and last use
@@ -806,6 +810,7 @@ enabled  = false
 |---|---|---|
 | `tailscale.enabled` | see below | Whether services get a Tailscale identity |
 | `tailscale.auth_key` | — | Registers nodes unattended; `TS_AUTHKEY` wins over it |
+| `gateway.require_2fa` | `false` | Everyone signs in with a [security key](#security-keys) after their password; needs an https `public_url`, or `http://localhost` |
 
 New installs start with Tailscale off: the first command to create
 `~/.outpost` writes `enabled = false`, and `outpost install` asks (see
@@ -1137,6 +1142,7 @@ public_url = "https://outpost.example"   # the portal, as browsers see it
 # trusted_proxies = ["127.0.0.1/32", "::1/128"] # may set X-Forwarded-*
 # allow_insecure  = false                # see below
 # tailscale_name  = "outpost"            # the portal's own tailnet node; see below
+# require_2fa     = false                # everyone needs a security key; see Security keys
 ```
 
 With Tailscale on, that is all the setup it needs: each app is served at its
@@ -1223,8 +1229,10 @@ gateway, it can be turned off with `tailscale serve reset`.
 What the gateway decides goes in the activity feed, and `outpost gateway
 activity` shows it: who signed in or out and from which address, failed and
 throttled sign-ins, refused apps, password changes, use of the setup link,
-access tokens created, revoked and rejected, and updates, starts, stops,
-restarts and backups done from the portal.
+security keys added, removed, used and refused, recovery codes used and
+replaced, an admin's reset or requirement of a user's keys, access tokens
+created, revoked and rejected, and updates, starts, stops, restarts and
+backups done from the portal.
 A failure is recorded the first time; repeats of the same one within ten
 minutes become a single line, such as
 `4 more failed sign-ins for "alice" from 192.0.2.7 since 21:14`. Throttled
@@ -1238,7 +1246,7 @@ After signing in, the portal lists the apps you can open as stations on one
 line, running apps first. An app that isn't up shows why ("Stopped after 3
 crashes", "Stopped on purpose"), and an admin also sees the `outpost status`
 command to look closer. Past a dozen apps a filter appears. The account page
-lists where you're signed in (the browser and system, when and from which
+adds and removes [security keys](#security-keys), and lists where you're signed in (the browser and system, when and from which
 address you signed in, roughly when you were last active, and the apps you
 opened there), and signs out any one of those devices, or every one but the
 one you're using, along with every app they opened. It also changes your
@@ -1313,6 +1321,60 @@ public_paths = ["/webhook/*", "/feed.xml"] # served without a login
   error unless `subdomain` or `hostname` gives it an address.
 
 Not built yet: app icons. The catalog marks each app with its station.
+
+### Security keys
+
+Anyone can add a security key, such as a YubiKey or any FIDO2 key, or a
+passkey on their phone or computer, as a second step after their password.
+It works by WebAuthn, so it is tied to the portal's address and a look-alike
+site can't use it; nothing is fetched from Yubico or anywhere else to check
+one.
+
+**Adding one.** On the account page, **Security keys** takes a name for the
+key and your current password, then asks the browser, which asks you to
+touch the key or confirm with the device. Add as many as you carry, and
+remove one with your password. The page lists each key, when it was added and
+when it was last used.
+
+**Signing in** with a key enrolled takes the password first, then a page
+that asks you to touch the key. No session exists until the key answers, so
+a password on its own reaches nothing. The second step lasts five minutes,
+and wrong keys count against the same throttle as wrong passwords. A key
+whose signature counter goes backwards is refused and recorded in the
+activity feed, because that is what a copy of a key looks like.
+
+**Recovery codes.** Adding your first key shows ten recovery codes, once.
+Each signs you in once in place of the key, from the same page. Only hashes
+of them are kept, and the account page says how many are left and makes a
+new set (your password again), which replaces the old. Removing your last
+key removes the codes with it. With the key and the codes both gone, an
+admin runs `outpost user 2fa reset <name>`: it removes the user's keys and
+codes and, as a password change does, ends every session, access token and
+connected client they have. They sign in with their password and add a key
+again.
+
+**Requiring one.** `require_2fa = true` under `[gateway]` requires a key of
+everyone; `outpost user 2fa require <name>` requires it of one user, and
+`unrequire` stops. Someone required to have a key who has none yet still
+signs in with their password, but that session reaches only their account
+page, to add one: the catalog, apps, the sign-in handoff to an app, the admin
+pages and Outpost's own API all send them there or say why not. Once they've
+added a key they sign in with it like anyone else. `outpost user list` shows
+each user's keys, and whether one is required, once anyone has one or must.
+
+**What it doesn't cover.** Access tokens are their own credential and need
+no key. [Raw TCP forwards](#raw-tcp-forwards) are let in by the device's
+Tailscale login, not a portal sign-in, so they don't ask for one either.
+
+**The portal's address.** A key belongs to the portal's host, `public_url`
+without its port, and works there only. The portal is only served at that
+host, so that is where every sign-in happens. Changing `public_url` to another
+host leaves every key behind: sign in with a recovery code, or have an admin
+reset you, then add your keys again.
+
+**Plain http.** Browsers only let a page use a key in a secure context:
+`https://`, or `http://localhost`. A plain-http `public_url` on any other host
+can't use keys at all, so Outpost refuses `require_2fa = true` with one.
 
 ### Access tokens
 
@@ -1921,6 +1983,10 @@ it is the email of the one user with no link of their own:
 outpost user tailnet scott scott@github   # a login that isn't an email
 outpost user tailnet scott off            # back to matching by email
 ```
+
+This is the device's Tailscale login, not a portal sign-in, so a
+[security key](#security-keys) is never asked for here, even of a user
+required to have one.
 
 The service gets the connection as it came, from `127.0.0.1`, with no idea
 who is calling: there is no header to put an identity in. It still has to

@@ -43,6 +43,10 @@ type Gateway struct {
 	// so public_url answers on the tailnet. public_url's host must then be
 	// <tailscale_name>.<tailnet>. Needs Tailscale on.
 	TailscaleName string `toml:"tailscale_name"`
+	// Require2FA requires everyone to sign in with a security key after
+	// their password. Someone without one yet can reach only their account
+	// page until they add one.
+	Require2FA bool `toml:"require_2fa"`
 }
 
 // ListenAddr is Listen, or the default.
@@ -160,6 +164,10 @@ func (g Gateway) validate() error {
 				g.TailscaleName, g.TailscaleName, u.Hostname())
 		}
 	}
+	if g.Require2FA && u.Scheme == "http" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
+		return fmt.Errorf("require_2fa needs an https public_url: browsers only let a page use a security key "+
+			"in a secure context, which plain http is only on localhost, so nobody could sign in at %q", g.PublicURL)
+	}
 	if u.Scheme == "http" && !isLoopbackHost(host) && !g.AllowInsecure {
 		return fmt.Errorf("public_url is plain http and listen %q is reachable from the network, so passwords "+
 			"would cross it in clear; use https, listen on loopback behind something that terminates TLS, "+
@@ -247,6 +255,10 @@ func (g Gateway) render(b *strings.Builder) {
 	}
 	if g.AllowInsecure {
 		b.WriteString("allow_insecure = true\n")
+	}
+	if g.Require2FA {
+		b.WriteString("# Everyone signs in with a security key after their password.\n")
+		b.WriteString("require_2fa = true\n")
 	}
 	b.WriteString("# Give the portal its own tailnet node by this name, so public_url\n")
 	b.WriteString("# (https://<name>.<tailnet>.ts.net) answers on the tailnet. Needs Tailscale on.\n")
