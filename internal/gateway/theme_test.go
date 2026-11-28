@@ -3,6 +3,7 @@ package gateway
 import (
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func useTheme(t *testing.T, h *harness, name, mode string) theme.Theme {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.g.theme = newThemeFiles(th)
+	h.g.setTheme(th)
 	return th
 }
 
@@ -63,7 +64,7 @@ func TestTheme_RevalidatesByETag(t *testing.T) {
 		t.Errorf("status %d; want 304", again.StatusCode)
 	}
 	// The portal links it by hash, which names these bytes for good.
-	pinned := h.get(h.client(false), portal+h.g.theme.cssURL)
+	pinned := h.get(h.client(false), portal+h.g.currentTheme().cssURL)
 	if cc := pinned.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Errorf("Cache-Control %q for the hashed link", cc)
 	}
@@ -117,7 +118,7 @@ func TestTheme_PortalPagesLinkIt(t *testing.T) {
 	useTheme(t, h, "paper", theme.ModeAuto)
 	body, _ := io.ReadAll(h.get(h.client(false), portal+"/login").Body)
 	page := string(body)
-	themeAt, cssAt := strings.Index(page, h.g.theme.cssURL), strings.Index(page, cssURL)
+	themeAt, cssAt := strings.Index(page, h.g.currentTheme().cssURL), strings.Index(page, cssURL)
 	if themeAt < 0 || cssAt < 0 || themeAt > cssAt {
 		t.Errorf("theme linked at %d, portal.css at %d; want the theme first", themeAt, cssAt)
 	}
@@ -132,5 +133,118 @@ func TestTheme_PortalPagesLinkIt(t *testing.T) {
 	body, _ = io.ReadAll(h.get(h.client(false), portal+"/login").Body)
 	if !strings.Contains(string(body), `<meta name="color-scheme" content="dark">`) || !strings.Contains(string(body), `<meta name="theme-color" content="#141a21">`) {
 		t.Error("the default theme's page isn't night, as it always was")
+	}
+}
+
+// fakeThemes stands in for the daemon's themeChoice.
+type fakeThemes struct {
+	picked     bool
+	name, mode string
+	by         string
+}
+
+func (f *fakeThemes) Choose(name, mode, by string) (theme.Theme, error) {
+	t, err := theme.Resolve(name, mode, nil, nil)
+	if err != nil {
+		return t, err
+	}
+	f.picked, f.name, f.mode, f.by = true, name, mode, by
+	return t, nil
+}
+
+func (f *fakeThemes) Reset() (theme.Theme, error) {
+	f.picked = false
+	return theme.Default(), nil
+}
+
+func (f *fakeThemes) FromPortal() (string, bool) { return f.mode, f.picked }
+
+func themeHarness(t *testing.T) (*harness, *fakeThemes, *http.Client) {
+	t.Helper()
+	h := newHarness(t)
+	f := &fakeThemes{}
+	h.g.themes = f
+	h.addUser(auth.User{Username: "root", Admin: true})
+	h.addUser(auth.User{Username: "alice"})
+	c := h.client(false)
+	h.login(c, "root", "", "/")
+	return h, f, c
+}
+
+// An admin's pick is served at once, on the portal and on every app's host,
+// with no restart, and lands in the activity feed.
+func TestThemePage_PickTakesEffectAtOnce(t *testing.T) {
+	h, f, c := themeHarness(t)
+	page, _ := io.ReadAll(h.get(c, portal+"/theme").Body)
+	if !strings.Contains(string(page), `value="night" checked`) || !strings.Contains(string(page), swatchURL) {
+		t.Fatalf("the page doesn't show night in use, or lacks its previews:\n%s", page)
+	}
+
+	resp := h.post(c, portal+"/theme", portal, url.Values{"action": {"choose"}, "name": {"terminal"}, "mode": {"light"}})
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/theme?done=saved" {
+		t.Fatalf("status %d, Location %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if f.name != "terminal" || f.mode != "light" || f.by != "root" {
+		t.Errorf("kept %+v", f)
+	}
+	css, _ := io.ReadAll(h.get(h.client(false), yarr+themeCSSPath).Body)
+	if !strings.Contains(string(css), `"terminal", mode light`) {
+		t.Errorf("an app's host still serves:\n%s", css)
+	}
+
+	resp = h.post(c, portal+"/theme", portal, url.Values{"action": {"reset"}})
+	if resp.Header.Get("Location") != "/theme?done=reset" || f.picked {
+		t.Errorf("reset: %q, picked %v", resp.Header.Get("Location"), f.picked)
+	}
+	css, _ = io.ReadAll(h.get(h.client(false), portal+themeCSSPath).Body)
+	if !strings.Contains(string(css), `"night"`) {
+		t.Errorf("after a reset the portal serves:\n%s", css)
+	}
+}
+
+func TestThemePage_RefusesABadPick(t *testing.T) {
+	h, f, c := themeHarness(t)
+	resp := h.post(c, portal+"/theme", portal, url.Values{"action": {"choose"}, "name": {"nope"}})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("status %d; want 400", resp.StatusCode)
+	}
+	if f.picked || h.g.currentTheme().t.Name != "night" {
+		t.Error("a bad pick changed the theme")
+	}
+}
+
+func TestThemePage_AdminsOnly(t *testing.T) {
+	h, f, _ := themeHarness(t)
+	c := h.client(false)
+	h.login(c, "alice", "", "/")
+	if resp := h.get(c, portal+"/theme"); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("GET status %d; want 403", resp.StatusCode)
+	}
+	h.post(c, portal+"/theme", portal, url.Values{"action": {"choose"}, "name": {"paper"}})
+	if f.picked {
+		t.Error("a non-admin's pick was kept")
+	}
+}
+
+func TestThemePage_RefusesCrossOrigin(t *testing.T) {
+	h, f, c := themeHarness(t)
+	h.post(c, portal+"/theme", "https://evil.example", url.Values{"action": {"choose"}, "name": {"paper"}})
+	if f.picked {
+		t.Error("a cross-origin pick was kept")
+	}
+}
+
+// Without a chooser there's no page, and no link to one.
+func TestThemePage_AbsentWithoutAChooser(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(auth.User{Username: "root", Admin: true})
+	c := h.client(false)
+	h.login(c, "root", "", "/")
+	if resp := h.get(c, portal+"/theme"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("status %d; want 404", resp.StatusCode)
+	}
+	body, _ := io.ReadAll(h.get(c, portal+"/").Body)
+	if strings.Contains(string(body), `href="/theme"`) {
+		t.Error("the places list links a page that isn't there")
 	}
 }

@@ -111,7 +111,7 @@ func loadAsset(file string) (*staticAsset, error) {
 
 func loadPages() (pages, error) {
 	p := pages{}
-	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs"} {
+	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "theme"} {
 		t, err := template.New(name).Funcs(template.FuncMap{"lower": strings.ToLower}).
 			ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
@@ -206,6 +206,10 @@ type pageData struct {
 	ThemeLight, ThemeDark string
 	ThemeAuto             bool
 	ThemeColor            string // the one colour, when the mode is fixed
+	// SwatchCSS previews every preset, on the Theme page only.
+	SwatchCSS string
+	Theme     *themeView
+	ThemeLink bool
 }
 
 // specRelease is a version that names a release tag; anything else (a dev
@@ -229,10 +233,11 @@ func specLink(v string) string {
 func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, name string, d pageData) {
 	d.CSS, d.JS, d.PollJS, d.Art, d.SelfJS, d.MenusJS, d.ReturnJS = cssURL, jsURL, pollURL, artURL, selfURL, menusURL, returnURL
 	d.LogsJS = logsJSURL
-	d.ThemeCSS, d.ColorScheme = g.theme.cssURL, g.theme.colorSchemeTag
-	d.ThemeLight, d.ThemeDark = g.theme.colorLight, g.theme.colorDark
-	d.ThemeAuto = g.theme.t.Mode == theme.ModeAuto
-	d.ThemeColor = g.theme.primaryColor()
+	th := g.currentTheme()
+	d.ThemeCSS, d.ColorScheme = th.cssURL, th.colorSchemeTag
+	d.ThemeLight, d.ThemeDark = th.colorLight, th.colorDark
+	d.ThemeAuto = th.t.Mode == theme.ModeAuto
+	d.ThemeColor = th.primaryColor()
 	d.Portal = g.cfg.PortalName()
 	d.Host = strings.TrimPrefix(strings.TrimPrefix(g.portalOrigin, "https://"), "http://")
 	d.Home = g.portalLink()
@@ -251,6 +256,7 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 		d.AILink = g.ai != nil
 		d.MailLink = g.mail != nil
 		d.LogsLink = g.logs != nil
+		d.ThemeLink = g.themes != nil
 		d.SpecLink = specLink(d.Version)
 	}
 	var buf bytes.Buffer

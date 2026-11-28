@@ -4,7 +4,7 @@ Every app on an Outpost has its own look, and so does the portal. This is
 the design for one theme, chosen by the operator, that the portal and every
 app that opts in share. The app's side will be `outpost-service-spec.md` §18.
 
-Status: built, except the portal's theme picker (see the end).
+Status: built.
 
 ## Decisions
 
@@ -94,9 +94,19 @@ The portal serves the same two files at the same paths.
   covers it, so a running daemon with an older theme reads as stale, as with
   the log level. Apps revalidate `theme.css` by ETag, so they pick up the
   change on their next load.
-- Not yet built: a picker in the portal. It needs the portal to write
-  `config.toml` and the gateway to swap its theme live, neither of which it
-  does for any setting today.
+- The portal's Theme page lets an admin pick a preset and a mode, with a
+  light and dark preview of each (`theme-swatches.css`, generated from the
+  presets, since the CSP refuses inline styles). The pick takes effect at
+  once: the gateway holds the rendered theme in an atomic pointer and swaps
+  it.
+- The pick is kept in `~/.outpost/portal-theme.json`, not written into
+  `config.toml`. `config.Save` re-renders the whole file, which would drop
+  the operator's comments (and, today, `[log]`, which `Render` doesn't
+  write). It follows the Internet access page's precedent: the portal's
+  choice wins over the hand-written one, and can be forgotten to fall back
+  to it. The file's token overrides apply over whichever preset is picked.
+  A pick that no longer resolves (say, a preset a downgrade lacks) is
+  reported at start and set aside, rather than keeping the gateway down.
 
 ## Build order
 
@@ -110,4 +120,4 @@ The portal serves the same two files at the same paths.
    in `layout.html`, and set `color-scheme` and `theme-color` from the theme.
 5. Spec §18 with a copy-paste snippet. DESIGN.md rule rewrite. README
    section.
-6. Later: the portal picker.
+6. The portal's Theme page, and the pick kept beside `config.toml`.

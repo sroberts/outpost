@@ -237,3 +237,47 @@ func (t Theme) ThemeColor(dark bool) string {
 	}
 	return t.Light["bg"]
 }
+
+// descriptions say in a few words what each preset is like, for the portal's
+// picker.
+var descriptions = map[string]string{
+	"night":    "Enamel night and a teal line: Outpost's own.",
+	"paper":    "Bright and airy, a calm blue, soft corners.",
+	"graphite": "Dense and cool, a violet accent, tight corners.",
+	"ledger":   "Neutral greys and a clear blue, for reading lists all day.",
+	"terminal": "Monospace everywhere, phosphor green, square corners.",
+}
+
+// Describe is a preset's description, or "" for a name that isn't one.
+func Describe(name string) string { return descriptions[name] }
+
+// DefaultMode is the mode a preset takes when none is chosen, or "" for a
+// name that isn't one.
+func DefaultMode(name string) string { return presets[name].mode }
+
+// swatchTokens are what a preview needs: enough to recognise a theme by.
+var swatchTokens = []string{"bg", "surface", "rule", "text", "text-dim", "accent", "focus", "danger", "font-sans", "radius"}
+
+// SwatchCSS is a stylesheet that previews every preset, in both renditions
+// and without anyone's overrides, as --sw-* properties on an element with
+// data-sw="<name>-<light|dark>". It's a file because the portal's CSP refuses
+// inline styles.
+func SwatchCSS() string {
+	var b strings.Builder
+	b.WriteString("/* Outpost theme previews, for the portal's picker. */\n")
+	for _, name := range Names() {
+		p := presets[name]
+		for _, which := range []string{ModeLight, ModeDark} {
+			r := p.with(p.light)
+			if which == ModeDark {
+				r = p.with(p.dark)
+			}
+			fmt.Fprintf(&b, "[data-sw=\"%s-%s\"] {", name, which)
+			for _, k := range swatchTokens {
+				fmt.Fprintf(&b, " --sw-%s: %s;", k, r[k])
+			}
+			b.WriteString(" }\n")
+		}
+	}
+	return b.String()
+}

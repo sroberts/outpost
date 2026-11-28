@@ -188,3 +188,25 @@ func luminance(t *testing.T, hex string) float64 {
 	}
 	return 0.2126*ch[0] + 0.7152*ch[1] + 0.0722*ch[2]
 }
+
+func TestEveryPresetIsDescribed(t *testing.T) {
+	for _, n := range Names() {
+		if Describe(n) == "" || DefaultMode(n) == "" {
+			t.Errorf("%s has no description or default mode", n)
+		}
+	}
+}
+
+func TestSwatchCSS_PreviewsEveryRendition(t *testing.T) {
+	css := SwatchCSS()
+	for _, n := range Names() {
+		for _, m := range []string{"light", "dark"} {
+			if !strings.Contains(css, `[data-sw="`+n+`-`+m+`"]`) {
+				t.Errorf("no preview for %s-%s", n, m)
+			}
+		}
+	}
+	if strings.Count(css, "--sw-bg:") != 2*len(Names()) {
+		t.Errorf("want one --sw-bg per rendition:\n%s", css)
+	}
+}

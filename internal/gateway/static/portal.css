@@ -39,6 +39,7 @@
   --g-download: url("/.outpost/static/glyphs/download.svg");
   --g-down: url("/.outpost/static/glyphs/down.svg");
   --g-filter: url("/.outpost/static/glyphs/filter.svg");
+  --g-theme: url("/.outpost/static/glyphs/theme.svg");
   scrollbar-color: var(--rule) var(--night);
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -907,3 +908,33 @@ label.check input {
 #notify h3 { margin: 1.5rem 0 0.5rem; font-size: 15px; font-weight: 550; }
 #notify .devices + form { margin-top: 0.75rem; }
 #notify fieldset.apps + button { margin-top: 0.75rem; }
+
+/* Theme: each preset is a row with a radio, a light and a dark swatch drawn
+   in that preset's own tokens (from the generated theme-swatches.css), and
+   its name and description. The swatch is a tiny Service Line: ground, a
+   line in the accent with the focus colour as its lamp, and ink. */
+.places a[href="/theme"] { --glyph: var(--g-theme); }
+.theme-page fieldset.models { margin-top: 0.5rem; }
+.theme-page label.check { align-items: center; padding: 0.35rem 0; }
+.theme-text { display: grid; gap: 0.1rem; min-width: 0; }
+.theme-name { font-weight: 650; font-size: 17px; }
+.theme-text .meta { font-size: 14px; color: var(--dim); font-weight: 400; }
+.sw-pair { flex: none; display: flex; gap: 4px; }
+.sw {
+  position: relative; width: 52px; height: 40px; overflow: hidden;
+  background: var(--sw-bg); border: 1px solid var(--sw-rule);
+  border-radius: min(var(--sw-radius), 8px);
+}
+.sw-line {
+  position: absolute; left: 9px; top: 7px; bottom: 0; width: 4px;
+  background: var(--sw-accent);
+}
+.sw-line::before {
+  content: ""; position: absolute; left: -3px; top: -3px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--sw-focus);
+}
+.sw-aa {
+  position: absolute; left: 20px; top: 9px; color: var(--sw-text);
+  font: 650 15px/1 var(--sw-font-sans);
+}
+.theme-page .panel form { margin-top: 0.75rem; }

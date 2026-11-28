@@ -1115,7 +1115,15 @@ font-sans = '"Inter", system-ui, sans-serif'
 
 Each theme has a light and a dark rendition. `night` is the portal as it
 has always looked, and stays dark unless `mode` says otherwise. The gateway
-reads the theme when it starts, so restart the daemon after changing it.
+reads `config.toml` when it starts, so restart the daemon after editing it.
+
+An admin can also pick the theme on the portal's **Theme** page, with a
+preview of each. That takes effect at once, with no restart, and is kept in
+`~/.outpost/portal-theme.json` rather than written into `config.toml`, so
+your file and its comments stay as you wrote them. A pick on the portal wins
+over the file's `name` and `mode`, while the file's `[theme.light]` and
+`[theme.dark]` colours still apply on top. **Use config.toml's theme** on
+that page forgets the pick.
 
 Apps opt in. The theme is served on every app's own host at
 `/.outpost/theme.css` and `/.outpost/theme.json`, and an app that links the

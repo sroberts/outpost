@@ -48,6 +48,9 @@ const (
 	// EventAI is a model chosen or put back, or an app's AI token
 	// regenerated, on the AI models page.
 	EventAI = "ai"
+	// EventTheme is a theme chosen, or put back to config.toml's, on the
+	// Theme page.
+	EventTheme = "theme"
 )
 
 // Events is where the gateway's activity goes: the supervisor's feed in the
