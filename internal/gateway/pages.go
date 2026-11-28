@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sroberts/outpost/internal/theme"
 	"github.com/sroberts/outpost/internal/version"
 )
 
@@ -212,6 +213,13 @@ type pageData struct {
 	// PushJS keeps this device's subscription current on every signed-in
 	// page, and PushKey is what it subscribes with; both "" without push.
 	PushJS, PushKey string
+	// The theme: its stylesheet, linked before the portal's, and what the
+	// browser's own chrome should match. ThemeAuto means the device picks
+	// between ThemeLight and ThemeDark.
+	ThemeCSS, ColorScheme string
+	ThemeLight, ThemeDark string
+	ThemeAuto             bool
+	ThemeColor            string // the one colour, when the mode is fixed
 }
 
 // specRelease is a version that names a release tag; anything else (a dev
@@ -235,6 +243,10 @@ func specLink(v string) string {
 func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, name string, d pageData) {
 	d.CSS, d.JS, d.PollJS, d.Art, d.SelfJS, d.MenusJS, d.ReturnJS = cssURL, jsURL, pollURL, artURL, selfURL, menusURL, returnURL
 	d.LogsJS = logsJSURL
+	d.ThemeCSS, d.ColorScheme = g.theme.cssURL, g.theme.colorSchemeTag
+	d.ThemeLight, d.ThemeDark = g.theme.colorLight, g.theme.colorDark
+	d.ThemeAuto = g.theme.t.Mode == theme.ModeAuto
+	d.ThemeColor = g.theme.primaryColor()
 	d.Portal = g.cfg.PortalName()
 	d.Host = strings.TrimPrefix(strings.TrimPrefix(g.portalOrigin, "https://"), "http://")
 	d.Home = g.portalLink()

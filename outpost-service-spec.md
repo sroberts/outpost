@@ -201,6 +201,7 @@ This is how an operator gets one login for all their services, so:
   | `X-Outpost-Groups` | comma-separated; may be empty |
   | `X-Outpost-Identity` | an Ed25519-signed JWT (`alg` `EdDSA`) |
   | `X-Outpost-Request-Id` | the gateway's id for this request |
+  | `X-Outpost-Theme` | the Outpost's theme, as `<name>; mode=<auto\|light\|dark>` (§18) |
 
   The gateway removes any `X-Outpost-*` header a client sends before setting
   its own, so nothing that came through the gateway can forge them. But your
@@ -1439,3 +1440,111 @@ Errors are `{"error": "…"}`.
 
 **Treat notifications as an enhancement:** keep running and keep passing your
 healthcheck when a send fails.
+
+---
+
+## 18. Using the Outpost theme
+
+The operator picks one theme for their Outpost, and the portal wears it. Your
+service can wear it too, so every app on the same Outpost looks like it
+belongs. It's a fixed set of CSS custom properties: use them for your
+colours, fonts and corners and you follow whatever the operator chooses, in
+light and dark, with nothing to configure.
+
+Outpost never changes your pages. Following the theme is your choice, and a
+service that ignores it works exactly as before.
+
+### What you're given
+
+On your own host, behind the gateway, under the gateway's reserved
+`/.outpost/` prefix:
+
+| Path | |
+|---|---|
+| `/.outpost/theme.css` | the tokens as `--op-*` properties on `:root`, with `color-scheme` set |
+| `/.outpost/theme.json` | the same tokens, both renditions, for anything that doesn't read CSS |
+
+Both are public (no sign-in, so your own sign-in or error pages can use
+them), same-origin with your pages (so a `style-src 'self'` CSP allows the
+stylesheet), and revalidated on each load by `ETag`, so a theme the operator
+changes reaches you without a cache to clear. A request with an identity
+also carries `X-Outpost-Theme: <name>; mode=<mode>`, for a server that wants
+to choose something before it renders.
+
+**When it's absent:** with the gateway off, or a service run outside
+Outpost, the paths don't exist. Declare your own values as the fallback, so
+your pages look right either way.
+
+### Linking it
+
+Link the theme before your own stylesheet, and write your styles against
+the tokens with your own values as fallbacks:
+
+```html
+<link rel="stylesheet" href="/.outpost/theme.css">
+<link rel="stylesheet" href="/static/app.css">
+```
+
+```css
+body {
+  background: var(--op-bg, #fff);
+  color: var(--op-text, #222);
+  font-family: var(--op-font-sans, system-ui, sans-serif);
+}
+a { color: var(--op-accent, #2a64cf); }
+button.primary {
+  background: var(--op-accent, #2a64cf);
+  color: var(--op-on-accent, #fff);
+  border-radius: var(--op-radius, 6px);
+}
+:focus-visible { outline: 2px solid var(--op-focus, #2a64cf); }
+```
+
+A service that only knows one appearance can map the tokens onto the
+variables it already has, in one place: `--my-bg: var(--op-bg, #fff);`.
+
+### The tokens
+
+| Token | For |
+|---|---|
+| `--op-bg` | the page's ground |
+| `--op-surface` | a panel or card on the ground |
+| `--op-surface-raised` | a control or chip lifted off a surface |
+| `--op-rule` | hairline dividers and quiet outlines |
+| `--op-text` | primary ink; also the fill of a primary button whose label is `--op-bg` |
+| `--op-text-press` | that button pressed or hovered |
+| `--op-text-dim` | secondary text |
+| `--op-field-edge` | an input's border at rest |
+| `--op-accent` | the theme's colour: links, selected things, what's working |
+| `--op-on-accent` | text on an accent fill |
+| `--op-focus` | the focus ring, the caret, the selection |
+| `--op-focus-core` | a lighter focus, for a highlight's centre |
+| `--op-danger` | something broken or down |
+| `--op-danger-plate` | the fill behind a label that says so |
+| `--op-on-danger` | text on `--op-danger-plate` |
+| `--op-danger-ink` | red text on `--op-bg`: errors, destructive buttons |
+| `--op-ok` | a good outcome |
+| `--op-warn` | a warning |
+| `--op-font-sans` | what people read |
+| `--op-font-mono` | what machines read back: ids, code, addresses |
+| `--op-radius` | corners of buttons, inputs and cards |
+| `--op-radius-pill` | corners of pill controls (may be square in some themes) |
+
+Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
+`--op-danger-ink` on `--op-bg`, and for the `on-` pairs on their fills.
+Tokens may be added; one is never renamed or removed without a new
+contract revision. Fonts are names only: nothing is fetched, so a font
+the viewer doesn't have falls back down its list.
+
+`theme.json` looks like this:
+
+```json
+{"name": "paper", "mode": "auto",
+ "tokens": ["bg", "surface", "…"],
+ "light": {"bg": "#ffffff", "…": "…"},
+ "dark":  {"bg": "#1c1e22", "…": "…"}}
+```
+
+`mode` is `auto` (follow the viewer's device), `light` or `dark`. A native
+or terminal client following its own platform's appearance takes the
+rendition that matches when the mode is `auto`, and the named one otherwise.

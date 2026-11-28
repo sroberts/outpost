@@ -1102,6 +1102,34 @@ contact = "mailto:you@example.com"
 `push.db` holds the key every subscription was made against. Keep it in your
 backups: if it's lost, everyone has to turn notifications on again.
 
+## Themes
+
+With the login gateway on, the portal and every app that follows Outpost's
+theme share one look. Pick it in `~/.outpost/config.toml`:
+
+```toml
+[theme]
+name = "paper"   # night (the default), paper, graphite, ledger or terminal
+mode = "auto"    # auto follows each device's light or dark setting; or light, or dark
+
+# Optional: change any token, in either rendition.
+[theme.light]
+accent = "#3b6fd4"
+[theme.dark]
+font-sans = '"Inter", system-ui, sans-serif'
+```
+
+Each theme has a light and a dark rendition. `night` is the portal as it
+has always looked, and stays dark unless `mode` says otherwise. The gateway
+reads the theme when it starts, so restart the daemon after changing it.
+
+Apps opt in. The theme is served on every app's own host at
+`/.outpost/theme.css` and `/.outpost/theme.json`, and an app that links the
+stylesheet and uses its `--op-*` variables follows whatever you pick. An app
+that doesn't is unaffected. What an app has to do is in
+[`outpost-service-spec.md`](outpost-service-spec.md) §18, and why it works
+this way is in [`docs/design/themes.md`](docs/design/themes.md).
+
 ## Running without Tailscale
 
 Tailscale is off for new installs and never required. To turn it off on an

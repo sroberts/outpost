@@ -34,6 +34,7 @@ import (
 	"github.com/sroberts/outpost/internal/state"
 	"github.com/sroberts/outpost/internal/stats"
 	"github.com/sroberts/outpost/internal/supervisor"
+	"github.com/sroberts/outpost/internal/theme"
 	outposttsnet "github.com/sroberts/outpost/internal/tsnet"
 	"github.com/sroberts/outpost/internal/version"
 )
@@ -377,6 +378,13 @@ func (a *app) cmdServe(args []string) error {
 			defer f.Close()
 			accessLog = f
 		}
+		// Validated when the config was loaded, so this resolves; the default
+		// is only a guard.
+		gwTheme, terr := a.config.Theme.Resolved()
+		if terr != nil {
+			sayErr("theme: %v; using the default", terr)
+			gwTheme = theme.Default()
+		}
 		gw, err = gateway.New(gateway.Options{
 			Config:   a.config.Gateway,
 			Auth:     authStore,
@@ -399,6 +407,7 @@ func (a *app) cmdServe(args []string) error {
 			Logs:         logsSource{dir: a.logsDir(), services: sup, events: sup.Events},
 			AccessLog:    accessLog,
 			NodeSecret:   nodeSecret,
+			Theme:        gwTheme,
 		})
 		if err != nil {
 			return err
