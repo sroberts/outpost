@@ -197,13 +197,13 @@ components:
 
 The Outpost header made into the working page. Service health is drawn as one transit line that leaves a lit lamp and runs down the left edge through a station per app. A running app is a solid porcelain station on an unbroken line; an app on its way back is a half-lit station; an app that is down is a hollow red station with the line broken through its stretch. The operator reads the state of the whole place from the shape of the line before reading a word.
 
-The world is night only. The dark ground is not a theme of something lighter; there is no light rendition and none is planned. Everything sits on one flat enamel-night plane, divided by thin rules rather than boxed into cards, with the lamp as the single source of glow. The density is a phone held in one hand: generous 72px station rows, 44px-plus tap targets, a single narrow column capped at 40rem.
+Night is the world it was drawn in, and the default theme. The operator can pick another Outpost theme (`[theme]` in config.toml, docs/design/themes.md), which the portal and every app that follows it share; the theme supplies the colours, fonts and corners, and the shapes described here stay the same in every one. The colour names below are the Service Line's roles, and the values are the night theme's. Everything sits on one flat enamel-night plane, divided by thin rules rather than boxed into cards, with the lamp as the single source of glow. The density is a phone held in one hand: generous 72px station rows, 44px-plus tap targets, a single narrow column capped at 40rem.
 
 It is embedded in the binary and served under a strict CSP (`default-src 'self'`), so the system is built from what one stylesheet, one small script and one raster can carry: system fonts, CSS shapes, no fetched assets, nothing inline. It refuses the homelab icon-tile grid and the bare link list.
 
 **Key Characteristics:**
 - One continuous line (6px, beam teal) from the lamp to the last running station; status is drawn, not badged alone.
-- Night ground only; porcelain ink; a single amber lamp.
+- Night ground by default; porcelain ink; a single amber lamp. Under another theme, its ground, ink and focus colour take those places.
 - Rules, not cards; flat, with the lamp glow as the only shadow.
 - System sans for everything people read; monospace only for machine strings.
 - Phone first: 72px station rows, 44px minimum controls, one column.
@@ -238,7 +238,7 @@ A cold enamel night lit by exactly two warm things: the amber lamp and, when som
 
 **The Red Means Down Rule.** Signal Red is spent only on a down station and on destructive actions; its ink variant also carries form errors and invalid fields. A screen with nothing down and nothing destructive shows no red.
 
-**The Night Only Rule.** There is one rendition, dark, declared with `color-scheme: dark`. Do not add a light theme or a `prefers-color-scheme` switch.
+**The Theme Rule.** Colours, fonts and corner radii come from the Outpost theme's `--op-*` tokens, through the role names in `portal.css` (`--night` is `--op-bg`, `--beam` is `--op-accent`, `--lamp` is `--op-focus`, and so on), never from a literal. Night is the default and must look exactly as described here. A theme changes colour and type, never shape: the line, stations, lamp and rules are drawn the same way in all of them, and the One Lamp and Red Means Down rules apply to the tokens that play those roles.
 
 ## Typography
 
@@ -386,4 +386,4 @@ Once the line is long, a "Filter apps" search field appears above it; it is pres
 - **Don't** write inline `style` attributes or inline `<script>`; the CSP forbids them.
 - **Don't** fetch fonts, icons or images from anywhere; everything is embedded.
 - **Don't** draw an icon as a Unicode glyph or emoji; icons come from the one sprite in the page (16-unit grid, 1.5 stroke, round caps, shown at 14px in the colour of the text beside them), always with the word for a screen reader.
-- **Don't** add a light theme.
+- **Don't** write a colour, font or radius literal in `portal.css`; take it from a theme token, so every theme reaches it.

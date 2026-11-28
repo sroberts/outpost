@@ -127,8 +127,8 @@ func (g *Gateway) serveManifest(w http.ResponseWriter, r *http.Request) {
 		"start_url":        "/",
 		"scope":            "/",
 		"display":          "standalone",
-		"background_color": "#141a21",
-		"theme_color":      "#141a21",
+		"background_color": g.theme.primaryColor(),
+		"theme_color":      g.theme.primaryColor(),
 		"icons": []map[string]string{
 			{"src": icon180URL, "sizes": "180x180", "type": "image/png"},
 			{"src": icon512URL, "sizes": "512x512", "type": "image/png"},

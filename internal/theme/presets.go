@@ -1,0 +1,134 @@
+package theme
+
+// The presets are original palettes in the spirit of tools people already
+// like working in, not copies of them, and they don't carry those tools'
+// names. Each sets every token in both renditions; presets_test.go holds them
+// to contrast floors.
+
+const (
+	sansStack = `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`
+	monoStack = `ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace`
+)
+
+type preset struct {
+	mode        string    // the mode when the operator doesn't choose one
+	base        Rendition // what both renditions share: fonts and radii
+	light, dark Rendition
+}
+
+// with is the base and r together, as a new map the caller may change.
+func (p preset) with(r Rendition) Rendition {
+	out := Rendition{}
+	for k, v := range p.base {
+		out[k] = v
+	}
+	for k, v := range r {
+		out[k] = v
+	}
+	return out
+}
+
+var presetOrder = []string{"night", "paper", "graphite", "ledger", "terminal"}
+
+var presets = map[string]preset{
+	// night is the Service Line, DESIGN.md's palette. Dark by default, so an
+	// Outpost that never picks a theme looks as it always has; its light
+	// rendition is the same enamel read by day.
+	"night": {
+		mode: ModeDark,
+		base: Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px"},
+		dark: Rendition{
+			"bg": "#141a21", "surface": "#1a222a", "surface-raised": "#222c36", "rule": "#26313b",
+			"text": "#f3f1e9", "text-press": "#d9d6cc", "text-dim": "#a3abb1", "field-edge": "#6f7c87",
+			"accent": "#79a59d", "on-accent": "#141a21", "focus": "#f1c191", "focus-core": "#fff3df",
+			"danger": "#d9583b", "danger-plate": "#b8402a", "on-danger": "#f3f1e9", "danger-ink": "#f29a85",
+			"ok": "#79a59d", "warn": "#e3b35c",
+		},
+		light: Rendition{
+			"bg": "#f3f1e9", "surface": "#ebe8de", "surface-raised": "#e2dfd4", "rule": "#d6d2c6",
+			"text": "#141a21", "text-press": "#2a333d", "text-dim": "#525d67", "field-edge": "#76818b",
+			"accent": "#3b7268", "on-accent": "#ffffff", "focus": "#b06a22", "focus-core": "#f1c191",
+			"danger": "#c2462b", "danger-plate": "#b8402a", "on-danger": "#ffffff", "danger-ink": "#a3341d",
+			"ok": "#3b7268", "warn": "#8a5f0e",
+		},
+	},
+	// paper: bright and airy, a calm blue, soft corners, a warm yellow for
+	// focus.
+	"paper": {
+		mode: ModeAuto,
+		base: Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "10px", "radius-pill": "999px"},
+		light: Rendition{
+			"bg": "#ffffff", "surface": "#f6f7f9", "surface-raised": "#eef0f3", "rule": "#e3e6ea",
+			"text": "#1d2127", "text-press": "#3a414b", "text-dim": "#5f6873", "field-edge": "#858d97",
+			"accent": "#2a64cf", "on-accent": "#ffffff", "focus": "#b5760a", "focus-core": "#fff1cc",
+			"danger": "#d6453a", "danger-plate": "#b9352b", "on-danger": "#ffffff", "danger-ink": "#b0302a",
+			"ok": "#2c8a57", "warn": "#94650a",
+		},
+		dark: Rendition{
+			"bg": "#1c1e22", "surface": "#23262b", "surface-raised": "#2b2f35", "rule": "#33373e",
+			"text": "#eef0f3", "text-press": "#cfd3d9", "text-dim": "#9aa2ad", "field-edge": "#6e7681",
+			"accent": "#6b9df2", "on-accent": "#0d1420", "focus": "#f2b53a", "focus-core": "#fff4d6",
+			"danger": "#e5554a", "danger-plate": "#b8352b", "on-danger": "#ffffff", "danger-ink": "#f39188",
+			"ok": "#4fb37a", "warn": "#e0a83a",
+		},
+	},
+	// graphite: dense and cool, a violet accent, tight corners. Dark first.
+	"graphite": {
+		mode: ModeDark,
+		base: Rendition{"font-sans": `"Inter", ` + sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "6px"},
+		dark: Rendition{
+			"bg": "#0f1012", "surface": "#16171a", "surface-raised": "#1d1e22", "rule": "#26272c",
+			"text": "#e6e6ea", "text-press": "#c4c4cc", "text-dim": "#8d929b", "field-edge": "#5f636c",
+			"accent": "#8f81f7", "on-accent": "#0f1012", "focus": "#ab9fff", "focus-core": "#e7e2ff",
+			"danger": "#eb5757", "danger-plate": "#b83434", "on-danger": "#ffffff", "danger-ink": "#f29191",
+			"ok": "#4cb782", "warn": "#f2c94c",
+		},
+		light: Rendition{
+			"bg": "#fbfbfc", "surface": "#f4f4f6", "surface-raised": "#ececf0", "rule": "#e1e1e6",
+			"text": "#1b1c20", "text-press": "#3a3b42", "text-dim": "#61656e", "field-edge": "#878b94",
+			"accent": "#5a4bd3", "on-accent": "#ffffff", "focus": "#5a4bd3", "focus-core": "#d9d4ff",
+			"danger": "#d23f3f", "danger-plate": "#b83232", "on-danger": "#ffffff", "danger-ink": "#b32e2e",
+			"ok": "#2b8659", "warn": "#8f6800",
+		},
+	},
+	// ledger: neutral greys, a clear blue, modest corners; made for reading
+	// lists and diffs all day.
+	"ledger": {
+		mode: ModeAuto,
+		base: Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px"},
+		light: Rendition{
+			"bg": "#ffffff", "surface": "#f5f7f9", "surface-raised": "#edf0f3", "rule": "#d3d9df",
+			"text": "#1e2227", "text-press": "#3b424a", "text-dim": "#56606b", "field-edge": "#7f8995",
+			"accent": "#1463d1", "on-accent": "#ffffff", "focus": "#1463d1", "focus-core": "#d8ecff",
+			"danger": "#cc2b35", "danger-plate": "#b2262d", "on-danger": "#ffffff", "danger-ink": "#b2262d",
+			"ok": "#21803b", "warn": "#8c6200",
+		},
+		dark: Rendition{
+			"bg": "#0e1217", "surface": "#151a21", "surface-raised": "#1f262e", "rule": "#363e47",
+			"text": "#eef3f8", "text-press": "#cfd6de", "text-dim": "#959da6", "field-edge": "#66707a",
+			"accent": "#4f97f5", "on-accent": "#0e1217", "focus": "#3d82ec", "focus-core": "#c9e4ff",
+			"danger": "#f2564e", "danger-plate": "#c43630", "on-danger": "#ffffff", "danger-ink": "#ff8379",
+			"ok": "#45b556", "warn": "#cf9b2b",
+		},
+	},
+	// terminal: monospace everywhere, phosphor on black, square corners. Its
+	// light rendition is green ink on pale paper.
+	"terminal": {
+		mode: ModeDark,
+		base: Rendition{"font-sans": monoStack, "font-mono": monoStack, "radius": "0", "radius-pill": "0"},
+		dark: Rendition{
+			"bg": "#0a0d0a", "surface": "#0f140f", "surface-raised": "#162016", "rule": "#1f2b1f",
+			"text": "#c8f7c5", "text-press": "#a6e3a1", "text-dim": "#7fae7c", "field-edge": "#4f7a4d",
+			"accent": "#5fd35a", "on-accent": "#0a0d0a", "focus": "#ffcc66", "focus-core": "#fff0c2",
+			"danger": "#ff5f56", "danger-plate": "#b8302a", "on-danger": "#ffffff", "danger-ink": "#ff8f88",
+			"ok": "#5fd35a", "warn": "#ffcc66",
+		},
+		light: Rendition{
+			"bg": "#f7f6ee", "surface": "#efeee3", "surface-raised": "#e6e4d6", "rule": "#d6d3c1",
+			"text": "#1d2a1c", "text-press": "#33452f", "text-dim": "#52644f", "field-edge": "#75846f",
+			"accent": "#2a7326", "on-accent": "#ffffff", "focus": "#9a5c08", "focus-core": "#ffe0a6",
+			"danger": "#c0352b", "danger-plate": "#a92e25", "on-danger": "#ffffff", "danger-ink": "#a92e25",
+			"ok": "#2a7326", "warn": "#855600",
+		},
+	},
+}

@@ -3,12 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#141a21">
+<meta name="color-scheme" content="{{.ColorScheme}}">
+{{if .ThemeAuto}}<meta name="theme-color" content="{{.ThemeLight}}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="{{.ThemeDark}}" media="(prefers-color-scheme: dark)">
+{{else}}<meta name="theme-color" content="{{.ThemeColor}}">
+{{end}}
 {{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
 {{if .Poll}}<noscript><meta http-equiv="refresh" content="3"></noscript>{{end}}
 {{if .SelfPoll}}<noscript><meta http-equiv="refresh" content="5"></noscript>{{end}}
 <title>{{.Title}} · {{.Portal}}</title>
+<link rel="stylesheet" href="{{.ThemeCSS}}">
 <link rel="stylesheet" href="{{.CSS}}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="{{.TouchIcon}}">

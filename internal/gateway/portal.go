@@ -138,6 +138,8 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 		g.serveJWKS(w, r)
 	case cssPath:
 		g.serveCSS(w, r)
+	case themeCSSPath, themeJSONPath:
+		g.serveTheme(w, r)
 	case jsPath:
 		g.serveJS(w, r)
 	case pollPath:

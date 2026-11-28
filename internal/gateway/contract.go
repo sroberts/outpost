@@ -106,6 +106,7 @@ var contractFeatures = []capFeature{
 	{Name: "ai_models", Section: "15. Using the operator's AI models"},
 	{Name: "email", Section: "16. Using email"},
 	{Name: "push_notifications", Section: "17. Using push notifications"},
+	{Name: "theme", Section: "18. Using the Outpost theme"},
 }
 
 // serveCapabilities describes this server to someone signed in to the portal

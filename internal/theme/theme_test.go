@@ -1,0 +1,190 @@
+package theme
+
+import (
+	"encoding/json"
+	"math"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func TestPresets_SetEveryToken(t *testing.T) {
+	for _, name := range Names() {
+		th, err := Resolve(name, "", nil, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for which, r := range map[string]Rendition{"light": th.Light, "dark": th.Dark} {
+			for _, k := range Tokens {
+				if err := check(tokenKind[k], r[k]); err != nil {
+					t.Errorf("%s %s %s = %q: %v", name, which, k, r[k], err)
+				}
+			}
+			if len(r) != len(Tokens) {
+				t.Errorf("%s %s has %d values for %d tokens", name, which, len(r), len(Tokens))
+			}
+		}
+	}
+}
+
+// Every preset in both renditions has to be readable. The floors are WCAG's:
+// 4.5:1 for text, 3:1 for the accent, which marks things beside text.
+func TestPresets_Contrast(t *testing.T) {
+	pairs := []struct {
+		fg, bg string
+		min    float64
+	}{
+		{"text", "bg", 7},
+		{"text", "surface", 4.5},
+		{"text-dim", "bg", 4.5},
+		{"danger-ink", "bg", 4.5},
+		{"on-accent", "accent", 4.5},
+		{"on-danger", "danger-plate", 4.5},
+		{"bg", "text", 7},         // the primary button: bg ink on a text fill
+		{"bg", "text-press", 4.5}, // and pressed
+		{"accent", "bg", 3},
+		{"field-edge", "bg", 3},
+		{"focus", "bg", 3},
+	}
+	for _, name := range Names() {
+		th := mustResolve(t, name)
+		for which, r := range map[string]Rendition{"light": th.Light, "dark": th.Dark} {
+			for _, p := range pairs {
+				if c := contrast(t, r[p.fg], r[p.bg]); c < p.min {
+					t.Errorf("%s %s: %s on %s is %.2f:1, want %.1f", name, which, p.fg, p.bg, c, p.min)
+				}
+			}
+		}
+	}
+}
+
+// The default is the portal's own palette, dark, so an Outpost that never
+// picks a theme looks exactly as it did.
+func TestDefault_IsTheServiceLine(t *testing.T) {
+	d := Default()
+	if d.Name != "night" || d.Mode != ModeDark {
+		t.Fatalf("default is %s/%s", d.Name, d.Mode)
+	}
+	for k, v := range map[string]string{"bg": "#141a21", "text": "#f3f1e9", "accent": "#79a59d", "focus": "#f1c191", "danger-ink": "#f29a85"} {
+		if d.Dark[k] != v {
+			t.Errorf("%s = %s, DESIGN.md has %s", k, d.Dark[k], v)
+		}
+	}
+}
+
+func TestResolve_Overrides(t *testing.T) {
+	th, err := Resolve("paper", "light", map[string]string{"accent": " #123456 ", "radius": "0"}, map[string]string{"font-sans": `"Inter", system-ui`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.Light["accent"] != "#123456" || th.Light["radius"] != "0" || th.Dark["font-sans"] != `"Inter", system-ui` {
+		t.Errorf("overrides not applied: %v / %v", th.Light, th.Dark)
+	}
+	// The preset itself is untouched.
+	if mustResolve(t, "paper").Light["accent"] == "#123456" {
+		t.Error("an override leaked into the preset")
+	}
+}
+
+func TestResolve_Refuses(t *testing.T) {
+	for _, c := range []struct {
+		name, mode string
+		light      map[string]string
+		want       string
+	}{
+		{name: "nope", want: "no such theme"},
+		{mode: "sepia", want: "mode"},
+		{light: map[string]string{"bogus": "#fff"}, want: "no such token"},
+		{light: map[string]string{"accent": "red; } body { display: none"}, want: "colour"},
+		{light: map[string]string{"accent": "url(https://x)"}, want: "colour"},
+		{light: map[string]string{"accent": "rgb(1,2,3);}"}, want: "colour"},
+		{light: map[string]string{"radius": "6px;"}, want: "length"},
+		{light: map[string]string{"radius": "calc(1px)"}, want: "length"},
+		{light: map[string]string{"font-sans": `"Inter</style>"`}, want: "font"},
+		{light: map[string]string{"font-sans": `"Inter`}, want: "font"},
+		{light: map[string]string{"font-sans": `a\62`}, want: "font"},
+	} {
+		_, err := Resolve(c.name, c.mode, c.light, nil)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%+v: got %v, want an error about %s", c, err, c.want)
+		}
+	}
+}
+
+func TestCSS_Modes(t *testing.T) {
+	auto := mustResolveMode(t, "paper", ModeAuto).CSS()
+	if !strings.Contains(auto, "color-scheme: light dark;") || !strings.Contains(auto, "@media (prefers-color-scheme: dark)") {
+		t.Errorf("auto CSS doesn't follow the device:\n%s", auto)
+	}
+	if !strings.Contains(auto, "--op-bg: #ffffff;") || !strings.Contains(auto, "--op-bg: #1c1e22;") {
+		t.Errorf("auto CSS lacks a rendition:\n%s", auto)
+	}
+	dark := mustResolveMode(t, "paper", ModeDark).CSS()
+	if strings.Contains(dark, "@media") || !strings.Contains(dark, "color-scheme: dark;") || strings.Contains(dark, "#ffffff;\n  --op-surface") {
+		t.Errorf("dark CSS:\n%s", dark)
+	}
+	if strings.Count(dark, "--op-") != len(Tokens) {
+		t.Errorf("dark CSS has %d tokens, want %d", strings.Count(dark, "--op-"), len(Tokens))
+	}
+}
+
+func TestJSON_CarriesBothRenditions(t *testing.T) {
+	var doc struct {
+		Name, Mode  string
+		Tokens      []string
+		Light, Dark map[string]string
+	}
+	if err := json.Unmarshal(mustResolveMode(t, "ledger", ModeLight).JSON(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Name != "ledger" || doc.Mode != ModeLight || len(doc.Tokens) != len(Tokens) || doc.Dark["bg"] == "" || doc.Light["bg"] == "" {
+		t.Errorf("got %+v", doc)
+	}
+}
+
+func TestHeader(t *testing.T) {
+	if got := mustResolve(t, "terminal").Header(); got != "terminal; mode=dark" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func mustResolve(t *testing.T, name string) Theme { return mustResolveMode(t, name, "") }
+
+func mustResolveMode(t *testing.T, name, mode string) Theme {
+	t.Helper()
+	th, err := Resolve(name, mode, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return th
+}
+
+func contrast(t *testing.T, a, b string) float64 {
+	t.Helper()
+	la, lb := luminance(t, a), luminance(t, b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+func luminance(t *testing.T, hex string) float64 {
+	t.Helper()
+	if len(hex) != 7 {
+		t.Fatalf("presets use #rrggbb; got %q", hex)
+	}
+	var ch [3]float64
+	for i := range ch {
+		v, err := strconv.ParseUint(hex[1+2*i:3+2*i], 16, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := float64(v) / 255
+		if c <= 0.03928 {
+			ch[i] = c / 12.92
+		} else {
+			ch[i] = math.Pow((c+0.055)/1.055, 2.4)
+		}
+	}
+	return 0.2126*ch[0] + 0.7152*ch[1] + 0.0722*ch[2]
+}
