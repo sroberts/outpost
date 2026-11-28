@@ -34,7 +34,6 @@ import (
 	"github.com/sroberts/outpost/internal/state"
 	"github.com/sroberts/outpost/internal/stats"
 	"github.com/sroberts/outpost/internal/supervisor"
-	"github.com/sroberts/outpost/internal/theme"
 	outposttsnet "github.com/sroberts/outpost/internal/tsnet"
 	"github.com/sroberts/outpost/internal/version"
 )
@@ -378,12 +377,12 @@ func (a *app) cmdServe(args []string) error {
 			defer f.Close()
 			accessLog = f
 		}
-		// Validated when the config was loaded, so this resolves; the default
-		// is only a guard.
-		gwTheme, terr := a.config.Theme.Resolved()
+		// config.toml's theme, with any pick from the portal's Theme page
+		// over it. A pick that no longer resolves is said and set aside.
+		themes := newThemeChoice(a.themeChoicePath(), a.config.Theme)
+		gwTheme, terr := themes.Current()
 		if terr != nil {
-			sayErr("theme: %v; using the default", terr)
-			gwTheme = theme.Default()
+			sayErr("theme: %v; using %s", terr, gwTheme.Header())
 		}
 		gw, err = gateway.New(gateway.Options{
 			Config:   a.config.Gateway,
@@ -408,6 +407,7 @@ func (a *app) cmdServe(args []string) error {
 			AccessLog:    accessLog,
 			NodeSecret:   nodeSecret,
 			Theme:        gwTheme,
+			Themes:       themes,
 		})
 		if err != nil {
 			return err

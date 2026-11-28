@@ -364,7 +364,7 @@ func (g *Gateway) newProxy() *httputil.ReverseProxy {
 				if t.requestID != "" {
 					pr.Out.Header.Set(RequestIDHeader, t.requestID)
 				}
-				pr.Out.Header.Set(ThemeHeader, g.theme.header)
+				pr.Out.Header.Set(ThemeHeader, g.currentTheme().header)
 			}
 			// Rewrite has already dropped any X-Forwarded-* the client sent;
 			// these are the gateway's own account of the request, under

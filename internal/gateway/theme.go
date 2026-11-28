@@ -67,9 +67,10 @@ func (g *Gateway) serveTheme(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	body, tag, ctype := g.theme.css, g.theme.cssTag, "text/css; charset=utf-8"
+	th := g.currentTheme()
+	body, tag, ctype := th.css, th.cssTag, "text/css; charset=utf-8"
 	if r.URL.Path == themeJSONPath {
-		body, tag, ctype = g.theme.json, g.theme.jsTag, "application/json"
+		body, tag, ctype = th.json, th.jsTag, "application/json"
 	}
 	h := w.Header()
 	etag := `"` + tag + `"`
@@ -93,6 +94,27 @@ func (g *Gateway) serveTheme(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = w.Write(body) // a client that hung up has nothing to be told
 }
+
+// ThemeChooser keeps the theme an admin picks on the portal. The daemon keeps
+// the pick apart from config.toml, which is the operator's own file, and the
+// pick wins over the file's name and mode; the file's token overrides still
+// apply.
+type ThemeChooser interface {
+	// Choose keeps name and mode ("" for the preset's own) as the portal's
+	// pick, and returns the theme they make.
+	Choose(name, mode, by string) (theme.Theme, error)
+	// Reset forgets the pick and returns config.toml's theme.
+	Reset() (theme.Theme, error)
+	// FromPortal reports whether there's a pick, and the mode it chose.
+	FromPortal() (mode string, ok bool)
+}
+
+// currentTheme is the theme being served.
+func (g *Gateway) currentTheme() *themeFiles { return g.themeNow.Load() }
+
+// setTheme serves t from now on, everywhere at once: the portal's next page
+// links it, and every app's next revalidation of theme.css gets it.
+func (g *Gateway) setTheme(t theme.Theme) { g.themeNow.Store(newThemeFiles(t)) }
 
 func themeOrDefault(t theme.Theme) theme.Theme {
 	if t.Name == "" {

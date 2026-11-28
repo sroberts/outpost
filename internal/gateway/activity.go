@@ -58,6 +58,9 @@ const (
 	EventRecovery     = "recovery"
 	EventRecoveryFail = "recovery-fail"
 	EventTwoFactor    = "2fa"
+	// EventTheme is a theme chosen, or put back to config.toml's, on the
+	// Theme page.
+	EventTheme = "theme"
 )
 
 // Events is where the gateway's activity goes: the supervisor's feed in the
