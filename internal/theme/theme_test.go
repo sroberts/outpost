@@ -210,3 +210,77 @@ func TestSwatchCSS_PreviewsEveryRendition(t *testing.T) {
 		t.Errorf("want one --sw-bg per rendition:\n%s", css)
 	}
 }
+
+// The lamp isn't the line: in every rendition focus is a different hue from
+// the accent, so an app that draws focus with --op-focus can't confuse it with
+// a link or a selection. Luminance alone can't tell blue from orange, so this
+// measures hue.
+func TestPresets_FocusIsNotTheAccent(t *testing.T) {
+	for _, name := range Names() {
+		th := mustResolve(t, name)
+		for which, r := range map[string]Rendition{"light": th.Light, "dark": th.Dark} {
+			if d := hueDistance(t, r["focus"], r["accent"]); d < 60 {
+				t.Errorf("%s %s: focus %s and accent %s are %.0f° apart, want 60°", name, which, r["focus"], r["accent"], d)
+			}
+		}
+	}
+}
+
+// Lengths carry their unit even at zero: calc(0 * 2) is a number, which
+// border-radius refuses.
+func TestPresets_LengthsHaveUnits(t *testing.T) {
+	for _, name := range Names() {
+		th := mustResolve(t, name)
+		for _, k := range []string{"radius", "radius-pill"} {
+			if v := th.Light[k]; !strings.HasSuffix(v, "px") && !strings.HasSuffix(v, "em") {
+				t.Errorf("%s %s = %q has no unit", name, k, v)
+			}
+		}
+	}
+}
+
+// An app may read the computed color-scheme to learn which rendition it has,
+// so under auto the dark rendition says it's dark.
+func TestCSS_AutoNamesTheDarkRendition(t *testing.T) {
+	css := mustResolveMode(t, "paper", ModeAuto).CSS()
+	_, dark, ok := strings.Cut(css, "@media (prefers-color-scheme: dark)")
+	if !ok || !strings.Contains(dark, "color-scheme: dark;") {
+		t.Errorf("the dark rendition under auto doesn't set color-scheme:\n%s", css)
+	}
+}
+
+func hueDistance(t *testing.T, a, b string) float64 {
+	t.Helper()
+	d := math.Abs(hue(t, a) - hue(t, b))
+	return math.Min(d, 360-d)
+}
+
+func hue(t *testing.T, hex string) float64 {
+	t.Helper()
+	var c [3]float64
+	for i := range c {
+		v, err := strconv.ParseUint(hex[1+2*i:3+2*i], 16, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c[i] = float64(v) / 255
+	}
+	hi, lo := math.Max(c[0], math.Max(c[1], c[2])), math.Min(c[0], math.Min(c[1], c[2]))
+	if hi == lo {
+		return 0
+	}
+	var h float64
+	switch hi {
+	case c[0]:
+		h = math.Mod((c[1]-c[2])/(hi-lo), 6)
+	case c[1]:
+		h = (c[2]-c[0])/(hi-lo) + 2
+	default:
+		h = (c[0]-c[1])/(hi-lo) + 4
+	}
+	h *= 60
+	if h < 0 {
+		h += 360
+	}
+	return h
+}

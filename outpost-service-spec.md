@@ -1493,15 +1493,43 @@ body {
 }
 a { color: var(--op-accent, #2a64cf); }
 button.primary {
-  background: var(--op-accent, #2a64cf);
-  color: var(--op-on-accent, #fff);
+  background: var(--op-text, #222);
+  color: var(--op-bg, #fff);
   border-radius: var(--op-radius, 6px);
 }
-:focus-visible { outline: 2px solid var(--op-focus, #2a64cf); }
+:focus-visible { outline: 2px solid var(--op-focus, #b5760a); }
 ```
 
 A service that only knows one appearance can map the tokens onto the
 variables it already has, in one place: `--my-bg: var(--op-bg, #fff);`.
+
+### Roles, not colours
+
+The tokens are roles, and the portal keeps to them; an app that does the same
+looks like part of the family under any theme, and one that borrows a token
+for something else breaks under the theme it wasn't tried in.
+
+- **The primary action is ink.** Fill it with `--op-text` and label it
+  `--op-bg`. The accent marks things (links, the selected row, a hairline)
+  and is too loud as a large fill.
+- **Focus is its own colour.** Every theme keeps `--op-focus` a different
+  hue from `--op-accent`, so draw focus with `--op-focus`, never the
+  accent, or focus can't be told from selection.
+- **Red means broken or destructive.** `--op-danger-ink` is text on
+  `--op-bg`; a filled destructive button or alarm is `--op-danger-plate`
+  with `--op-on-danger`. Don't map a brand colour or a routine state (late,
+  over a limit) onto the danger tokens.
+- **Keep your meanings.** Colours that encode data (categories, zones,
+  statuses, syntax, a diff) are yours: the theme has no tokens for them.
+  Keep them, check them against both renditions, and keep them apart from
+  the theme's accent.
+- **Fonts are for the interface.** A display face your content depends on
+  (figures, a reading serif) can stay yours; `--op-font-sans` is for the
+  chrome around it. Some themes set it to a monospace.
+- **Which rendition you got.** In the dark rendition the stylesheet's
+  computed `color-scheme` is `dark`; in the light one it's `light`, or
+  `light dark` when the mode is `auto`. Or match
+  `prefers-color-scheme` when `X-Outpost-Theme` says `mode=auto`.
 
 ### The tokens
 
@@ -1531,7 +1559,11 @@ variables it already has, in one place: `--my-bg: var(--op-bg, #fff);`.
 | `--op-radius-pill` | corners of pill controls (may be square in some themes) |
 
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
-`--op-danger-ink` on `--op-bg`, and for the `on-` pairs on their fills.
+`--op-danger-ink` on `--op-bg`, for the `on-` pairs on their fills, and for
+`--op-bg` on `--op-text`; `--op-accent`, `--op-focus` and `--op-field-edge`
+reach 3:1 on `--op-bg`. Nothing is promised on the surfaces, so check any
+pair you set there. `--op-radius` and `--op-radius-pill` are always lengths
+with a unit, `0px` included, so they work in `calc()`.
 Tokens may be added; one is never renamed or removed without a new
 contract revision. Fonts are names only: nothing is fetched, so a font
 the viewer doesn't have falls back down its list.
