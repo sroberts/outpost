@@ -36,6 +36,9 @@ var (
 	ErrKeyExists = errors.New("that security key is already added")
 	// ErrNoSuchKey is a key that isn't the user's, or is already gone.
 	ErrNoSuchKey = errors.New("no such security key")
+	// ErrLastKey is the removal of a user's only key while one is required
+	// of them.
+	ErrLastKey = errors.New("that is the only security key, and one is required")
 	// ErrBadRecoveryCode covers a code that was never issued, was used
 	// already, or was replaced.
 	ErrBadRecoveryCode = errors.New("that recovery code isn't right, or was already used")
@@ -180,6 +183,18 @@ WHERE credential_id = ? AND user_id = (SELECT id FROM users WHERE username = ?)`
 // Taking away the last one takes the recovery codes with it: they stand in
 // for a key, and with none there is nothing for them to stand in for.
 func (s *Store) RemoveSecurityKey(username string, id int64) (SecurityKey, error) {
+	return s.removeSecurityKey(username, id, false)
+}
+
+// RemoveSecurityKeyKeepingOne is RemoveSecurityKey for a user a key is
+// required of: it refuses, with ErrLastKey, to take away their only one. The
+// count is checked in the same transaction as the removal, so two removals at
+// once can't each leave the other's key as the last and both go.
+func (s *Store) RemoveSecurityKeyKeepingOne(username string, id int64) (SecurityKey, error) {
+	return s.removeSecurityKey(username, id, true)
+}
+
+func (s *Store) removeSecurityKey(username string, id int64, keepOne bool) (SecurityKey, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return SecurityKey{}, err
@@ -203,6 +218,9 @@ func (s *Store) RemoveSecurityKey(username string, id int64) (SecurityKey, error
 	var left int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM security_keys WHERE user_id = ?`, uid).Scan(&left); err != nil {
 		return SecurityKey{}, fmt.Errorf("count security keys for %s: %w", username, err)
+	}
+	if left == 0 && keepOne {
+		return SecurityKey{}, ErrLastKey // rolled back: the key stays
 	}
 	if left == 0 {
 		if _, err := tx.Exec(`DELETE FROM recovery_codes WHERE user_id = ?`, uid); err != nil {
