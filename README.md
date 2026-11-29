@@ -297,15 +297,16 @@ worked example for writing your own.
 | [Domestique](https://github.com/sroberts/domestique) | Training log for cycling and lifting, importing from Whoop, Wahoo, Zwift and Strava | `outpost add sroberts/domestique` |
 | [Sous](https://github.com/sroberts/sous) | Household recipe manager with step-by-step cooking and timers | `outpost add sroberts/sous` |
 | [Yarr](https://github.com/sroberts/yarr) | RSS reader with Instapaper and swipe triage; a fork of [nkanaev/yarr](https://github.com/nkanaev/yarr) | `outpost add sroberts/yarr` |
-| [Soft Serve](https://github.com/sroberts/soft-serve) | Git server you browse and push to over SSH; a fork of [charmbracelet/soft-serve](https://github.com/charmbracelet/soft-serve) | build it, then `outpost add --binary` |
+| [Soft Serve](https://github.com/sroberts/soft-serve) | Git server you browse and push to over SSH; a fork of [charmbracelet/soft-serve](https://github.com/charmbracelet/soft-serve) | `outpost add sroberts/soft-serve` |
 
-Domestique, Sous and Yarr also serve MCP, so AI agents can use them through
-the Outpost portal.
+All four also serve MCP, so AI agents can use them through the Outpost portal.
 
-`outpost add` installs a project's latest release, checked against its
-`SHA256SUMS`, and writes a manifest from its descriptor. See
-[Adding and removing services](#adding-and-removing-services). The Soft Serve
-fork publishes no releases yet, so build it and add the binary by path.
+`outpost add` installs a project's latest release, checked against the
+release's checksums, and writes a manifest from its descriptor. See
+[Adding and removing services](#adding-and-removing-services). Soft Serve is
+reached over HTTP until you add a `tcp` line for SSH to its manifest; its
+README's [Running under Outpost](https://github.com/sroberts/soft-serve#running-under-outpost)
+has the lines to add, and [Raw TCP forwards](#raw-tcp-forwards) explains them.
 
 Have a project that runs under Outpost? `outpost-service-spec.md` is the
 contract it has to meet, and §14 covers publishing releases `outpost add` can
