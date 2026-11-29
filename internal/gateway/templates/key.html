@@ -20,7 +20,7 @@
 <noscript><p class="hint">Using a security key needs JavaScript, which is off in this browser. Turn it on and reload, or use a recovery code below.</p></noscript>
 <details class="confirm key-fallback"{{if .CodeOpen}} open{{end}}>
 <summary class="pill"><span>Use a recovery code instead<span aria-hidden="true">…</span></span></summary>
-<p>If your key isn't with you, type one of the recovery codes you saved when you added it. Each one works once.{{if .CodesLeft}} You have {{.CodesLeft}} left.{{end}}</p>
+<p>If your key isn't with you, type one of the recovery codes you saved when you added it. Each one works once.</p>
 <form method="post" action="/login/key">
 <input type="hidden" name="action" value="recovery">
 <label>Recovery code
