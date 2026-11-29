@@ -402,5 +402,5 @@ func secretError(err error) string {
 		return "There's already a secret with that name. Rotate it below instead."
 	}
 	msg := err.Error()
-	return strings.ToUpper(msg[:1]) + msg[1:] + "."
+	return sentence(msg) + "."
 }

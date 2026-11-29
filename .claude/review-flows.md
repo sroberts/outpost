@@ -52,3 +52,52 @@ Needs a service with `mcp_path` that answers MCP: a small stub that echoes what 
 3. No token, a token scoped to another app, an unknown app and an app without `mcp_path`. Expected: the first a 401 with `WWW-Authenticate: Bearer` and no redirect; the other three the identical plain 401.
 4. A user the app's `allow` refuses. Expected: 403. `/mcp/<svc>/x`: 404. A token on `/`: 401. `/.well-known/oauth-protected-resource`: plain 404.
 5. GET `/mcp/<svc>` with `Accept: text/event-stream`. Expected: events arrive as the app sends them, not all at the end.
+
+## 10. Logs view
+
+1. `/logs`. Expect: filter form (source, app, level, stream, lines, status, user, since/until, text) and recent lines.
+2. `?service=flaky`. Expect: app select shows flaky; flaky's crash/restart lines.
+3. `?source=events`. Expect: Outpost activity feed renders.
+4. `?source=access`. Expect: gateway access log (sign-ins, refusals) renders.
+5. `?source=daemon`. Expect: daemon log renders.
+6. `?since=garbage`. Expect: a readable error, not a 500.
+
+## 11. Non-admin views
+
+Precondition: `outpost user add bob --password-stdin` (the portal has no user admin).
+
+1. bob's `/`. Expect: no places nav, no Manage menus (app list per access rules).
+2-7. bob opens `/updates`, `/add`, `/secrets`, `/ai`, `/mail`, `/logs`. Expect: each refused (4xx or redirected away), no admin content.
+8. bob's `/account`. Expect: password form.
+9. bob changes his password. Expect: confirmation, still signed in. (Script changes it back.)
+10. Mismatched new passwords. Expect: inline error.
+
+## 12. Add an app (admin)
+
+1. `/add`. Expect: repo field and Look it up.
+2. Submit `not a repo at all`. Expect: inline error.
+- Preview and install from `https://github.com/owner/repo`: **skip locally** (needs a real GitHub release).
+
+## 13. Shared secrets (admin)
+
+1. `/secrets`. Expect: Share a secret form.
+2. Name `Bad Name`. Expect: inline error.
+3. Add `review-key`. Expect: listed; the value never shown. (Restarts every app, since it's global.)
+4. Click Remove…. Expect: confirm opens.
+5. Confirm. Expect: gone from the list.
+
+## 14. Mail (admin)
+
+1. `/mail`. Expect: Gmail account form, How it works.
+- Saving an account, Check now, app addresses and feeds: **skip locally** (needs a real Gmail account and app password).
+
+## 15. AI models (admin)
+
+1. `/ai`. Expect: model kinds and providers render.
+- Saving a provider key and Test: **skip locally** (needs a real provider key or local Ollama).
+
+## 16. OAuth consent
+
+1. `/oauth/authorize` naming no funnelled MCP app. Expect: "Can't connect" message page.
+- The consent screen itself (Allow / Don't allow): **skip locally**. It needs an app with `mcp_funnel` on a Tailscale Funnel listener and an https client metadata document.
+
