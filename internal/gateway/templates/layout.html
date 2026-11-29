@@ -34,8 +34,8 @@
 {{end}}
 {{define "rail"}}<header class="rail">
 <div class="rail-in">
-<a class="home" href="{{.Home}}"><span class="sr">Apps on </span>{{.Host}}</a>
-{{if .Who}}<nav class="acct" aria-label="Account">
+{{if eq .Page "codes"}}<span class="home">{{.Host}}</span>{{else}}<a class="home" href="{{.Home}}"><span class="sr">Apps on </span>{{.Host}}</a>{{end}}
+{{/* Recovery codes are shown once: Sign out there would lose them. */}}{{if and .Who (ne .Page "codes")}}<nav class="acct" aria-label="Account">
 <a class="pill" href="/account"><span class="sr">Account: </span>{{.Who}}</a>
 <form method="post" action="/logout"><button class="pill quiet" type="submit">Sign out</button></form>
 </nav>{{end}}

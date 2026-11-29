@@ -39,6 +39,23 @@
     if (!p) return;
     p.textContent = msg;
     p.hidden = !msg;
+    // A field the server marked wrong is being tried again.
+    var cur = form.querySelector('input[name="current"]');
+    if (cur && !msg) {
+      cur.removeAttribute("aria-invalid");
+      cur.removeAttribute("aria-describedby");
+    }
+  }
+  // What the server refused is the password or the name; either way the
+  // password is asked again, so that's the field marked and focused.
+  function refused(form, msg) {
+    show(form, msg);
+    var cur = form.querySelector('input[name="current"]');
+    var p = form.parentNode.querySelector("[data-key-status]");
+    if (!cur) return;
+    cur.setAttribute("aria-invalid", "true");
+    if (p && p.id) cur.setAttribute("aria-describedby", p.id);
+    cur.focus();
   }
   function unsupported(form) {
     var p = form.parentNode.querySelector('[data-show="unsupported"]');
@@ -68,7 +85,7 @@
   var get = document.querySelector('form[data-keys="get"]');
   if (get) {
     var busy = false, loaded = Date.now();
-    var ask = function () {
+    var ask = function (auto) {
       if (busy) return;
       var opts = JSON.parse(get.getAttribute("data-options")).publicKey;
       // The challenge lasts as long as the browser is told to wait. Past
@@ -99,6 +116,10 @@
         get.submit();
       }).catch(function (err) {
         busy = false;
+        // Asked unprompted, a browser that wants a tap first refuses, as
+        // does someone closing the sheet before reading the page: neither
+        // is a failure, and the focused button is there to ask again.
+        if (auto === true && err && (err.name === "NotAllowedError" || err.name === "AbortError")) return;
         show(get, words(err, false));
       });
     };
@@ -110,7 +131,7 @@
       // browser that wants a tap first says so, and the button is there.
       // Not over a recovery code form that came back open: that's the
       // way in being used.
-      if (!document.querySelector("details.key-fallback[open]")) ask();
+      if (!document.querySelector("details.key-fallback[open]")) ask(true);
     }
   }
 
@@ -163,7 +184,8 @@
           add.submit();
         }).catch(function (err) {
           button.disabled = false;
-          show(add, err && err.told ? err.told : words(err, true));
+          if (err && err.told) refused(add, err.told);
+          else show(add, words(err, true));
         });
       });
     }

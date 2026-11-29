@@ -616,8 +616,13 @@ type keysView struct {
 	Missing   bool // required, and they have none yet
 	CodesLeft int
 	Error     string
-	Notice    string
-	Name      string // what was typed as a new key's name, kept on a failure
+	// ErrorIn is the form an error came from, so it shows beside that form
+	// and on its own password field: "remove" (with ErrorID, the key),
+	// "codes", or "add" for anything else.
+	ErrorIn string
+	ErrorID int64
+	Notice  string
+	Name    string // what was typed as a new key's name, kept on a failure
 }
 
 type keyView struct {
@@ -724,6 +729,21 @@ func (g *Gateway) keysSubmit(w http.ResponseWriter, r *http.Request, tok string,
 	fail := func(status int, msg string) {
 		d.Keys.Error = msg
 		d.Keys.Name = r.PostForm.Get("name")
+		d.Keys.ErrorIn = "add"
+		switch r.PostForm.Get("action") {
+		case "key-remove":
+			// Only beside a key still listed; one that's gone has no form.
+			id, _ := strconv.ParseInt(r.PostForm.Get("id"), 10, 64) // no key matches a bad id
+			for _, k := range d.Keys.Keys {
+				if k.ID == id {
+					d.Keys.ErrorIn, d.Keys.ErrorID = "remove", id
+				}
+			}
+		case "codes-new":
+			if len(d.Keys.Keys) > 0 {
+				d.Keys.ErrorIn = "codes"
+			}
+		}
 		g.render(w, r, status, "account", d)
 	}
 	ip := g.clientIP(r)

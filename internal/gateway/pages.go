@@ -248,7 +248,9 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 	}
 	// Every page an admin sees links to the same places, from the same list
 	// at its foot, so getting from one to another never goes through home.
-	if d.Admin && d.Who != "" && !d.Restricted {
+	// Not under recovery codes either: shown once, they're the one page
+	// that shouldn't offer a way off it but the button that says they're kept.
+	if d.Admin && d.Who != "" && !d.Restricted && name != "codes" {
 		d.UpdatesLink = g.updater != nil
 		d.AddLink = g.adder != nil
 		d.SecretsLink = g.secrets != nil
