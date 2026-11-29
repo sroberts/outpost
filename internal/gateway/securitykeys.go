@@ -439,9 +439,9 @@ func (g *Gateway) renderKeyPage(w http.ResponseWriter, r *http.Request, tok stri
 		KeyOptions: string(options), KeysJS: keysURL, Username: p.user,
 		// A wrong code comes back with the code form still open.
 		CodeOpen: r.Method == http.MethodPost && r.PostForm.Get("action") == "recovery"}
-	if left, err := g.auth.RecoveryCodesLeft(p.user); err == nil {
-		d.CodesLeft = left
-	}
+	// No count of recovery codes left: this page is reached on the password
+	// alone, and how many fallbacks an account has is for its owner, who
+	// sees it on the account page once the second step is passed.
 	g.render(w, r, status, "key", d)
 }
 

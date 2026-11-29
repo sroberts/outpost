@@ -189,11 +189,9 @@ type pageData struct {
 	// anything but their account page, so nothing links them elsewhere.
 	Restricted bool
 	// KeyOptions is the challenge the key page hands the browser, as JSON,
-	// and KeysJS the script that answers it; CodesLeft is how many recovery
-	// codes the user has to fall back on.
+	// and KeysJS the script that answers it.
 	KeyOptions string
 	KeysJS     string
-	CodesLeft  int
 	CodeOpen   bool // the recovery code form starts open
 	// Codes are new recovery codes, shown the once; FirstKey says they come
 	// with a first key.
