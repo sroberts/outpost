@@ -167,8 +167,9 @@ func (g *Gateway) stations(u auth.User) []station {
 }
 
 // describe turns the supervisor's account of a service into a state and the
-// words for it. Restart counts and backoff stay in `outpost status`; the
-// catalog says only what someone deciding whether to tap needs.
+// words for it. Backoff detail stays in `outpost status`; the catalog says
+// only what someone deciding whether to tap needs, which includes how many
+// times an app restarting has crashed.
 func (g *Gateway) describe(rt route) (state, label, reason string) {
 	switch {
 	case rt.Status == "running":
@@ -189,11 +190,17 @@ func (g *Gateway) describe(rt route) (state, label, reason string) {
 	case rt.Halted:
 		return stateDown, "Down", fmt.Sprintf("Stopped after %s", crashes(rt.RestartCount))
 	case !rt.NextAttempt.IsZero() && rt.NextAttempt.After(g.now()):
+		// A count past the first crash is what tells a crash loop from a
+		// one-off, so the portal says it rather than leaving it to the CLI.
+		crashed := "Crashed"
+		if rt.RestartCount > 1 {
+			crashed = fmt.Sprintf("Crashed %d times", rt.RestartCount)
+		}
 		wait := rt.NextAttempt.Sub(g.now()).Round(time.Second)
 		if wait < time.Second {
-			return stateStarting, "Restarting", "Crashed; trying again now"
+			return stateStarting, "Restarting", crashed + "; trying again now"
 		}
-		return stateStarting, "Restarting", fmt.Sprintf("Crashed; trying again in %s", wait)
+		return stateStarting, "Restarting", fmt.Sprintf("%s; trying again in %s", crashed, wait)
 	case rt.Status == "unhealthy":
 		return stateDown, "Down", "Not answering its health check"
 	case rt.Status == "failed":

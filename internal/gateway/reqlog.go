@@ -160,7 +160,9 @@ func (g *Gateway) logRequest(w http.ResponseWriter, r *http.Request, host string
 	if note.refused != "" {
 		kv = append(kv, "refused", note.refused)
 	}
-	g.lg(kv...).Debugf("%s %s%s -> %d", method, host, path, rec.status)
+	// The message is written as it is, unlike the fields, and the path is
+	// the client's, decoded: escaped, so it can't carry a terminal escape.
+	g.lg(kv...).Debugf("%s %s%s -> %d", method, host, applog.Escape(path), rec.status)
 }
 
 // maxLoggedPath bounds a path in the access log: a client chooses it, and
