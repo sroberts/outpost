@@ -41,7 +41,9 @@ func (g *Gateway) ServePublic(ctx context.Context, ln net.Listener) error {
 		WriteTimeout:      75 * time.Second,
 		IdleTimeout:       time.Minute,
 	}
+	shutDown := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
+		defer close(shutDown)
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shut) // the listener is closing either way
@@ -50,6 +52,9 @@ func (g *Gateway) ServePublic(ctx context.Context, ln net.Listener) error {
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	// Serve returns as soon as Shutdown starts, with handlers still running;
+	// they use the stores, which close once the daemon has this back.
+	<-shutDown
 	return nil
 }
 
