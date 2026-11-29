@@ -259,7 +259,9 @@ func New(opts Options) (*Gateway, error) {
 		g.cookieName = "__Host-outpost"
 	}
 	g.proxy = g.newProxy()
-	if g.relyingParty, err = newRelyingParty(g.portalHost, g.portalOrigin, g.cfg.PortalName()); err != nil {
+	// The origin as a browser writes it in clientDataJSON, which leaves out a
+	// default port that public_url may spell.
+	if g.relyingParty, err = newRelyingParty(g.portalHost, origin(u.Scheme, u.Host), g.cfg.PortalName()); err != nil {
 		return nil, fmt.Errorf("gateway: security keys: %w", err)
 	}
 	if g.pages, err = loadPages(); err != nil {

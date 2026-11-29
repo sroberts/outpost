@@ -37,6 +37,9 @@ const (
 	// maxSecondFactors bounds what clients can make the gateway hold, the
 	// same as one-time codes.
 	maxSecondFactors = 10000
+	// maxSecondFactorsPerUser is how many of those one user can have at a
+	// time: a sign-in in each of a few browsers.
+	maxSecondFactorsPerUser = 5
 	// keyCeremonyTimeout is what the browser is told to wait for a touch.
 	keyCeremonyTimeout = 2 * time.Minute
 	// defaultKeyName is a key's name when none is given.
@@ -194,6 +197,26 @@ func (s *secondFactors) start(p secondFactor, now time.Time) (string, error) {
 	defer s.mu.Unlock()
 	if s.m == nil {
 		s.m = map[string]*secondFactor{}
+	}
+	// One user gets a few at a time, the oldest giving way: a right password
+	// resets the throttle, so without this one account could fill the table
+	// and hold everyone else's sign-in at the password.
+	oldest, mine := "", 0
+	for k, v := range s.m {
+		if v.user != p.user {
+			continue
+		}
+		if !now.Before(v.expires) {
+			delete(s.m, k)
+			continue
+		}
+		mine++
+		if oldest == "" || v.expires.Before(s.m[oldest].expires) {
+			oldest = k
+		}
+	}
+	if mine >= maxSecondFactorsPerUser {
+		delete(s.m, oldest)
 	}
 	if len(s.m) >= maxSecondFactors {
 		for k, v := range s.m {
@@ -385,7 +408,7 @@ func (g *Gateway) serveKeyLogin(w http.ResponseWriter, r *http.Request) {
 // page was given before.
 func (g *Gateway) renderKeyPage(w http.ResponseWriter, r *http.Request, tok string, p secondFactor, status int, msg string) {
 	u, err := g.auth.GetUser(p.user)
-	if err != nil {
+	if err != nil || u.Disabled {
 		g.secondFactors.drop(tok)
 		g.signInAgain(w, r)
 		return
@@ -441,7 +464,9 @@ func (g *Gateway) keySubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := g.auth.GetUser(p.user)
-	if err != nil {
+	// Disabled since the password was checked: no session could come of
+	// this, so a recovery code mustn't be spent finding that out.
+	if err != nil || u.Disabled {
 		g.secondFactors.drop(tok)
 		g.signInAgain(w, r)
 		return
@@ -690,7 +715,17 @@ func (g *Gateway) keysSubmit(w http.ResponseWriter, r *http.Request, tok string,
 			return
 		}
 		id, _ := strconv.ParseInt(r.PostForm.Get("id"), 10, 64) // a bad id is no key, below
-		k, err := g.auth.RemoveSecurityKey(u.Username, id)
+		remove := g.auth.RemoveSecurityKey
+		if g.keyRequired(u) {
+			// Down to none, the next sign-in is the password alone, and
+			// whoever gives it first enrols the key the account then trusts.
+			remove = g.auth.RemoveSecurityKeyKeepingOne
+		}
+		k, err := remove(u.Username, id)
+		if errors.Is(err, auth.ErrLastKey) {
+			fail(http.StatusConflict, "Your account needs a security key, so your only one can't be removed. Add another first, then remove this one.")
+			return
+		}
 		if errors.Is(err, auth.ErrNoSuchKey) {
 			d = g.accountData(r, u)
 			d.Keys.Notice = "That key was already removed."
