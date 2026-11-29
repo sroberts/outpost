@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -118,6 +119,12 @@ func (g *Gateway) serveCapabilities(w http.ResponseWriter, r *http.Request) {
 		removeAccessTokens(r.Header)
 		pt, ok := g.lookupAccessToken(w, r, presented, "capabilities")
 		if !ok {
+			return
+		}
+		// One made for the internet is for one app's MCP endpoint and
+		// nothing of the portal's, as on the logs API.
+		if pt.token.Internet {
+			pt.reject(fmt.Sprintf("for %s to capabilities from %s with an internet token", pt.user.Username, pt.ip))
 			return
 		}
 		g.touchAccessToken(pt.token)

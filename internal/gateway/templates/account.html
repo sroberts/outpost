@@ -44,7 +44,7 @@
 </div>
 <div data-show="on" hidden>
 <p>On for this device.</p>
-<button class="ghost small" type="button" data-push="off">Turn off for this device</button>
+<button class="plain small" type="button" data-push="off">Turn off for this device</button>
 </div>
 <p data-show="install" hidden>On iPhone and iPad, notifications come to Outpost once it's on your Home Screen. Tap Share, then Add to Home Screen. Open Outpost from there, sign in, and come back to this page.</p>
 <p data-show="denied" hidden>Notifications are blocked for this site. On iPhone and iPad, turn them on in Settings, under Notifications. On a computer, allow them in your browser's settings for this site. Then reload this page.</p>
@@ -61,13 +61,13 @@
 {{if .This}}<p class="device-here">This one</p>{{end}}<form method="post" action="/account#notify">
 <input type="hidden" name="action" value="push-forget">
 <input type="hidden" name="id" value="{{.ID}}">
-<button class="ghost small" type="submit" aria-label="Turn off notifications for {{.Device}}, on since {{.Since}}">Turn off</button>
+<button class="plain small" type="submit" aria-label="Turn off notifications for {{.Device}}, on since {{.Since}}">Turn off</button>
 </form>
 </li>
 {{end}}</ul>
 <form method="post" action="/account#notify">
 <input type="hidden" name="action" value="push-test">
-<button class="ghost" type="submit">Send a test notification</button>
+<button class="plain" type="submit">Send a test notification</button>
 </form>
 {{end}}<h3>Who can notify you</h3>
 <form method="post" action="/account#notify">
@@ -77,7 +77,7 @@
 {{range .Apps}}<input type="hidden" name="listed" value="{{.Value}}">
 <label class="check"><input type="checkbox" name="on" value="{{.Value}}"{{if .On}} checked{{end}}> {{.Title}}</label>
 {{end}}</fieldset>
-<button class="ghost" type="submit">Save</button>
+<button class="plain" type="submit">Save</button>
 </form>
 {{if .Counts}}<p class="hint">{{.Counts}}</p>{{end}}
 </section>

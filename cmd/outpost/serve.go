@@ -462,10 +462,13 @@ func (a *app) cmdServe(args []string) error {
 	go func() { serveErr <- srv.Serve(ctx) }()
 
 	gwDone := make(chan struct{})
+	publicDone := make(chan struct{})
 	if gw != nil {
 		say("gateway at %s, listening on %s", gw.PortalURL(), gw.Addr())
-		// Ends with ctx, as Serve does; nothing it serves outlives the stores.
+		// Ends with ctx, as Serve does, and is waited for below, so nothing
+		// it serves outlives the stores.
 		go func() {
+			defer close(publicDone)
 			if err := gw.ServePublic(ctx, publicLn); err != nil {
 				sayErr("gateway public listener: %v", err)
 			}
@@ -478,6 +481,7 @@ func (a *app) cmdServe(args []string) error {
 		}()
 	} else {
 		close(gwDone)
+		close(publicDone)
 	}
 
 	aiDone := make(chan struct{})
@@ -570,6 +574,7 @@ func (a *app) cmdServe(args []string) error {
 		sayErr("socket server: %v", err)
 	}
 	<-gwDone
+	<-publicDone
 	<-aiDone
 	<-mailDone
 	<-mailServeDone

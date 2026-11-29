@@ -511,7 +511,7 @@ func (g *Gateway) aiSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		msg := err.Error()
-		g.renderAI(w, r, u, http.StatusBadRequest, nil, map[string]string{kind: strings.ToUpper(msg[:1]) + msg[1:]}, nil)
+		g.renderAI(w, r, u, http.StatusBadRequest, nil, map[string]string{kind: sentence(msg)}, nil)
 		return
 	}
 	g.activity.record(EventAI, "%s %s from %s", u.Username, what, g.clientIP(r))
@@ -529,7 +529,7 @@ func (g *Gateway) aiKey(w http.ResponseWriter, r *http.Request, u auth.User, con
 	}
 	if err := controls.SetKey(provider, key, u.Username); err != nil {
 		msg := err.Error()
-		g.renderAI(w, r, u, http.StatusBadRequest, nil, map[string]string{"provider:" + provider: strings.ToUpper(msg[:1]) + msg[1:]}, nil)
+		g.renderAI(w, r, u, http.StatusBadRequest, nil, map[string]string{"provider:" + provider: sentence(msg)}, nil)
 		return
 	}
 	title := ai.ProviderTitle(provider)

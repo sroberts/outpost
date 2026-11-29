@@ -242,12 +242,15 @@ func (p logPrinter) print(r applog.Record) {
 		fmt.Fprintln(p.out, r.Line)
 		return
 	}
+	// Everything from here on is escaped as it's printed: a log's lines
+	// carry what others chose, down to request paths from the internet, and
+	// --raw is the one way to have them exactly as written.
 	var b strings.Builder
 	if !r.Time.IsZero() {
 		b.WriteString(p.style.time.Render(r.Time.Local().Format("2006-01-02 15:04:05")) + " ")
 	}
 	if p.all {
-		b.WriteString(p.style.svc.Render(applog.Where(r)) + " ")
+		b.WriteString(p.style.svc.Render(applog.Escape(applog.Where(r))) + " ")
 	}
 	if tag, ok := levelTag[r.Level]; ok {
 		b.WriteString(p.style.level[r.Level].Render(tag) + " ")
@@ -257,7 +260,7 @@ func (p logPrinter) print(r applog.Record) {
 	} else if r.Stream != "" {
 		b.WriteString("     ")
 	}
-	b.WriteString(r.Message)
+	b.WriteString(applog.Escape(r.Message))
 	if len(r.Fields) > 0 {
 		keys := make([]string, 0, len(r.Fields))
 		for k := range r.Fields {
@@ -271,7 +274,7 @@ func (p logPrinter) print(r applog.Record) {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			b.WriteString(" " + p.style.field.Render(k+"="+quoteIfSpaced(r.Fields[k])))
+			b.WriteString(" " + p.style.field.Render(applog.Escape(k)+"="+quoteIfSpaced(applog.Escape(r.Fields[k]))))
 		}
 	}
 	fmt.Fprintln(p.out, b.String())
@@ -374,7 +377,7 @@ func (a *app) showEvents(name string, limit int) error {
 	for i := len(events) - 1; i >= 0; i-- {
 		e := events[i]
 		fmt.Fprintf(a.out, "%s  %-12s %s\n",
-			e.At.Format("2006-01-02 15:04:05"), e.Kind, e.Message)
+			e.At.Format("2006-01-02 15:04:05"), e.Kind, applog.Escape(e.Message))
 	}
 	return nil
 }

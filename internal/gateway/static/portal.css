@@ -45,6 +45,8 @@ body {
   caret-color: var(--lamp);
 }
 ::selection { background: var(--lamp); color: var(--night); }
+/* The browser's grey placeholder is 3.8:1 on the night; dim clears 4.5. */
+::placeholder { color: var(--dim); opacity: 1; }
 a { color: var(--porcelain); text-decoration-color: var(--beam); text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; border-radius: 4px; }
 code, .addr, .tally, .home, .cmd, .foot, pre.output {
@@ -59,6 +61,7 @@ code, .addr, .tally, .home, .cmd, .foot, pre.output {
   position: absolute; left: var(--gutter); top: -4rem; z-index: 2;
   background: var(--lamp); color: var(--night); padding: 0.6rem 1rem; border-radius: 6px;
   font-weight: 650; text-decoration: none;
+  min-height: 44px; display: inline-flex; align-items: center;
 }
 .skip:focus { top: 0.75rem; }
 
@@ -69,7 +72,7 @@ code, .addr, .tally, .home, .cmd, .foot, pre.output {
   display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem var(--gutter);
 }
 .home {
-  margin-right: auto; min-width: 0; padding: 0.75rem 0;
+  margin-right: auto; min-width: 0; padding: 0.8125rem 0;
   color: var(--dim); font-size: 13px; text-decoration: none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -96,6 +99,9 @@ h1 { font-size: 28px; font-weight: 750; text-wrap: balance; }
 h2 { font-size: 19px; font-weight: 680; }
 .lede, .hint, .empty { color: var(--dim); }
 .lede { margin: 0.4rem 0 0; }
+/* Prose keeps a reading measure inside the 40rem column, and doesn't leave
+   one word alone on its last line. */
+.lede, .panel > p, .panel > .hint { max-width: 36rem; text-wrap: pretty; }
 .hint { font-size: 13px; font-weight: 400; }
 .empty { margin: 1.5rem 0 0; }
 
@@ -163,7 +169,9 @@ h2 { font-size: 19px; font-weight: 680; }
 .addr { font-size: 12px; color: var(--beam); overflow-wrap: anywhere; }
 /* break-word, not anywhere: an address that doesn't fit beside the
    description drops to its own line whole instead of splitting mid-port. */
-.meta .addr { margin-left: auto; text-align: right; overflow-wrap: break-word; }
+.meta .addr { overflow-wrap: break-word; }
+/* Right-aligned only opposite a description; alone, it stays by the name. */
+.meta .desc + .addr { margin-left: auto; text-align: right; }
 .tag, .state {
   font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase;
   border-radius: 3px; padding: 2px 6px; align-self: center;
@@ -202,6 +210,16 @@ h2 { font-size: 19px; font-weight: 680; }
 }
 .quick button.plain:hover { border-color: var(--beam); }
 .anyway { color: var(--dim); }
+/* A down or stopped station's way to what it last said, on the command's
+   line: why, then how to look, then open anyway. */
+.inspect { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; justify-self: start; }
+.inspect .cmd { margin-top: 4px; }
+.row-logs { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 0.3em; margin-top: 4px; font-size: 14px; }
+.row-logs::before {
+  content: ""; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--g-lines) center / contain no-repeat; mask: var(--g-lines) center / contain no-repeat;
+}
+.row-logs::after { content: ""; position: absolute; inset: -12px -6px; }
 /* Mid-action the label says what's happening, whatever state it left. */
 .busy .state { color: var(--beam); background: none; border: 1px solid var(--beam); }
 /* Under the name, so it doesn't read as the Manage pill's caption. */
@@ -300,6 +318,9 @@ button.ghost:hover { background: rgba(217, 88, 59, 0.12); }
 .error { margin: 0.75rem 0 0; color: var(--down-ink); font-weight: 550; }
 .notice { margin: 0.75rem 0 0; color: var(--beam); }
 .lede strong { color: var(--porcelain); }
+/* On consent, where the client comes from and where you go next are what
+   tell a real request from a forged one, so they read at full ink. */
+.panel:has(.consent) .hint strong, .panel:has(.consent) .hint code { color: var(--porcelain); }
 
 /* Sign-ins on the account page: one row a device, its button at the end.
    This device has no button, only a word: the rail already signs out here. */
@@ -316,6 +337,13 @@ button.ghost:hover { background: rgba(217, 88, 59, 0.12); }
 .device-meta .addr { font-size: 13px; }
 .device-here { margin: 0; font-size: 14px; color: var(--beam); }
 button.small { padding: 0 0.95rem; font-size: 14px; }
+/* A row's own control is a row pill, as everywhere else; red is kept for
+   the confirms that reach every device at once. */
+.device button.small {
+  min-height: 44px; border-radius: 999px; font-weight: 400;
+  background: none; color: var(--porcelain); border: 1px solid var(--field-edge);
+}
+.device button.small:hover { background: none; border-color: var(--beam); }
 #where > form { margin-top: 0.75rem; }
 #where > .hint { margin-top: 0.4rem; }
 
@@ -392,7 +420,7 @@ button.small { padding: 0 0.95rem; font-size: 14px; }
 .up-status .hint { font-weight: 400; }
 .up-sum .recheck { margin: 0; }
 button.quiet-btn {
-  min-height: 44px; padding: 0 0.95rem; border: 1px solid var(--rule); border-radius: 999px;
+  min-height: 44px; padding: 0 0.95rem; border: 1px solid var(--field-edge); border-radius: 999px;
   background: none; color: var(--dim); font-size: 14px; font-weight: 400;
 }
 button.quiet-btn:hover { background: none; color: var(--porcelain); border-color: var(--beam); }
@@ -808,8 +836,9 @@ label.check input {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; min-height: 44px;
   color: var(--porcelain); text-decoration: none;
 }
-.mail-apps a:hover .mail-app { text-decoration: underline; }
-.mail-apps .mail-app { font-weight: 550; }
+.mail-apps a:hover .mail-app { text-decoration-thickness: 2px; }
+/* Underlined at rest: on a phone there is no hover to say these open. */
+.mail-apps .mail-app { font-weight: 550; text-decoration: underline; text-decoration-color: var(--beam); text-underline-offset: 3px; }
 .mail-apps .tag { font-size: 12px; font-weight: 550; letter-spacing: 0; text-transform: none; }
 
 /* Logs: two filters and Show on one row, the rest folded beneath, so the
@@ -873,7 +902,7 @@ label.check input {
 .log-line { padding: 0.4rem 0; border-top: 1px solid var(--rule); }
 .log-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; font-size: 12px; color: var(--dim); }
 .log-meta time, .log-stream { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.log-svc { color: var(--beam); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.log-svc { color: var(--porcelain); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .log-msg, .log-fields {
   margin: 0.15rem 0 0; font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
