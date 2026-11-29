@@ -67,11 +67,14 @@ code, .addr, .tally, .home, .cmd, .foot, pre.output {
 }
 .skip {
   position: absolute; left: var(--gutter); top: -4rem; z-index: 2;
-  background: var(--lamp); color: var(--night); padding: 0.6rem 1rem; border-radius: var(--radius);
+  background: var(--porcelain); color: var(--night); padding: 0.6rem 1rem; border-radius: var(--radius);
   font-weight: 650; text-decoration: none;
   min-height: 44px; display: inline-flex; align-items: center;
 }
-.skip:focus { top: 0.75rem; }
+/* Ink on the page's own ground reads in every theme; the lamp rings it, as it
+   does anything focused, rather than filling it, since a light theme's lamp is
+   too dark to carry text. */
+.skip:focus { top: 0.75rem; outline: 2px solid var(--lamp); outline-offset: 2px; }
 
 /* The rail: where you are, and you. */
 .rail { border-bottom: 1px solid var(--rule); }
@@ -132,6 +135,17 @@ h2 { font-size: 19px; font-weight: 680; }
   -webkit-mask-composite: source-in;
   mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(transparent, #000 20%, #000 65%, transparent);
   mask-composite: intersect;
+}
+/* The plate is a night scene, so by day the lamp stands in for it: the door
+   class says which rendition the page is in, or that the device decides. */
+.door .hub.bare .lamp { display: none; }
+.door.by-day .plate { display: none; }
+.door.by-day .hub.bare { display: grid; }
+.door.by-day .hub.bare .lamp { display: block; }
+@media (prefers-color-scheme: light) {
+  .door.by-device .plate { display: none; }
+  .door.by-device .hub.bare { display: grid; }
+  .door.by-device .hub.bare .lamp { display: block; }
 }
 
 /* The line, from the lamp down through every station. Each station draws

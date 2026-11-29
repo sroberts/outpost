@@ -178,7 +178,9 @@ func check(k kind, v string) error {
 
 // CSS is the stylesheet: the tokens as --op-* custom properties on :root.
 // With the mode on auto the light rendition is the base and the dark one
-// takes over under prefers-color-scheme: dark.
+// takes over under prefers-color-scheme: dark, saying so with its own
+// color-scheme, since an app may read the computed value to learn which
+// rendition it got.
 func (t Theme) CSS() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "/* Outpost theme %q, mode %s. outpost-service-spec.md §18. */\n", t.Name, t.Mode)
@@ -190,7 +192,7 @@ func (t Theme) CSS() string {
 	default:
 		writeRoot(&b, "", "light dark", t.Light)
 		b.WriteString("@media (prefers-color-scheme: dark) {\n")
-		writeRoot(&b, "  ", "", t.Dark)
+		writeRoot(&b, "  ", "dark", t.Dark)
 		b.WriteString("}\n")
 	}
 	return b.String()

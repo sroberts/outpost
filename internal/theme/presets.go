@@ -2,8 +2,11 @@ package theme
 
 // The presets are original palettes in the spirit of tools people already
 // like working in, not copies of them, and they don't carry those tools'
-// names. Each sets every token in both renditions; presets_test.go holds them
-// to contrast floors.
+// names. Each sets every token in both renditions; theme_test.go holds them
+// to contrast floors, and keeps each one's focus (the lamp) a different hue
+// from its accent (the line): DESIGN.md's One Lamp rule, which apps inherit
+// along with the colours. A length is always written with its unit, even
+// zero, so an app can calc() with it.
 
 const (
 	sansStack = `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`
@@ -72,41 +75,42 @@ var presets = map[string]preset{
 			"ok": "#4fb37a", "warn": "#e0a83a",
 		},
 	},
-	// graphite: dense and cool, a violet accent, tight corners. Dark first.
+	// graphite: dense and cool, a violet accent, tight corners, an amber lamp.
+	// Dark first.
 	"graphite": {
 		mode: ModeDark,
 		base: Rendition{"font-sans": `"Inter", ` + sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "6px"},
 		dark: Rendition{
 			"bg": "#0f1012", "surface": "#16171a", "surface-raised": "#1d1e22", "rule": "#26272c",
-			"text": "#e6e6ea", "text-press": "#c4c4cc", "text-dim": "#8d929b", "field-edge": "#5f636c",
-			"accent": "#8f81f7", "on-accent": "#0f1012", "focus": "#ab9fff", "focus-core": "#e7e2ff",
+			"text": "#e6e6ea", "text-press": "#c4c4cc", "text-dim": "#8d929b", "field-edge": "#676b74",
+			"accent": "#8f81f7", "on-accent": "#0f1012", "focus": "#f5b14c", "focus-core": "#fff1d6",
 			"danger": "#eb5757", "danger-plate": "#b83434", "on-danger": "#ffffff", "danger-ink": "#f29191",
 			"ok": "#4cb782", "warn": "#f2c94c",
 		},
 		light: Rendition{
 			"bg": "#fbfbfc", "surface": "#f4f4f6", "surface-raised": "#ececf0", "rule": "#e1e1e6",
 			"text": "#1b1c20", "text-press": "#3a3b42", "text-dim": "#61656e", "field-edge": "#878b94",
-			"accent": "#5a4bd3", "on-accent": "#ffffff", "focus": "#5a4bd3", "focus-core": "#d9d4ff",
+			"accent": "#5a4bd3", "on-accent": "#ffffff", "focus": "#a35f00", "focus-core": "#ffe2b0",
 			"danger": "#d23f3f", "danger-plate": "#b83232", "on-danger": "#ffffff", "danger-ink": "#b32e2e",
 			"ok": "#2b8659", "warn": "#8f6800",
 		},
 	},
-	// ledger: neutral greys, a clear blue, modest corners; made for reading
-	// lists and diffs all day.
+	// ledger: neutral greys, a clear blue, modest corners, an orange lamp;
+	// made for reading lists and diffs all day.
 	"ledger": {
 		mode: ModeAuto,
 		base: Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px"},
 		light: Rendition{
 			"bg": "#ffffff", "surface": "#f5f7f9", "surface-raised": "#edf0f3", "rule": "#d3d9df",
 			"text": "#1e2227", "text-press": "#3b424a", "text-dim": "#56606b", "field-edge": "#7f8995",
-			"accent": "#1463d1", "on-accent": "#ffffff", "focus": "#1463d1", "focus-core": "#d8ecff",
+			"accent": "#1463d1", "on-accent": "#ffffff", "focus": "#b35900", "focus-core": "#ffe0c2",
 			"danger": "#cc2b35", "danger-plate": "#b2262d", "on-danger": "#ffffff", "danger-ink": "#b2262d",
 			"ok": "#21803b", "warn": "#8c6200",
 		},
 		dark: Rendition{
 			"bg": "#0e1217", "surface": "#151a21", "surface-raised": "#1f262e", "rule": "#363e47",
 			"text": "#eef3f8", "text-press": "#cfd6de", "text-dim": "#959da6", "field-edge": "#66707a",
-			"accent": "#4f97f5", "on-accent": "#0e1217", "focus": "#3d82ec", "focus-core": "#c9e4ff",
+			"accent": "#4f97f5", "on-accent": "#0e1217", "focus": "#f0883e", "focus-core": "#ffe0c7",
 			"danger": "#f2564e", "danger-plate": "#c43630", "on-danger": "#ffffff", "danger-ink": "#ff8379",
 			"ok": "#45b556", "warn": "#cf9b2b",
 		},
@@ -115,7 +119,7 @@ var presets = map[string]preset{
 	// light rendition is green ink on pale paper.
 	"terminal": {
 		mode: ModeDark,
-		base: Rendition{"font-sans": monoStack, "font-mono": monoStack, "radius": "0", "radius-pill": "0"},
+		base: Rendition{"font-sans": monoStack, "font-mono": monoStack, "radius": "0px", "radius-pill": "0px"},
 		dark: Rendition{
 			"bg": "#0a0d0a", "surface": "#0f140f", "surface-raised": "#162016", "rule": "#1f2b1f",
 			"text": "#c8f7c5", "text-press": "#a6e3a1", "text-dim": "#7fae7c", "field-edge": "#4f7a4d",

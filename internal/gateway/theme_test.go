@@ -248,3 +248,21 @@ func TestThemePage_AbsentWithoutAChooser(t *testing.T) {
 		t.Error("the places list links a page that isn't there")
 	}
 }
+
+// The sign-in plate is a night scene: a page in a light rendition shows the
+// lamp instead, and under auto the stylesheet decides by the device.
+func TestTheme_SignInByDay(t *testing.T) {
+	h := newHarness(t)
+	for _, c := range []struct{ name, mode, want string }{
+		{"night", "", `<main class="door">`},
+		{"paper", theme.ModeLight, `<main class="door by-day">`},
+		{"paper", theme.ModeAuto, `<main class="door by-device">`},
+		{"terminal", theme.ModeDark, `<main class="door">`},
+	} {
+		useTheme(t, h, c.name, c.mode)
+		body, _ := io.ReadAll(h.get(h.client(false), portal+"/login").Body)
+		if !strings.Contains(string(body), c.want) {
+			t.Errorf("%s/%s: sign-in page lacks %s", c.name, c.mode, c.want)
+		}
+	}
+}
