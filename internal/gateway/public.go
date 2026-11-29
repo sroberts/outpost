@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sroberts/outpost/internal/applog"
 	"github.com/sroberts/outpost/internal/auth"
 )
 
@@ -64,8 +65,10 @@ func (g *Gateway) servePublicRequest(w http.ResponseWriter, r *http.Request) {
 	client := publicClient(r)
 	now := g.now()
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	// A log message is written as it is, unlike its fields, and the path is
+	// the internet's, decoded, so it goes in escaped.
 	defer func() {
-		g.lg("ip", client, "method", r.Method, "host", hostname(r.Host), "path", r.URL.Path, "status", rec.status, "took", g.now().Sub(now).Round(time.Microsecond)).Infof("gateway: funnel: %s %s %s%s -> %d", client, r.Method, hostname(r.Host), r.URL.Path, rec.status)
+		g.lg("ip", client, "method", r.Method, "host", hostname(r.Host), "path", r.URL.Path, "status", rec.status, "took", g.now().Sub(now).Round(time.Microsecond)).Infof("gateway: funnel: %s %s %s%s -> %d", client, r.Method, hostname(r.Host), applog.Escape(r.URL.Path), rec.status)
 	}()
 	// Ahead of the throttle, which serveFunnelMCP applies itself: Claude's
 	// connectors call from addresses every Anthropic customer shares, so
