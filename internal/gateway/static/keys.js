@@ -67,12 +67,19 @@
   // Sign-in: answer the challenge the page carries.
   var get = document.querySelector('form[data-keys="get"]');
   if (get) {
-    var busy = false;
+    var busy = false, loaded = Date.now();
     var ask = function () {
       if (busy) return;
+      var opts = JSON.parse(get.getAttribute("data-options")).publicKey;
+      // The challenge lasts as long as the browser is told to wait. Past
+      // that the server would refuse any answer, so fetch a fresh one: a
+      // GET, not a reload, since this page may be the answer to a POST.
+      if (Date.now() - loaded > (opts.timeout || 120000)) {
+        window.location.assign(get.getAttribute("action"));
+        return;
+      }
       busy = true;
       show(get, "");
-      var opts = JSON.parse(get.getAttribute("data-options")).publicKey;
       opts.challenge = fromB64(opts.challenge);
       opts.allowCredentials = ids(opts.allowCredentials);
       navigator.credentials.get({ publicKey: opts }).then(function (cred) {
@@ -101,7 +108,9 @@
       get.addEventListener("submit", function (e) { e.preventDefault(); ask(); });
       // Straight away, so a key that's already in only needs a touch. A
       // browser that wants a tap first says so, and the button is there.
-      ask();
+      // Not over a recovery code form that came back open: that's the
+      // way in being used.
+      if (!document.querySelector("details.key-fallback[open]")) ask();
     }
   }
 

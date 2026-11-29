@@ -441,7 +441,9 @@ func (g *Gateway) keySubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := g.auth.GetUser(p.user)
-	if err != nil {
+	if err != nil || u.Disabled {
+		// Gone or disabled since the password was checked: nothing here
+		// could end in a session, so a recovery code isn't spent trying.
 		g.secondFactors.drop(tok)
 		g.signInAgain(w, r)
 		return
@@ -450,6 +452,13 @@ func (g *Gateway) keySubmit(w http.ResponseWriter, r *http.Request) {
 	keys := []string{"user:" + u.Username, "ip:" + ip}
 	attempt := fmt.Sprintf("for %s from %s", quoted(u.Username), ip)
 	recovery := r.PostForm.Get("action") == "recovery"
+	if !recovery && r.PostForm.Get("assertion") == "" {
+		// The button pressed with no script to ask the key: no attempt
+		// was made, so none is counted.
+		g.renderKeyPage(w, r, tok, p, http.StatusBadRequest,
+			"Using a security key needs JavaScript. Turn it on and reload, or use a recovery code.")
+		return
+	}
 	kind := EventKeyFail
 	if recovery {
 		kind = EventRecoveryFail
@@ -487,6 +496,12 @@ func (g *Gateway) keySubmit(w http.ResponseWriter, r *http.Request) {
 	} else {
 		name, err := g.checkAssertion(u, tok, r.PostForm.Get("assertion"), ip)
 		switch {
+		case errors.Is(err, errChallengeExpired):
+			// The page sat past the challenge's timeout: a slow touch,
+			// not a wrong key, so it isn't counted as one.
+			g.throttle.pass(keys...)
+			g.renderKeyPage(w, r, tok, p, http.StatusBadRequest, "That took too long. Touch your key again.")
+			return
 		case errors.Is(err, errKeyCloned):
 			failed(http.StatusUnauthorized, "That key's check failed. If it happens again, sign in with a recovery code and remove the key from your account page.")
 			return
@@ -510,12 +525,20 @@ func (g *Gateway) keySubmit(w http.ResponseWriter, r *http.Request) {
 // mark of a copy of it signing too.
 var errKeyCloned = errors.New("security key counter went backwards")
 
+// errChallengeExpired is an answer to a challenge older than the ceremony's
+// timeout, which the library would refuse as it would a wrong key.
+var errChallengeExpired = errors.New("security key challenge expired")
+
 // checkAssertion verifies a key's answer to the challenge the sign-in was
 // given, saves its new counter, and returns the key's name.
 func (g *Gateway) checkAssertion(u auth.User, tok, assertion, ip string) (string, error) {
 	sd := g.secondFactors.takeCeremony(tok)
 	if sd == nil {
 		return "", errors.New("no challenge outstanding")
+	}
+	// time.Now, not g.now: it's the library's clock that would refuse it.
+	if !sd.Expires.IsZero() && sd.Expires.Before(time.Now()) {
+		return "", errChallengeExpired
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes([]byte(assertion))
 	if err != nil {
@@ -703,8 +726,12 @@ func (g *Gateway) keysSubmit(w http.ResponseWriter, r *http.Request, tok string,
 			return
 		}
 		g.activity.record(EventKeyRemove, "%s removed security key %s from %s", u.Username, quoted(k.Name), ip)
-		if u, err = g.auth.GetUser(u.Username); err != nil {
+		// On a failure the user as the session found them stands in, not
+		// the zero User the page would show as nobody.
+		if u2, err := g.auth.GetUser(u.Username); err != nil {
 			g.lg("err", err).Errorf("gateway: remove security key: %v", err)
+		} else {
+			u = u2
 		}
 		d = g.accountData(r, u)
 		d.Keys.Notice = k.Name + " is removed. It can't be used to sign in here any more."
