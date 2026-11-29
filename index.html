@@ -30,6 +30,7 @@
       <a href="#why">Why</a>
       <a href="#features">Features</a>
       <a href="#start">Get started</a>
+      <a href="#apps">Apps</a>
       <a href="https://github.com/sroberts/outpost">GitHub</a>
     </nav>
   </div>
@@ -182,20 +183,22 @@ yarr  process  running  1s      0         -          tailnet</samp></pre>
   </div>
 </section>
 
-<section class="band" aria-labelledby="apps-h">
+<section id="apps" class="band" aria-labelledby="apps-h">
   <div class="wrap narrow">
     <h2 id="apps-h">Apps ready to run</h2>
-    <p class="section-intro">These projects follow the <a href="https://github.com/sroberts/outpost/blob/main/outpost-service-spec.md">service contract</a> and ship an <code>outpost.toml</code>, so Outpost knows how to run them. Your own app qualifies if it listens on one port, answers a healthcheck and keeps its data in one directory.</p>
+    <p class="section-intro">These open-source projects follow the <a href="https://github.com/sroberts/outpost/blob/main/outpost-service-spec.md">service contract</a> and ship an <code>outpost.toml</code>, so Outpost knows how to run them. Your own app qualifies if it listens on one port, answers a healthcheck and keeps its data in one directory.</p>
     <div class="table-scroll">
       <table>
         <thead><tr><th scope="col">App</th><th scope="col">What it is</th><th scope="col">Install</th></tr></thead>
         <tbody>
           <tr><td><a href="https://github.com/sroberts/yarr">Yarr</a></td><td>RSS reader, a fork of nkanaev/yarr</td><td><code>outpost add sroberts/yarr</code></td></tr>
           <tr><td><a href="https://github.com/sroberts/sous">Sous</a></td><td>Household recipes, with step-by-step cooking and timers</td><td><code>outpost add sroberts/sous</code></td></tr>
-          <tr><td><a href="https://github.com/sroberts/domestique">Domestique</a></td><td>Training log for cycling and lifting</td><td><code>outpost add sroberts/domestique</code></td></tr>
+          <tr><td><a href="https://github.com/sroberts/domestique">Domestique</a></td><td>Training log for cycling and lifting, importing from Whoop, Wahoo, Zwift and Strava</td><td><code>outpost add sroberts/domestique</code></td></tr>
+          <tr><td><a href="https://github.com/sroberts/soft-serve">Soft Serve</a></td><td>Git server you browse and push to over SSH, a fork of charmbracelet/soft-serve</td><td><code>outpost add sroberts/soft-serve</code></td></tr>
         </tbody>
       </table>
     </div>
+    <p>All four also serve MCP, so AI agents can use them through the portal with an access token. Each repository is also a worked example of writing an app for Outpost.</p>
     <p>Building something new with a coding agent? <a href="https://github.com/sroberts/outpost/blob/main/docs/new-app-with-an-agent.md">This guide</a> walks through it, and a running Outpost serves its own contract at <code>/.well-known/outpost-service-spec.md</code>.</p>
   </div>
 </section>
@@ -218,6 +221,7 @@ yarr  process  running  1s      0         -          tailnet</samp></pre>
 <footer class="foot">
   <div class="wrap foot-row">
     <p><span class="mark-small">outpost</span> by <a href="https://github.com/sroberts">sroberts</a> · <a href="https://github.com/sroberts/outpost/blob/main/LICENSE">MIT License</a></p>
+    <p>Apps: <a href="https://github.com/sroberts/yarr">Yarr</a> · <a href="https://github.com/sroberts/sous">Sous</a> · <a href="https://github.com/sroberts/domestique">Domestique</a> · <a href="https://github.com/sroberts/soft-serve">Soft Serve</a></p>
     <p><a href="https://github.com/sroberts/outpost">Source</a> · <a href="https://github.com/sroberts/outpost/releases">Releases</a> · <a href="https://github.com/sroberts/outpost/issues">Issues</a></p>
   </div>
 </footer>

@@ -230,6 +230,13 @@ td code { white-space: nowrap; }
 
 @media (max-width: 40rem) {
   .top { position: static; backdrop-filter: none; }
+  /* Stack each app so its install command isn't clipped sideways. */
+  table, tbody, tr, td { display: block; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  tr { padding: 0.9rem 0; border-bottom: 1px solid var(--border); }
+  td { border: 0; padding: 0.15rem 0; }
+  td:first-child { font-weight: 650; }
+  td:last-child { margin-top: 0.4rem; }
 }
 
 @media (max-width: 30rem) {
