@@ -1532,8 +1532,10 @@ for something else breaks under the theme it wasn't tried in.
   from the theme's accent.
 - **Which rendition you got.** In the dark rendition the stylesheet's
   computed `color-scheme` is `dark`; in the light one it's `light`, or
-  `light dark` when the mode is `auto`. Or match
-  `prefers-color-scheme` when `X-Outpost-Theme` says `mode=auto`.
+  `light dark` when the mode is `auto`. That tells you the rendition, not
+  the mode: a `dark` reading under `auto` flips to light when the device
+  does. To know whether the mode is fixed, read `mode` from `theme.json` or
+  `X-Outpost-Theme`, and under `auto` follow `prefers-color-scheme`.
 
 ### The tokens
 
