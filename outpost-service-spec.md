@@ -1519,13 +1519,17 @@ for something else breaks under the theme it wasn't tried in.
   `--op-bg`; a filled destructive button or alarm is `--op-danger-plate`
   with `--op-on-danger`. Don't map a brand colour or a routine state (late,
   over a limit) onto the danger tokens.
-- **Keep your meanings.** Colours that encode data (categories, zones,
-  statuses, syntax, a diff) are yours: the theme has no tokens for them.
-  Keep them, check them against both renditions, and keep them apart from
-  the theme's accent.
-- **Fonts are for the interface.** A display face your content depends on
-  (figures, a reading serif) can stay yours; `--op-font-sans` is for the
-  chrome around it. Some themes set it to a monospace.
+- **The theme wins.** Under a theme, your own palette, typefaces and corners
+  give way to it: nothing of your own look has to survive, and a brand colour
+  or display face is no reason to depart from the tokens. Use
+  `--op-font-sans` for all text, figures and reading included, and
+  `--op-font-mono` for code; some themes make both monospace, so lay out for
+  that.
+- **Data colours are the exception.** Colours that encode data (categories,
+  zones, statuses, syntax, a diff) have no tokens, so they stay yours. Derive
+  them from the tokens where one fits (`--op-ok`, `--op-warn`,
+  `--op-text-dim`), check the rest against both renditions, and keep them apart
+  from the theme's accent.
 - **Which rendition you got.** In the dark rendition the stylesheet's
   computed `color-scheme` is `dark`; in the light one it's `light`, or
   `light dark` when the mode is `auto`. Or match
