@@ -45,14 +45,14 @@ var presets = map[string]preset{
 			"text": "#f3f1e9", "text-press": "#d9d6cc", "text-dim": "#a3abb1", "field-edge": "#6f7c87",
 			"accent": "#79a59d", "on-accent": "#141a21", "focus": "#f1c191", "focus-core": "#fff3df",
 			"danger": "#d9583b", "danger-plate": "#b8402a", "on-danger": "#f3f1e9", "danger-ink": "#f29a85",
-			"ok": "#79a59d", "warn": "#e3b35c",
+			"ok": "#8fbf6a", "warn": "#e3b35c",
 		},
 		light: Rendition{
 			"bg": "#f3f1e9", "surface": "#ebe8de", "surface-raised": "#e2dfd4", "rule": "#d6d2c6",
 			"text": "#141a21", "text-press": "#2a333d", "text-dim": "#525d67", "field-edge": "#76818b",
 			"accent": "#3b7268", "on-accent": "#ffffff", "focus": "#b06a22", "focus-core": "#f1c191",
 			"danger": "#c2462b", "danger-plate": "#b8402a", "on-danger": "#ffffff", "danger-ink": "#a3341d",
-			"ok": "#3b7268", "warn": "#8a5f0e",
+			"ok": "#47702a", "warn": "#8a5f0e",
 		},
 	},
 	// paper: bright and airy, a calm blue, soft corners, a warm yellow for
@@ -125,14 +125,14 @@ var presets = map[string]preset{
 			"text": "#c8f7c5", "text-press": "#a6e3a1", "text-dim": "#7fae7c", "field-edge": "#4f7a4d",
 			"accent": "#5fd35a", "on-accent": "#0a0d0a", "focus": "#ffcc66", "focus-core": "#fff0c2",
 			"danger": "#ff5f56", "danger-plate": "#b8302a", "on-danger": "#ffffff", "danger-ink": "#ff8f88",
-			"ok": "#5fd35a", "warn": "#ffcc66",
+			"ok": "#b5e853", "warn": "#e6d04a",
 		},
 		light: Rendition{
 			"bg": "#f7f6ee", "surface": "#efeee3", "surface-raised": "#e6e4d6", "rule": "#d6d3c1",
 			"text": "#1d2a1c", "text-press": "#33452f", "text-dim": "#52644f", "field-edge": "#75846f",
 			"accent": "#2a7326", "on-accent": "#ffffff", "focus": "#9a5c08", "focus-core": "#ffe0a6",
 			"danger": "#c0352b", "danger-plate": "#a92e25", "on-danger": "#ffffff", "danger-ink": "#a92e25",
-			"ok": "#2a7326", "warn": "#855600",
+			"ok": "#55680c", "warn": "#855600",
 		},
 	},
 }

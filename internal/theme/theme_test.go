@@ -284,3 +284,20 @@ func hue(t *testing.T, hex string) float64 {
 	}
 	return h
 }
+
+// A good outcome isn't the accent: an app showing "done" beside a link, or
+// numbers beside keywords, needs the two told apart. And no two roles share
+// one exact colour.
+func TestPresets_OkIsNotTheAccent(t *testing.T) {
+	for _, name := range Names() {
+		th := mustResolve(t, name)
+		for which, r := range map[string]Rendition{"light": th.Light, "dark": th.Dark} {
+			if d := hueDistance(t, r["ok"], r["accent"]); d < 30 {
+				t.Errorf("%s %s: ok %s and accent %s are %.0f° apart, want 30°", name, which, r["ok"], r["accent"], d)
+			}
+			if r["warn"] == r["focus"] {
+				t.Errorf("%s %s: warn and focus are both %s", name, which, r["warn"])
+			}
+		}
+	}
+}
