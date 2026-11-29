@@ -145,6 +145,11 @@ func migrate(db *sql.DB) error {
 			}
 			has = has || name == m.column
 		}
+		// A read that broke off would read as a missing column.
+		if err := rows.Err(); err != nil {
+			_ = rows.Close() // failing anyway
+			return err
+		}
 		if err := rows.Close(); err != nil {
 			return err
 		}

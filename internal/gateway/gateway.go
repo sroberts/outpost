@@ -306,7 +306,9 @@ func (g *Gateway) Serve(ctx context.Context) error {
 		// No WriteTimeout: it would cut off server-sent events and long
 		// downloads that the proxy carries.
 	}
+	shutDown := make(chan struct{})
 	go func() {
+		defer close(shutDown)
 		<-ctx.Done()
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -321,6 +323,9 @@ func (g *Gateway) Serve(ctx context.Context) error {
 		err = g.srv.Serve(g.ln)
 	}
 	if errors.Is(err, http.ErrServerClosed) {
+		// Serve returns as soon as Shutdown starts, with handlers still
+		// running; they use the stores, which close once this returns.
+		<-shutDown
 		return nil
 	}
 	return err

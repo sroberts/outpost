@@ -22,7 +22,7 @@
 {{else}}<div class="top"><span class="name">{{.Title}}</span>{{if .Hidden}}<span class="tag">Hidden</span>{{end}}{{if .Public}}<a class="tag" href="#set-public-{{.Name}}" title="{{.PublicWhat}}">Public</a>{{end}}{{if .GatewayOnly}}<span class="tag" title="No tailnet node of its own: reached only through the gateway">Gateway only</span>{{end}}<span class="state">{{.Label}}</span></div>
 {{if not .Busy}}<span class="why">{{.Reason}}</span>
 {{template "quick" .}}
-{{if .Command}}<code class="cmd">{{.Command}}</code>{{end}}{{end}}
+{{if or .Command $.LogsLink}}<span class="inspect">{{if .Command}}<code class="cmd">{{.Command}}</code>{{end}}{{if $.LogsLink}}<a class="row-logs" href="/logs?service={{.Name}}#newest">Logs<span class="sr"> for {{.Title}}</span></a>{{end}}</span>{{end}}{{end}}
 {{if eq .State "stopped"}}<span class="addr">{{.Addr}}</span>{{else}}<a class="addr" href="{{.URL}}">{{.Addr}}<span class="anyway"> (open anyway)</span></a>{{end}}
 {{end}}{{if .Busy}}<p class="act-note" id="note-{{.Name}}" tabindex="-1" role="status">{{.Busy}}</p>
 {{else if .Done}}<p class="act-note{{if .Failed}} failed{{end}}" id="note-{{.Name}}" tabindex="-1" {{if .Alert}}role="alert"{{else if not .Failed}}role="status"{{end}}>{{.Done}}</p>

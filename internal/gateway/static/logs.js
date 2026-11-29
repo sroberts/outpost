@@ -20,7 +20,9 @@
   function swap(doc, sel) {
     var mine = document.querySelector(sel);
     var theirs = doc.querySelector(sel);
-    if (mine && theirs) {
+    // Only on a change: the count is a live region, and an unchanged one
+    // replaced every tick would be read out again each time.
+    if (mine && theirs && mine.innerHTML !== theirs.innerHTML) {
       mine.replaceChildren.apply(mine, Array.prototype.slice.call(theirs.childNodes));
     }
   }

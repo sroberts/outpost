@@ -738,15 +738,22 @@ func (s *Service) Serve(ctx context.Context, ln net.Listener) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		// No write timeout: a streamed reply runs as long as the model does.
 	}
+	shutDown := make(chan struct{})
 	go func() {
+		defer close(shutDown)
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shut) // a stream still open at exit is cut, which is all that's left to do
+		if err := srv.Shutdown(shut); err != nil {
+			_ = srv.Close() // a stream still open at exit is cut, which is all that's left to do
+		}
 	}()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	// Serve returns as soon as Shutdown starts, with handlers still running;
+	// they count usage in ai.db, which closes once this returns.
+	<-shutDown
 	return nil
 }
 

@@ -146,7 +146,8 @@ func (g *Gateway) renderSecrets(w http.ResponseWriter, r *http.Request, u auth.U
 		return listWords(out)
 	}
 	now := g.now()
-	shown := false // whether the notice found its row
+	shown := false    // whether the notice found its row
+	errShown := false // whether the error found its row
 	for _, sec := range g.secrets.List() {
 		// One given to apps by name is theirs, set under each app's menu;
 		// this page has what's given to every app, and what no app has, so it
@@ -180,6 +181,7 @@ func (g *Gateway) renderSecrets(w http.ResponseWriter, r *http.Request, u auth.U
 		row.Shadowed, row.ShadowedN = listWords(shadowed), len(shadowed)
 		if v.ErrorFor == sec.Name {
 			row.Error, row.ErrorAction = v.Error, v.ErrorAction
+			errShown = true
 		}
 		if row.ReachN == 0 {
 			v.Unused++
@@ -190,8 +192,11 @@ func (g *Gateway) renderSecrets(w http.ResponseWriter, r *http.Request, u auth.U
 		}
 		v.Rows = append(v.Rows, row)
 	}
-	if v.ErrorFor != "" {
-		v.Error = "" // shown on its row instead
+	// Shown on its row instead, when it has one here: a secret a failed
+	// form left bound to apps by name isn't listed, and its error mustn't
+	// vanish with it.
+	if v.ErrorFor != "" && errShown {
+		v.Error = ""
 	}
 	if v.NoticeFor != "" && shown {
 		v.Notice = ""
@@ -397,5 +402,5 @@ func secretError(err error) string {
 		return "There's already a secret with that name. Rotate it below instead."
 	}
 	msg := err.Error()
-	return strings.ToUpper(msg[:1]) + msg[1:] + "."
+	return sentence(msg) + "."
 }

@@ -266,6 +266,12 @@ func (s *Store) reload() error {
 		e.CreatedAt, e.UpdatedAt = time.Unix(created, 0), time.Unix(updated, 0)
 		cache[e.Name] = &e
 	}
+	// A read that broke off would otherwise leave a cache missing secrets,
+	// and the services bound to them restarted without.
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("read secrets: %w", err)
+	}
 	if err := rows.Close(); err != nil {
 		return err
 	}
