@@ -34,7 +34,7 @@
     --bg-band: #e8e5da;
     --ink: var(--night);
     --ink-dim: #4a5560;
-    --line: #3f7068;
+    --line: #36625a;
     --accent: #9a5413;
     --link: #2f625a;
     --border: #d3cfc2;
@@ -249,3 +249,9 @@ td code { white-space: nowrap; }
   .station::before { left: -2.5rem; }
   .steps > li { padding-left: 0; padding-top: 2.4rem; }
 }
+
+/* The dashboard follows the portal as one "see it running" stretch. */
+.terminal { padding-top: 0; }
+.terminal .shot img { border: 0; background: transparent; border-radius: 10px; }
+.tap-hint { display: none; font-size: 0.85rem; color: var(--ink-dim); margin-top: 0.6rem; }
+@media (max-width: 40rem) { .tap-hint { display: block; } }
