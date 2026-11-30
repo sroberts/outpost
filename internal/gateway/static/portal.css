@@ -362,7 +362,7 @@ button.small { padding: 0 0.95rem; font-size: 14px; }
 /* A row's own control is a row pill, as everywhere else; red is kept for
    the confirms that reach every device at once. */
 .device button.small {
-  min-height: 44px; border-radius: 999px; font-weight: 400;
+  min-height: 44px; border-radius: var(--pill); font-weight: 400;
   background: none; color: var(--porcelain); border: 1px solid var(--field-edge);
 }
 .device button.small:hover { background: none; border-color: var(--beam); }
@@ -414,7 +414,7 @@ form[data-keys="create"] > .hint { margin: 0; }
 .codes-actions[hidden], .codes-actions [hidden] { display: none; }
 .codes-actions button { min-height: 44px; }
 .codes-actions .hint { margin: 0; color: var(--beam); }
-.code-input { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em; }
+.code-input { font-family: var(--mono); letter-spacing: 0.04em; }
 .key-fallback { margin-top: 1.25rem; }
 /* "Printed and put away": on paper the night ground is dropped, so the
    codes print in black, and nothing but the codes and what they're for. */
