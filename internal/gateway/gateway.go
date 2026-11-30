@@ -28,6 +28,7 @@ import (
 	"github.com/sroberts/outpost/internal/auth"
 	"github.com/sroberts/outpost/internal/config"
 	"github.com/sroberts/outpost/internal/supervisor"
+	"github.com/sroberts/outpost/internal/theme"
 	outposttsnet "github.com/sroberts/outpost/internal/tsnet"
 )
 
@@ -97,6 +98,12 @@ type Options struct {
 	// caller may use a service's tcp forwards; see serveTailnetAccess. The
 	// router starts each node with the same value.
 	NodeSecret string
+	// Theme is the look the portal and its apps share, served on every
+	// host. Unset is theme.Default().
+	Theme theme.Theme
+	// Themes, when set, gives admins a Theme page for picking it, which
+	// takes effect at once.
+	Themes ThemeChooser
 }
 
 // Gateway is the HTTP front door. It is an http.Handler, so tests can serve
@@ -186,6 +193,11 @@ type Gateway struct {
 	nodeStatus func() (PortalNode, bool)
 	// nodeSecret is Options.NodeSecret.
 	nodeSecret string
+	// themeNow is the theme being served, rendered: Options.Theme to begin
+	// with, then whatever an admin picks on the Theme page.
+	themeNow atomic.Pointer[themeFiles]
+	// themes keeps an admin's pick; nil means there's no Theme page.
+	themes ThemeChooser
 }
 
 // New builds a gateway from validated settings.
@@ -246,6 +258,8 @@ func New(opts Options) (*Gateway, error) {
 	}
 	g.nodeStatus = opts.PortalNode
 	g.nodeSecret = opts.NodeSecret
+	g.setTheme(themeOrDefault(opts.Theme))
+	g.themes = opts.Themes
 	// Everything the feed has to say about itself is trouble.
 	feedLog := g.logf
 	if feedLog == nil {

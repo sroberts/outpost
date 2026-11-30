@@ -35,6 +35,8 @@ func (g *Gateway) serveApp(w http.ResponseWriter, r *http.Request, rt route) {
 		g.appLogout(w, r)
 	case cssPath:
 		g.serveCSS(w, r)
+	case themeCSSPath, themeJSONPath:
+		g.serveTheme(w, r)
 	default:
 		if strings.HasPrefix(r.URL.Path, reservedPrefix) {
 			http.NotFound(w, r)
@@ -362,6 +364,7 @@ func (g *Gateway) newProxy() *httputil.ReverseProxy {
 				if t.requestID != "" {
 					pr.Out.Header.Set(RequestIDHeader, t.requestID)
 				}
+				pr.Out.Header.Set(ThemeHeader, g.currentTheme().header)
 			}
 			// Rewrite has already dropped any X-Forwarded-* the client sent;
 			// these are the gateway's own account of the request, under

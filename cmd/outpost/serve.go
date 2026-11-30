@@ -377,6 +377,13 @@ func (a *app) cmdServe(args []string) error {
 			defer f.Close()
 			accessLog = f
 		}
+		// config.toml's theme, with any pick from the portal's Theme page
+		// over it. A pick that no longer resolves is said and set aside.
+		themes := newThemeChoice(a.themeChoicePath(), a.config.Theme)
+		gwTheme, terr := themes.Current()
+		if terr != nil {
+			sayErr("theme: %v; using %s", terr, gwTheme.Header())
+		}
 		gw, err = gateway.New(gateway.Options{
 			Config:   a.config.Gateway,
 			Auth:     authStore,
@@ -399,6 +406,8 @@ func (a *app) cmdServe(args []string) error {
 			Logs:         logsSource{dir: a.logsDir(), services: sup, events: sup.Events},
 			AccessLog:    accessLog,
 			NodeSecret:   nodeSecret,
+			Theme:        gwTheme,
+			Themes:       themes,
 		})
 		if err != nil {
 			return err

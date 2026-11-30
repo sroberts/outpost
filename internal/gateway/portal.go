@@ -131,6 +131,16 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 		default:
 			g.mailPage(w, r)
 		}
+	case themePagePath:
+		switch {
+		case g.themes == nil:
+			g.message(w, r, http.StatusNotFound, "Nothing here",
+				"There's no page at this address.", g.portalLink(), "Back to apps")
+		case r.Method == http.MethodPost:
+			g.themeSubmit(w, r)
+		default:
+			g.themePage(w, r)
+		}
 	case "/updates/self":
 		if g.updater == nil || g.selfUpdater == nil {
 			g.message(w, r, http.StatusNotFound, "Nothing here",
@@ -148,6 +158,10 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 		g.serveJWKS(w, r)
 	case cssPath:
 		g.serveCSS(w, r)
+	case themeCSSPath, themeJSONPath:
+		g.serveTheme(w, r)
+	case swatchPath:
+		g.serveSwatches(w, r)
 	case jsPath:
 		g.serveJS(w, r)
 	case pollPath:

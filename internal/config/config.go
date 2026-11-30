@@ -35,6 +35,9 @@ type Config struct {
 	// Log is how the daemon writes its own log. Left out of Fingerprint's
 	// JSON in the same way as AI.
 	Log Log `toml:"log" json:"-"`
+	// Theme is the look the portal and its apps share. Left out of
+	// Fingerprint's JSON in the same way as AI.
+	Theme Theme `toml:"theme" json:"-"`
 }
 
 // Tailscale settings.
@@ -119,6 +122,9 @@ func (c Config) Validate() error {
 	if err := c.Log.validate(); err != nil {
 		return fmt.Errorf("log: %w", err)
 	}
+	if err := c.Theme.validate(); err != nil {
+		return fmt.Errorf("theme: %w", err)
+	}
 	if c.Gateway.TailscaleName != "" && (!c.Gateway.Enabled || !c.TailscaleEnabled()) {
 		return errors.New("gateway: tailscale_name puts the portal on the tailnet, so it needs both the gateway " +
 			"([gateway] enabled = true) and Tailscale ([tailscale] enabled = true); turn them on or remove tailscale_name")
@@ -183,6 +189,7 @@ func (c Config) Render() string {
 	b.WriteString("\n")
 	c.Mail.render(&b)
 	c.Push.render(&b)
+	c.Theme.render(&b)
 	return b.String()
 }
 
@@ -234,6 +241,15 @@ func (c Config) Fingerprint() string {
 			return "" // can't happen: Push is plain data
 		}
 		body = append(append(body, "push"...), more...)
+	}
+	// The gateway resolves the theme when it starts, so a daemon running
+	// with another one is stale.
+	if !c.Theme.IsZero() {
+		more, err := json.Marshal(c.Theme)
+		if err != nil {
+			return "" // can't happen: Theme is plain data
+		}
+		body = append(append(body, "theme"...), more...)
 	}
 	// The level and format take a restart to apply, so a daemon running
 	// with other ones is stale.

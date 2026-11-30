@@ -121,14 +121,15 @@ func (g *Gateway) pushOpen(w http.ResponseWriter, r *http.Request) {
 // a Mac. A browser asks for it without cookies, so it is public.
 func (g *Gateway) serveManifest(w http.ResponseWriter, r *http.Request) {
 	name := g.cfg.PortalName()
+	th := g.currentTheme()
 	body, err := json.Marshal(map[string]any{
 		"name":             name,
 		"short_name":       name,
 		"start_url":        "/",
 		"scope":            "/",
 		"display":          "standalone",
-		"background_color": "#141a21",
-		"theme_color":      "#141a21",
+		"background_color": th.primaryColor(),
+		"theme_color":      th.primaryColor(),
 		"icons": []map[string]string{
 			{"src": icon180URL, "sizes": "180x180", "type": "image/png"},
 			{"src": icon512URL, "sizes": "512x512", "type": "image/png"},
