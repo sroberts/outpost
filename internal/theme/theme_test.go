@@ -301,3 +301,56 @@ func TestPresets_OkIsNotTheAccent(t *testing.T) {
 		}
 	}
 }
+
+// A warning is neither the lamp, nor down, nor fine: in every rendition warn
+// stands a clear perceptual distance (CIE76 ΔE) from focus, danger and ok,
+// and reads as text on the ground. Amber lamps get an orange warning, and the
+// peach and orange lamps a yellow one.
+func TestPresets_WarnStandsApart(t *testing.T) {
+	for _, name := range Names() {
+		th := mustResolve(t, name)
+		for which, r := range map[string]Rendition{"light": th.Light, "dark": th.Dark} {
+			for _, other := range []string{"focus", "danger", "ok"} {
+				if d := deltaE(t, r["warn"], r[other]); d < 15 {
+					t.Errorf("%s %s: warn %s and %s %s are ΔE %.1f apart, want 15", name, which, r["warn"], other, r[other], d)
+				}
+			}
+			if c := contrast(t, r["warn"], r["bg"]); c < 4.5 {
+				t.Errorf("%s %s: warn on bg is %.2f:1, want 4.5", name, which, c)
+			}
+		}
+	}
+}
+
+func deltaE(t *testing.T, a, b string) float64 {
+	t.Helper()
+	la, lb := cieLab(t, a), cieLab(t, b)
+	return math.Sqrt((la[0]-lb[0])*(la[0]-lb[0]) + (la[1]-lb[1])*(la[1]-lb[1]) + (la[2]-lb[2])*(la[2]-lb[2]))
+}
+
+func cieLab(t *testing.T, hex string) [3]float64 {
+	t.Helper()
+	var c [3]float64
+	for i := range c {
+		v, err := strconv.ParseUint(hex[1+2*i:3+2*i], 16, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := float64(v) / 255
+		if x <= 0.04045 {
+			c[i] = x / 12.92
+		} else {
+			c[i] = math.Pow((x+0.055)/1.055, 2.4)
+		}
+	}
+	f := func(v float64) float64 {
+		if v > 0.008856 {
+			return math.Cbrt(v)
+		}
+		return 7.787*v + 16.0/116
+	}
+	x := f((0.4124*c[0] + 0.3576*c[1] + 0.1805*c[2]) / 0.95047)
+	y := f(0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2])
+	z := f((0.0193*c[0] + 0.1192*c[1] + 0.9505*c[2]) / 1.08883)
+	return [3]float64{116*y - 16, 500 * (x - y), 200 * (y - z)}
+}

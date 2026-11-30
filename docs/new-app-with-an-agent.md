@@ -84,7 +84,8 @@ file, or commit it.
    - The rules this app depends on, in a few lines each, with their section
      numbers: the loopback port from OUTPOST_PORT, the /up healthcheck,
      state under OUTPOST_STORAGE_DIR, SIGTERM, logging, and how identity
-     behind the gateway works and when to verify X-Outpost-Identity.
+     behind the gateway works and when to verify X-Outpost-Identity. If
+     the app has a web interface, how it follows the Outpost theme (§18).
    - How to check for a newer contract, written for the way you used in
      step 1. Either way, the committed revision is
      "sha256:" + `shasum -a 256 outpost-service-spec.md`.
@@ -98,7 +99,9 @@ file, or commit it.
 
 4. Build the app to the contract. Where it describes a feature that fits, such
    as identity from the gateway instead of logins of its own, use it rather
-   than building your own.
+   than building your own. If it has a web interface, follow the Outpost
+   theme (§18) from the start: link /.outpost/theme.css and write the styles
+   against its --op-* tokens, with the app's own values as fallbacks.
 
 5. Verify against a local build, without Outpost: start it with OUTPOST_PORT
    and OUTPOST_STORAGE_DIR set, walk the §11 conformance checklist, and run the
@@ -151,7 +154,8 @@ revision.
 - `outpost-service-spec.md` is the contract the app must meet: one loopback
   port, a healthcheck, configuration from the environment, state in one
   directory, SIGTERM, logs to stdout, and the optional parts (identity behind
-  the gateway, secrets, AI models, releases `outpost add` can install).
+  the gateway, secrets, AI models, releases `outpost add` can install, the
+  shared theme).
 - `.outpost.json` records which Outpost you built against: its version, the
   contract's `revision`, the identity issuer and JWKS URL, and the features
   with the section that describes each.
@@ -182,6 +186,11 @@ down or logs. `.outpost.json` records the Outpost we last built against.
   (§3). With `OUTPOST_AUTH` unset, trust none of these headers.
 - Check `Origin` on anything that changes state: every app behind the gateway
   shares one site (§3).
+- Style the web interface with the Outpost theme (§18): link
+  `/.outpost/theme.css` before your own CSS and use its `--op-*` tokens, each
+  with a fallback. Primary actions are ink (`--op-text`), focus is
+  `--op-focus`, red is only for broken or destructive, and the theme's fonts,
+  colours and corners win over the app's own.
 - Before finishing, walk the conformance checklist (§11) and the checks in §13.
 
 ### Checking for a newer contract
@@ -206,8 +215,8 @@ Something like:
 > Build `<app>`, a service that <does what>. It runs under Outpost: read
 > `CLAUDE.md` and `outpost-service-spec.md` first. Use the features in
 > `.outpost.json` where they help, such as identity from the gateway rather
-> than logins of its own. Finish with the §11 checklist, and the §13 checks run
-> against a local build.
+> than logins of its own, and the Outpost theme for its look. Finish with the
+> §11 checklist, and the §13 checks run against a local build.
 
 The agent can do the §13 checks on its own machine without Outpost: start the
 binary with `OUTPOST_PORT` and `OUTPOST_STORAGE_DIR` set and probe it.

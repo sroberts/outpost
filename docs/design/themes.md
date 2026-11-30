@@ -29,6 +29,11 @@ Status: built.
   Red Means Down rules hold in every theme as roles: whatever colour is
   `--op-focus` is used only for the lamp and the operator's own instruments,
   and `--op-danger` only for down and destructive.
+- **Under a theme the theme wins.** An app gives up its own palette,
+  typefaces and corners to the theme, fonts included; only colours that
+  encode data (zones, syntax, diffs, statuses) stay its own. Spec §18's
+  "Roles, not colours" says how, and §11 has a checklist. The primary
+  action is ink, not the accent, as it is on the portal.
 - **Apps opt in.** Outpost won't inject CSS into proxied HTML, because that
   breaks an app's CSP and subresource integrity and edits the bytes an app
   sent. An app links the stylesheet and uses the variables. An app that
@@ -40,11 +45,28 @@ A fixed, versioned set of CSS custom properties, all `--op-*`:
 
 ```
 --op-bg  --op-surface  --op-surface-raised  --op-rule
---op-text  --op-text-dim  --op-field-edge
---op-accent  --op-accent-ink  --op-on-accent
---op-focus  --op-danger  --op-danger-ink  --op-warn  --op-ok
+--op-text  --op-text-press  --op-text-dim  --op-field-edge
+--op-accent  --op-on-accent  --op-focus  --op-focus-core
+--op-danger  --op-danger-plate  --op-on-danger  --op-danger-ink
+--op-ok  --op-warn
 --op-font-sans  --op-font-mono  --op-radius  --op-radius-pill
---op-color-scheme   (light | dark)
+```
+
+The stylesheet also sets `color-scheme` on `:root` in each rendition
+(`light dark` for auto's light one). `internal/theme.Tokens` is the list.
+
+The presets keep their roles apart, and `internal/theme`'s tests hold them
+to it, because apps inherit the roles along with the colours:
+
+- focus (the lamp) is at least 60° of hue from the accent (the line);
+- ok is at least 30° of hue from the accent;
+- warn is at least ΔE 15 from focus, danger and ok, and reads on the
+  ground: amber lamps get an orange warning, the peach and orange lamps a
+  yellow one;
+- text, dim text, danger ink and the on- pairs meet AA; the accent, focus
+  and field edge reach 3:1 on the ground;
+- lengths carry a unit, `0px` included.
+| dark)
 ```
 
 Adding a token is backward compatible. Renaming or removing one is a contract
