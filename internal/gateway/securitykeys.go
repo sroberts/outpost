@@ -756,6 +756,12 @@ func (g *Gateway) keysSubmit(w http.ResponseWriter, r *http.Request, tok string,
 			return
 		}
 		id, _ := strconv.ParseInt(r.PostForm.Get("id"), 10, 64) // a bad id is no key, below
+		// Counted first, as for a password change, since the removal leaves
+		// nothing to count. Only the feed line depends on it.
+		tokens, err := g.auth.CountAccessTokens(u.Username)
+		if err != nil {
+			g.lg("err", err).Errorf("gateway: remove security key: %v", err)
+		}
 		remove := g.auth.RemoveSecurityKey
 		if g.keyRequired(u) {
 			// Down to none, the next sign-in is the password alone, and
@@ -778,7 +784,22 @@ func (g *Gateway) keysSubmit(w http.ResponseWriter, r *http.Request, tok string,
 			fail(http.StatusInternalServerError, "Something went wrong. Try again.")
 			return
 		}
-		g.activity.record(EventKeyRemove, "%s removed security key %s from %s", u.Username, quoted(k.Name), ip)
+		g.activity.record(EventKeyRemove, "%s removed security key %s from %s, ending their other sessions", u.Username, quoted(k.Name), ip)
+		if tokens > 0 {
+			g.activity.record(EventTokenRevoke, "%d access %s for %s revoked: security key removed", tokens, plural(tokens, "token"), u.Username)
+		}
+		// The removal ended every session, this one too, since whoever has
+		// the key may be signed in with it; this browser starts a fresh one,
+		// as after a password change.
+		fresh, err := g.auth.CreateSessionFrom(u.Username, "", "", r.UserAgent(), ip)
+		if err != nil {
+			g.lg("err", err).Errorf("gateway: remove security key: %v", err)
+			g.clearCookie(w)
+			http.Redirect(w, r, g.signedOutURL(), http.StatusSeeOther)
+			return
+		}
+		g.setCookie(w, fresh)
+		r = withSessionCookie(r, g.cookieName, fresh)
 		// On a failure the user as the session found them stands in, not
 		// the zero User the page would show as nobody.
 		if u2, err := g.auth.GetUser(u.Username); err != nil {
@@ -787,7 +808,7 @@ func (g *Gateway) keysSubmit(w http.ResponseWriter, r *http.Request, tok string,
 			u = u2
 		}
 		d = g.accountData(r, u)
-		d.Keys.Notice = k.Name + " is removed. It can't be used to sign in here any more."
+		d.Keys.Notice = k.Name + " is removed. It can't be used to sign in here any more. Every other device has been signed out, and any access tokens revoked."
 		if u.SecurityKeys == 0 {
 			d.Keys.Notice += " Your recovery codes went with it, since there's no key for them to stand in for."
 		}
@@ -810,6 +831,21 @@ func (g *Gateway) keysSubmit(w http.ResponseWriter, r *http.Request, tok string,
 		g.activity.record(EventRecovery, "%s made new recovery codes from %s; the old ones no longer work", u.Username, ip)
 		g.renderCodes(w, r, u, codes, false)
 	}
+}
+
+// withSessionCookie is r as the browser will send it next, carrying the
+// session just started in place of the one that ended, so the page rendered
+// in the same response marks this device as the one it's on.
+func withSessionCookie(r *http.Request, name, tok string) *http.Request {
+	r2 := r.Clone(r.Context())
+	r2.Header.Del("Cookie")
+	for _, c := range r.Cookies() {
+		if c.Name != name {
+			r2.AddCookie(c)
+		}
+	}
+	r2.AddCookie(&http.Cookie{Name: name, Value: tok})
+	return r2
 }
 
 // addKey is the second half of adding a key: the browser's answer to the

@@ -128,7 +128,7 @@
 <p class="device-meta">Added {{.Added}} · {{.Used}}</p>
 </div>
 <details class="confirm" name="keys"{{if $err}} open{{end}}><summary class="pill danger"><span>Remove<span class="sr"> {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
-<p>{{.Name}} stops working here at once.{{if eq (len $.Keys.Keys) 1}} It's your only key, so your recovery codes go with it.{{end}}</p>
+<p>{{.Name}} stops working here at once, and every other device is signed out and any access tokens revoked.{{if eq (len $.Keys.Keys) 1}} It's your only key, so your recovery codes go with it.{{end}}</p>
 {{if $err}}<p class="error" id="keys-error" role="alert">{{$.Keys.Error}}</p>
 {{end}}<form method="post" action="/account#keys">
 <input type="hidden" name="action" value="key-remove">

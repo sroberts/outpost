@@ -181,7 +181,10 @@ WHERE credential_id = ? AND user_id = (SELECT id FROM users WHERE username = ?)`
 
 // RemoveSecurityKey removes one of a user's keys, by its ID, and returns it.
 // Taking away the last one takes the recovery codes with it: they stand in
-// for a key, and with none there is nothing for them to stand in for.
+// for a key, and with none there is nothing for them to stand in for. It also
+// ends every session, access token and connected client the user has, as
+// SetPassword does: a key is removed because it was lost, and whoever has it
+// may be signed in with it. The caller signs the remover back in.
 func (s *Store) RemoveSecurityKey(username string, id int64) (SecurityKey, error) {
 	return s.removeSecurityKey(username, id, false)
 }
@@ -226,6 +229,9 @@ func (s *Store) removeSecurityKey(username string, id int64, keepOne bool) (Secu
 		if _, err := tx.Exec(`DELETE FROM recovery_codes WHERE user_id = ?`, uid); err != nil {
 			return SecurityKey{}, fmt.Errorf("remove recovery codes for %s: %w", username, err)
 		}
+	}
+	if err := endUserAccess(tx, uid, username); err != nil {
+		return SecurityKey{}, err
 	}
 	return k, tx.Commit()
 }

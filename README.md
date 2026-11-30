@@ -1333,8 +1333,11 @@ one.
 **Adding one.** On the account page, **Security keys** takes a name for the
 key and your current password, then asks the browser, which asks you to
 touch the key or confirm with the device. Add as many as you carry, and
-remove one with your password. The page lists each key, when it was added and
-when it was last used.
+remove one with your password. Removing one, as changing your password does,
+signs out every other device and revokes your access tokens and connected
+clients, since whoever has the key may be signed in with it; you stay signed
+in where you removed it. The page lists each key, when it was added and when
+it was last used.
 
 **Signing in** with a key enrolled takes the password first, then a page
 that asks you to touch the key. No session exists until the key answers, so
