@@ -101,3 +101,20 @@ Precondition: `outpost user add bob --password-stdin` (the portal has no user ad
 1. `/oauth/authorize` naming no funnelled MCP app. Expect: "Can't connect" message page.
 - The consent screen itself (Allow / Don't allow): **skip locally**. It needs an app with `mcp_funnel` on a Tailscale Funnel listener and an https client metadata document.
 
+
+## 17. Security keys
+Drive it in Chrome with a CDP virtual authenticator (`WebAuthn.addVirtualAuthenticator`, ctap2, resident keys, user verification). Chrome picks among several virtual authenticators at random, so to add a second key set the first aside (save its credentials, remove it, add a fresh one, then restore it).
+1. Admin's `/account` with no keys. Expected: a Security keys panel offering to add one, with a name and the current password.
+2. Add a key with a wrong current password. Expected: an inline error in the panel; no key added, no browser prompt.
+3. Add a key with the right password and touch it. Expected: the recovery codes page, shown once, with a way back to the account.
+4. Back on `/account`. Expected: the key listed with its name and a Remove… confirm; "Add another key…" folded away.
+5. Add the same key again. Expected: refused with "That key is already added to your account."; still one key.
+6. Add a second key (a different authenticator). Expected: a notice; two keys listed.
+7. Open a key's Remove… and confirm with a wrong password. Expected: an error inside the confirm; the key stays. With the right password the key is removed.
+8. Sign out, then sign in with the password. Expected: `/login/key`, asking for a touch; the session isn't granted yet (`/` sends you back to sign-in).
+9. Touch the key. Expected: signed in, on the catalog.
+10. Sign out, sign in, open "Use a recovery code" on the key page and submit one of the codes. Expected: signed in.
+11. Repeat with the same code. Expected: refused; not signed in.
+12. `outpost user 2fa require bob`; bob signs in with his password. Expected: sent to `/account` to add a key; `/`, `/logs` and an app host all send him back there; `/account`, `/login` and sign out work.
+13. bob adds a key, then tries to remove it. Expected: he reaches the catalog; removing his only key is refused while it's required.
+14. `outpost user 2fa reset bob`. Expected: his keys are gone and his open session is ended (the next request lands on sign-in).

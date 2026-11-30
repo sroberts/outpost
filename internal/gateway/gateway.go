@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
+	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/sroberts/outpost/internal/auth"
 	"github.com/sroberts/outpost/internal/config"
@@ -155,6 +156,13 @@ type Gateway struct {
 	checks       chan struct{} // slots for concurrent password hashing
 	activity     *activity
 
+	// relyingParty checks security keys, as the portal's host.
+	relyingParty *webauthn.WebAuthn
+	// secondFactors are sign-ins waiting for their key; enrolments are keys
+	// being added.
+	secondFactors secondFactors
+	enrolments    enrolments
+
 	// tokenThrottle limits rejected access tokens per address. It is its own
 	// table so a broken cron job can't lock its machine out of the sign-in
 	// page, and token traffic never touches the record of password guesses.
@@ -251,6 +259,11 @@ func New(opts Options) (*Gateway, error) {
 		g.cookieName = "__Host-outpost"
 	}
 	g.proxy = g.newProxy()
+	// The origin as a browser writes it in clientDataJSON, which leaves out a
+	// default port that public_url may spell.
+	if g.relyingParty, err = newRelyingParty(g.portalHost, origin(u.Scheme, u.Host), g.cfg.PortalName()); err != nil {
+		return nil, fmt.Errorf("gateway: security keys: %w", err)
+	}
 	if g.pages, err = loadPages(); err != nil {
 		return nil, err
 	}

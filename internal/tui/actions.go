@@ -51,6 +51,12 @@ type (
 		SecretBind(name, service string) (string, error)
 		SecretUnbind(name, service string) (string, error)
 	}
+	// TwoFactorOps is its own interface so a client with the other user
+	// calls but not these still gets them.
+	TwoFactorOps interface {
+		User2FAReset(username string) (string, error)
+		User2FARequire(username string, on bool) (string, error)
+	}
 	AIRegenerator interface {
 		AIRegenerate(service string) (string, error)
 	}
@@ -66,6 +72,7 @@ func (m Model) secretOps() (SecretOps, bool)   { x, ok := m.client.(SecretOps); 
 
 func hasServiceOps(m Model) bool { _, ok := m.serviceOps(); return ok }
 func hasUserOps(m Model) bool    { _, ok := m.userOps(); return ok }
+func hasTwoFactor(m Model) bool  { _, ok := m.client.(TwoFactorOps); return ok }
 func hasTokenOps(m Model) bool   { _, ok := m.tokenOps(); return ok }
 func hasSecretOps(m Model) bool  { _, ok := m.secretOps(); return ok }
 func hasRunner(m Model) bool     { return m.runner != nil }
@@ -390,6 +397,27 @@ func actions() []action {
 			run: func(m Model, v vals) (Model, tea.Cmd) {
 				return m, m.signOut(v["user"])
 			}, covers: []string{"ipc:UserLogout", "cli:user logout"}},
+		{id: "user-2fa-require", group: "Users", title: "require security key", about: "on: they need a key to sign in, and reach only their account page until they add one",
+			fields: []formField{userField, choice("require", "require", "on", "off")}, prefill: func(m Model) vals {
+				v := selectedUserVals(m)
+				if u, ok := m.selectedUserInfo(); ok && u.Require2FA {
+					v["require"] = "off"
+				}
+				return v
+			}, needs: hasTwoFactor,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				x, _ := m.client.(TwoFactorOps)
+				return m, do("security key", v["user"], func() (string, error) { return x.User2FARequire(v["user"], v["require"] == "on") })
+			}, covers: []string{"ipc:User2FARequire", "cli:user 2fa"}},
+		{id: "user-2fa-reset", group: "Users", title: "reset security keys", about: "remove their keys and recovery codes, and end their sessions and tokens",
+			fields: []formField{userField}, prefill: selectedUserVals, needs: hasTwoFactor,
+			confirm: func(v vals) string {
+				return "Reset " + v["user"] + "'s security keys? Their keys and recovery codes go, and every session and access token ends."
+			},
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				x, _ := m.client.(TwoFactorOps)
+				return m, do("reset security keys", v["user"], func() (string, error) { return x.User2FAReset(v["user"]) })
+			}, covers: []string{"ipc:User2FAReset"}},
 		{id: "user-rm", group: "Users", title: "remove user", about: "delete the account",
 			fields: []formField{userField}, prefill: selectedUserVals, needs: hasUserOps,
 			confirm: func(v vals) string { return "Remove " + v["user"] + "? Their account, sessions and tokens go." },

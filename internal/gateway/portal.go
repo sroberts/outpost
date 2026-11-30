@@ -19,6 +19,10 @@ const maxForm = 64 << 10
 const passwordChecks = 4
 
 func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
+	// Someone who has to add a security key reaches nothing else first.
+	if g.enrolGate(w, r) {
+		return
+	}
 	switch r.URL.Path {
 	case "/":
 		g.home(w, r)
@@ -28,6 +32,12 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 		} else {
 			g.loginPage(w, r)
 		}
+	case keyLoginPath:
+		g.serveKeyLogin(w, r)
+	case keysBeginPath:
+		g.keysBegin(w, r)
+	case keysJSPath:
+		g.serveAsset(w, r, "static/keys.js", "text/javascript; charset=utf-8")
 	case "/continue":
 		g.continueApp(w, r)
 	case oauthAuthorizePath:
@@ -281,23 +291,15 @@ func (g *Gateway) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	// from there.
 	g.throttle.reset("user:" + username)
 	g.throttle.pass("ip:" + ip)
+	g.activity.settle(EventSignInFail, attempt)
 
-	// Always a new token, never the one the browser arrived with, so a
-	// session fixed in advance by someone else is worthless.
-	if old, err := r.Cookie(g.cookieName); err == nil {
-		_ = g.auth.RevokeSession(old.Value) // replaced either way; a stale row is pruned later
-	}
-	tok, err := g.auth.CreateSessionFrom(u.Username, "", "", r.UserAgent(), ip)
-	if err != nil {
-		g.lg("err", err).Errorf("gateway: login: %v", err)
-		form.Error = "Something went wrong. Try again."
-		g.render(w, r, http.StatusInternalServerError, "login", form)
+	// With a key, the password is only the first step: no session until
+	// the key has answered too.
+	if u.SecurityKeys > 0 {
+		g.askForKey(w, r, u, app, next, form)
 		return
 	}
-	g.activity.settle(EventSignInFail, attempt)
-	g.activity.record(EventSignIn, "%s signed in from %s", u.Username, ip)
-	g.setCookie(w, tok)
-	g.continueTo(w, r, tok, u, app, next)
+	g.startSession(w, r, u, ip, "", app, next, form)
 }
 
 // continueApp is the middle of an app handshake. The app's host has stamped
@@ -329,6 +331,10 @@ func (g *Gateway) continueApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.touch(tok, s)
+	if g.mustEnrol(u) {
+		g.sendToEnrol(w, r)
+		return
+	}
 	rt, ok := g.routes.get(p.app)
 	if !ok {
 		g.message(w, r, http.StatusNotFound, "Nothing here",

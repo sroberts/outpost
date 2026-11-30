@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS users (
     disabled      INTEGER NOT NULL DEFAULT 0,
     created_at    INTEGER NOT NULL,
     last_login_at INTEGER NOT NULL DEFAULT 0,
-    tailnet_login TEXT NOT NULL DEFAULT ''
+    tailnet_login TEXT NOT NULL DEFAULT '',
+    require_2fa   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS user_groups (
@@ -100,6 +101,39 @@ CREATE TABLE IF NOT EXISTS oauth_grants (
 CREATE INDEX IF NOT EXISTS oauth_grants_user ON oauth_grants(user_id);
 CREATE INDEX IF NOT EXISTS oauth_grants_previous ON oauth_grants(previous_hash);
 
+-- A user's WebAuthn credentials: security keys and passkeys, a second factor
+-- after their password. The credential id is the authenticator's, so it is
+-- unique across everyone. Everything the library needs to check an assertion
+-- is kept: the counter to catch a cloned key, and the backup flags, which it
+-- compares on every use.
+CREATE TABLE IF NOT EXISTS security_keys (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused, so a stale form can't remove another key
+    credential_id   BLOB NOT NULL UNIQUE,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name            TEXT NOT NULL DEFAULT '',
+    public_key      BLOB NOT NULL,
+    sign_count      INTEGER NOT NULL DEFAULT 0,
+    aaguid          BLOB NOT NULL DEFAULT x'',
+    transports      TEXT NOT NULL DEFAULT '', -- comma separated, as the browser reported them
+    backup_eligible INTEGER NOT NULL DEFAULT 0,
+    backup_state    INTEGER NOT NULL DEFAULT 0,
+    created_at      INTEGER NOT NULL,
+    last_used_at    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS security_keys_user ON security_keys(user_id);
+
+-- One-time codes for signing in without a key. Only argon2id hashes are
+-- kept; a used code's row goes.
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash  TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS recovery_codes_user ON recovery_codes(user_id);
+
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
@@ -166,6 +200,10 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	if err := addTokenGrant(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := addRequire2FA(db); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -310,6 +348,24 @@ func addTokenGrant(db *sql.DB) error {
 	}
 	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS access_tokens_grant ON access_tokens(grant_id)`); err != nil {
 		return fmt.Errorf("index access_tokens.grant_id: %w", err)
+	}
+	return nil
+}
+
+// addRequire2FA gives a users table from before security keys its
+// require_2fa column. Every existing user reads as not required, so an
+// upgrade locks nobody out of anything; the keys and codes tables are new,
+// and schema creates them.
+func addRequire2FA(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'require_2fa'`).Scan(&n); err != nil {
+		return fmt.Errorf("read users columns: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE users ADD COLUMN require_2fa INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return fmt.Errorf("add users.require_2fa: %w", err)
 	}
 	return nil
 }

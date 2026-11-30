@@ -144,9 +144,12 @@ func (g *Gateway) callback(w http.ResponseWriter, r *http.Request, rt route) {
 		return
 	}
 	// The allow list may have changed in the minute since the code was
-	// minted.
+	// minted, and so may whether a key is required.
 	if u, err := g.auth.GetUser(p.user); err == nil && !allowed(u, rt) {
 		g.denied(w, r, rt, u)
+		return
+	} else if err == nil && g.mustEnrol(u) {
+		g.sendToEnrol(w, r)
 		return
 	}
 	tok, err := g.auth.CreateSessionFrom(p.user, rt.Name, p.parent, r.UserAgent(), g.clientIP(r))
@@ -235,6 +238,12 @@ func (g *Gateway) proxyApp(w http.ResponseWriter, r *http.Request, rt route) {
 		return
 	}
 	g.touch(tok, s)
+	// An app session from before a key was required is held to the same
+	// rule as a new sign-in.
+	if g.mustEnrol(u) {
+		g.sendToEnrol(w, r)
+		return
+	}
 	if !allowed(u, rt) {
 		g.denied(w, r, rt, u)
 		return

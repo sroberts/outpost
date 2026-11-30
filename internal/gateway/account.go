@@ -27,15 +27,23 @@ func (g *Gateway) accountPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g *Gateway) accountData(r *http.Request, u auth.User) pageData {
-	return pageData{
+	d := pageData{
 		Title:       "Account",
 		Who:         displayName(u),
 		Username:    u.Username,
 		Admin:       u.Admin,
 		MinPassword: auth.MinPasswordLen,
 		SignIns:     g.signIns(r, u),
-		Notify:      g.notifyData(r, u),
+		Keys:        g.keysData(u),
+		KeysJS:      keysURL,
+		Restricted:  g.mustEnrol(u),
 	}
+	// Notifications come from apps, which someone without a key yet can't
+	// open, so there's nothing to set up until they have one.
+	if !d.Restricted {
+		d.Notify = g.notifyData(r, u)
+	}
+	return d
 }
 
 // signInView is one sign-in as the account page shows it.
@@ -133,7 +141,7 @@ func (g *Gateway) accountSubmit(w http.ResponseWriter, r *http.Request) {
 		g.crossOrigin(w, r)
 		return
 	}
-	_, s, u, ok := g.session(r)
+	tok, s, u, ok := g.session(r)
 	if !ok || s.App != "" {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
@@ -151,7 +159,13 @@ func (g *Gateway) accountSubmit(w http.ResponseWriter, r *http.Request) {
 	case "others":
 		g.endOtherSignIns(w, r, u)
 	case "push-test", "push-forget", "push-apps":
+		if g.mustEnrol(u) {
+			g.sendToEnrol(w, r)
+			return
+		}
 		g.pushSubmit(w, r, u)
+	case "key-add", "key-remove", "codes-new":
+		g.keysSubmit(w, r, tok, u)
 	case "everywhere":
 		n, tokens, err := g.auth.RevokeUserAccess(u.Username)
 		if err != nil {
@@ -193,33 +207,10 @@ func (g *Gateway) changePassword(w http.ResponseWriter, r *http.Request, u auth.
 	}
 
 	ip := g.clientIP(r)
-	keys := []string{"user:" + u.Username, "ip:" + ip}
-	attempt := fmt.Sprintf("for %s from %s", quoted(u.Username), ip)
-	// Taken before the check, as at sign-in, so a burst can't all get in
-	// before the first failure counts.
-	if d := g.throttle.begin(g.now(), keys...); d > 0 {
-		g.activity.failed(EventPasswordFail, "from "+ip, true)
-		fail(http.StatusTooManyRequests, "Too many attempts. Try again in "+waitWords(d)+".")
+	if status, msg := g.recheck(r, u, current); msg != "" {
+		fail(status, msg)
 		return
 	}
-	g.checks <- struct{}{}
-	_, err := g.auth.Authenticate(u.Username, current)
-	<-g.checks
-	if err != nil {
-		if !errors.Is(err, auth.ErrBadCredentials) {
-			g.throttle.pass(keys...)
-			g.lg("err", err).Errorf("gateway: change password: %v", err)
-			fail(http.StatusInternalServerError, "Something went wrong. Try again.")
-			return
-		}
-		g.throttle.fail(g.now(), keys...)
-		g.activity.failed(EventPasswordFail, attempt, false)
-		fail(http.StatusUnauthorized, "That isn't your current password.")
-		return
-	}
-	g.throttle.reset("user:" + u.Username)
-	g.throttle.pass("ip:" + ip)
-	g.activity.settle(EventPasswordFail, attempt)
 
 	// Counted first, since SetPassword leaves nothing to count. Only the feed
 	// line depends on it, so a failure here doesn't stop the change.

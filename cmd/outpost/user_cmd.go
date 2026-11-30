@@ -39,7 +39,9 @@ const userUsage = `usage:
   outpost user sessions <name>
   outpost user logout <name>
   outpost user admin <name> on|off
-  outpost user tailnet <name> <login>|off`
+  outpost user tailnet <name> <login>|off
+  outpost user 2fa reset <name>
+  outpost user 2fa require|unrequire <name>`
 
 // cmdUser manages the people who can log in. Every subcommand goes through
 // the daemon: it owns auth.db, and ending a session has to reach it.
@@ -71,6 +73,8 @@ func (a *app) cmdUser(args []string) error {
 		return a.cmdUserAdmin(rest)
 	case "tailnet":
 		return a.cmdUserTailnet(rest)
+	case "2fa":
+		return a.cmdUser2FA(rest)
 	case "help", "-h", "--help":
 		fmt.Fprintln(a.out, userUsage)
 		return nil
@@ -241,7 +245,14 @@ func (a *app) cmdUserList(args []string) error {
 
 func writeUserTable(w io.Writer, users []ipc.UserInfo) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tADMIN\tGROUPS\tSTATUS\tLAST LOGIN\tSESSIONS")
+	// The keys column only once anyone has a key or must have one, so a
+	// setup that doesn't use them keeps the table it had.
+	keys := ipc.AnyKeys(users)
+	header := "NAME\tADMIN\tGROUPS\tSTATUS\tLAST LOGIN\tSESSIONS"
+	if keys {
+		header += "\tSECURITY KEYS"
+	}
+	fmt.Fprintln(tw, header)
 	for _, u := range users {
 		admin := ""
 		if u.Admin {
@@ -258,8 +269,12 @@ func writeUserTable(w io.Writer, users []ipc.UserInfo) error {
 		if !u.LastLoginAt.IsZero() {
 			last = u.LastLoginAt.Local().Format("2006-01-02 15:04")
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\n",
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d",
 			u.Username, orDash(admin), orDash(strings.Join(u.Groups, ",")), status, last, u.Sessions)
+		if keys {
+			fmt.Fprintf(tw, "\t%s", u.KeyWords())
+		}
+		fmt.Fprintln(tw)
 	}
 	return tw.Flush()
 }
@@ -381,6 +396,36 @@ func parseNamed(fs *flag.FlagSet, verb string, args []string) (string, error) {
 		return "", fmt.Errorf("%s: a username is required", verb)
 	}
 	return name, err
+}
+
+// cmdUser2FA is an admin's part in security keys: requiring one of a user, or
+// resetting theirs when a key and its recovery codes are lost.
+func (a *app) cmdUser2FA(args []string) error {
+	const use = "usage: outpost user 2fa reset|require|unrequire <name>"
+	if len(args) != 2 {
+		return errors.New(use)
+	}
+	verb, name := args[0], args[1]
+	c, err := a.daemon()
+	if err != nil {
+		return err
+	}
+	var msg string
+	switch verb {
+	case "reset":
+		msg, err = c.User2FAReset(name)
+	case "require":
+		msg, err = c.User2FARequire(name, true)
+	case "unrequire":
+		msg, err = c.User2FARequire(name, false)
+	default:
+		return fmt.Errorf("user 2fa: %q is not reset, require or unrequire\n%s", verb, use)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(a.out, msg)
+	return nil
 }
 
 // cmdUserTailnet links a Tailscale login to a user, so their devices may use

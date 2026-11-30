@@ -23,6 +23,12 @@ type User struct {
 	// TailnetLogin is the Tailscale login linked to this user, lower case,
 	// "" if none; see UserForTailnetLogin.
 	TailnetLogin string
+
+	// Require2FA is set when this user, by name, must sign in with a
+	// security key. [gateway] require_2fa can require it of everyone too.
+	Require2FA bool
+	// SecurityKeys is how many security keys they have enrolled.
+	SecurityKeys int
 }
 
 var (
@@ -356,7 +362,7 @@ type userRow struct {
 	hash string
 }
 
-const userCols = `id, username, display_name, email, password_hash, is_admin, disabled, created_at, last_login_at, tailnet_login`
+const userCols = `id, username, display_name, email, password_hash, is_admin, disabled, created_at, last_login_at, tailnet_login, require_2fa`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -366,7 +372,7 @@ func scanUser(sc scanner) (userRow, error) {
 		created, lastLog int64
 	)
 	if err := sc.Scan(&r.id, &r.Username, &r.DisplayName, &r.Email, &r.hash,
-		&r.Admin, &r.Disabled, &created, &lastLog, &r.TailnetLogin); err != nil {
+		&r.Admin, &r.Disabled, &created, &lastLog, &r.TailnetLogin, &r.Require2FA); err != nil {
 		return userRow{}, err
 	}
 	r.HasPassword = r.hash != ""
@@ -399,6 +405,9 @@ func (s *Store) fillUser(q querier, r *userRow) error {
 	if err := q.QueryRow(`SELECT COUNT(*) FROM sessions WHERE user_id = ? AND expires_at > ?`,
 		r.id, s.now().Unix()).Scan(&r.Sessions); err != nil {
 		return fmt.Errorf("count sessions for %s: %w", r.Username, err)
+	}
+	if err := q.QueryRow(`SELECT COUNT(*) FROM security_keys WHERE user_id = ?`, r.id).Scan(&r.SecurityKeys); err != nil {
+		return fmt.Errorf("count security keys for %s: %w", r.Username, err)
 	}
 	return nil
 }

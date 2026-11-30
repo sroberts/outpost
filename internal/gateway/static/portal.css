@@ -76,7 +76,7 @@ code, .addr, .tally, .home, .cmd, .foot, pre.output {
   color: var(--dim); font-size: 13px; text-decoration: none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.home:hover { color: var(--porcelain); }
+a.home:hover { color: var(--porcelain); }
 .acct { display: flex; gap: 0.5rem; align-items: center; flex: none; }
 .acct form { margin: 0; }
 .pill {
@@ -346,6 +346,61 @@ button.small { padding: 0 0.95rem; font-size: 14px; }
 .device button.small:hover { background: none; border-color: var(--beam); }
 #where > form { margin-top: 0.75rem; }
 #where > .hint { margin-top: 0.4rem; }
+
+/* Security keys. A key's Remove sits at the row's end like a sign-in's
+   Sign out, and opens beneath it across the row. */
+#keys > .hint { margin-top: 0.5rem; }
+#keys h3 { margin: 1.5rem 0 0; font-size: 17px; font-weight: 650; }
+#keys > .confirm { margin-top: 0.75rem; }
+/* The key list is closed by the same hairline that parts its rows, so the
+   way to add another reads as after the list, not as its last row. */
+#keys > .devices { border-bottom: 1px solid var(--rule); }
+/* What the browser asks next is read before the button that asks it. */
+form[data-keys="create"] > .hint { margin: 0; }
+/* While the browser waits on the key, a line says so; empty, it takes no
+   room, but stays in place so the change is announced. */
+.key-wait { margin: 0.75rem 0 0; color: var(--dim); }
+.key-wait:empty { margin: 0; }
+.device > .confirm[open] { flex-basis: 100%; }
+/* What must not be missed (a key the account still needs, codes shown only
+   once) leads in full porcelain weight. It's a requirement, not a failure,
+   so it spends no red, and it's not status, so it spends no beam either. */
+.required { margin: 0.75rem 0 0; color: var(--porcelain); font-weight: 600; }
+/* A confirm's password is a field like any other, the column's width. */
+#keys .confirm form > label, .key-fallback form > label { width: 100%; }
+/* A label's own hint stays on the label, not spaced off like a confirm's. */
+#keys .confirm label > .hint { margin-top: 0; }
+/* A key's Remove sits under its name at every width, so opening it moves
+   nothing: across the row, the pill would jump to the left as it opened. */
+#keys .device > .body { flex-basis: 100%; }
+/* A long key name wraps the button that names it; it grows rather than
+   crowding its two lines. */
+#keys .confirm button { padding-block: 0.6rem; text-align: center; }
+/* The way back out of the key page, a 24px target like any inline link. */
+.door a.other { display: inline-block; padding: 0.2rem 0; min-height: 24px; }
+/* Recovery codes are read back by hand, so they're machine strings: mono,
+   two to a row, so ten make five even rows, each large enough to copy
+   without a slip. */
+.codes {
+  list-style: none; margin: 1rem 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(2, max-content); gap: 0.5rem 2.5rem;
+}
+.codes code { font-size: 17px; letter-spacing: 0.04em; color: var(--porcelain); user-select: all; }
+/* Copy and Print come with the script that runs them; the codes above
+   read and select the same without. */
+.codes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 1.25rem; }
+.codes-actions[hidden], .codes-actions [hidden] { display: none; }
+.codes-actions button { min-height: 44px; }
+.codes-actions .hint { margin: 0; color: var(--beam); }
+.code-input { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em; }
+.key-fallback { margin-top: 1.25rem; }
+/* "Printed and put away": on paper the night ground is dropped, so the
+   codes print in black, and nothing but the codes and what they're for. */
+@media print {
+  body:has(.codes) { background: #fff; color: #000; }
+  body:has(.codes) :is(.rail, .places, footer, .onward, .codes-actions) { display: none; }
+  body:has(.codes) :is(h1, h2, .lede, .hint, .required, .codes code) { color: #000; }
+}
 
 @media (min-width: 42rem) {
   :root { --gutter: 28px; }

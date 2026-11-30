@@ -131,7 +131,8 @@ func removeCookie(h http.Header, name string) {
 // setting the session could replace or clear it, or, under http with a
 // Domain, plant its own on sibling apps; one setting the stamp could clear
 // a handshake in flight.
-var sessionCookieNames = []string{"outpost", "__Host-outpost", "outpost-state", "__Host-outpost-state"}
+var sessionCookieNames = []string{"outpost", "__Host-outpost", "outpost-state", "__Host-outpost-state",
+	"outpost-2fa", "__Host-outpost-2fa"}
 
 // removeSetCookies drops a response's Set-Cookie headers for any of names,
 // keeping the rest in order and exactly as sent.
@@ -214,6 +215,11 @@ func (g *Gateway) loginURL(app, next string) string {
 // continueTo finishes a login: on to the app through a one-time code, or to
 // next on the portal.
 func (g *Gateway) continueTo(w http.ResponseWriter, r *http.Request, portalTok string, u auth.User, app, next string) {
+	if g.mustEnrol(u) {
+		// Signed in, but held to the account page until a key is added.
+		http.Redirect(w, r, g.keysLink(), http.StatusSeeOther)
+		return
+	}
 	if app == "" {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return

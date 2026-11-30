@@ -48,6 +48,16 @@ const (
 	// EventAI is a model chosen or put back, or an app's AI token
 	// regenerated, on the AI models page.
 	EventAI = "ai"
+	// Security keys: one added or removed on the account page, a sign-in's
+	// key refused (EventKeyFail) or its recovery code wrong
+	// (EventRecoveryFail), a recovery code spent or the codes replaced
+	// (EventRecovery), and an admin's reset or requirement from the CLI.
+	EventKeyAdd       = "key-add"
+	EventKeyRemove    = "key-remove"
+	EventKeyFail      = "key-fail"
+	EventRecovery     = "recovery"
+	EventRecoveryFail = "recovery-fail"
+	EventTwoFactor    = "2fa"
 )
 
 // Events is where the gateway's activity goes: the supervisor's feed in the
@@ -223,6 +233,10 @@ func failureWords(kind string) string {
 		return "wrong current password"
 	case EventTokenFail:
 		return "rejected access token"
+	case EventKeyFail:
+		return "failed security key check"
+	case EventRecoveryFail:
+		return "wrong recovery code"
 	}
 	return "failed sign-in"
 }

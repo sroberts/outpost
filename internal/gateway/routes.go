@@ -227,6 +227,8 @@ type Status struct {
 	Tailnet   bool          `json:"tailnet,omitempty"`
 	// Node is the portal's own tailnet node, when it has one.
 	Node *PortalNode `json:"node,omitempty"`
+	// Require2FA is [gateway] require_2fa: everyone needs a security key.
+	Require2FA bool `json:"require_2fa,omitempty"`
 }
 
 // RouteStatus is one routed service.
@@ -247,6 +249,8 @@ func (g *Gateway) Status() Status {
 		Tailnet:   g.tailnetHosts != nil,
 		Routes:    []RouteStatus{},
 		Node:      g.portalNode(),
+
+		Require2FA: g.cfg.Require2FA,
 	}
 	for _, rt := range g.routes.all() {
 		st.Routes = append(st.Routes, RouteStatus{

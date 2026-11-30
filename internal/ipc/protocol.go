@@ -12,6 +12,7 @@ package ipc
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/sroberts/outpost/internal/ai"
@@ -55,6 +56,12 @@ const (
 	CmdUserSignIns = "user.sessions"
 	CmdUserTailnet = "user.tailnet"
 	CmdAuthRotate  = "auth.rotate-key"
+
+	// CmdUser2FAReset takes away a user's security keys and recovery codes
+	// and ends their access; CmdUser2FARequire sets or clears whether they
+	// need a key.
+	CmdUser2FAReset   = "user.2fa.reset"
+	CmdUser2FARequire = "user.2fa.require"
 
 	CmdTokenCreate = "token.create"
 	CmdTokenList   = "token.list"
@@ -162,6 +169,8 @@ type UserRequest struct {
 	RemoveGroups []string `json:"remove_groups,omitempty"`
 	// TailnetLogin is user.tailnet's login to link; "" unlinks.
 	TailnetLogin string `json:"tailnet_login,omitempty"`
+	// Require2FA is user.2fa.require's setting.
+	Require2FA bool `json:"require_2fa,omitempty"`
 }
 
 // UserInfo is a user as the CLI sees one. It has no hash fields, so nothing
@@ -179,14 +188,51 @@ type UserInfo struct {
 	Sessions    int       `json:"sessions"`
 	// TailnetLogin is the Tailscale login linked to the user, if any.
 	TailnetLogin string `json:"tailnet_login,omitempty"`
+	// SecurityKeys is how many security keys they have enrolled.
+	SecurityKeys int `json:"security_keys,omitempty"`
+	// Require2FA is set when a key is required of them by name;
+	// KeyRequired also when [gateway] require_2fa requires it of everyone.
+	Require2FA  bool `json:"require_2fa,omitempty"`
+	KeyRequired bool `json:"key_required,omitempty"`
 }
 
-func userInfo(u auth.User) UserInfo {
+// KeyWords says where a user stands with security keys, for a table:
+// "2 keys", "required, 1 key", "required, none yet", or "-".
+func (u UserInfo) KeyWords() string {
+	n := "none yet"
+	switch {
+	case u.SecurityKeys == 1:
+		n = "1 key"
+	case u.SecurityKeys > 1:
+		n = fmt.Sprintf("%d keys", u.SecurityKeys)
+	}
+	switch {
+	case u.KeyRequired:
+		return "required, " + n
+	case u.SecurityKeys > 0:
+		return n
+	}
+	return "-"
+}
+
+// AnyKeys reports whether security keys figure for anyone in users, so a
+// table can leave its keys column out until they do.
+func AnyKeys(users []UserInfo) bool {
+	for _, u := range users {
+		if u.SecurityKeys > 0 || u.KeyRequired {
+			return true
+		}
+	}
+	return false
+}
+
+func userInfo(u auth.User, everyone bool) UserInfo {
 	return UserInfo{
 		Username: u.Username, DisplayName: u.DisplayName, Email: u.Email,
 		Admin: u.Admin, Disabled: u.Disabled, Groups: u.Groups, HasPassword: u.HasPassword,
 		CreatedAt: u.CreatedAt, LastLoginAt: u.LastLoginAt, Sessions: u.Sessions,
 		TailnetLogin: u.TailnetLogin,
+		SecurityKeys: u.SecurityKeys, Require2FA: u.Require2FA, KeyRequired: u.Require2FA || everyone,
 	}
 }
 
