@@ -614,6 +614,15 @@ A service conforms when all of these are true.
 - [ ] Puts nothing in a title or body it wouldn't show on a lock screen
 - [ ] Keeps running, and stays healthy, when a send is refused
 
+**Theme** (if it has a web interface and follows the Outpost theme, §18)
+- [ ] Links `/.outpost/theme.css` from its own host, before its own stylesheet, and serves nothing there itself
+- [ ] Gives every `--op-*` it reads a fallback, so it looks right with no Outpost
+- [ ] Fills its primary action with `--op-text`, labelled `--op-bg`, and keeps the accent for marks
+- [ ] Draws focus with `--op-focus`, never the accent
+- [ ] Uses the danger tokens only for broken, destructive or alarming, with `--op-danger-plate` and `--op-on-danger` for fills
+- [ ] Lets the theme's fonts, colours and corners win, and keeps only colours that encode data as its own
+- [ ] Reads the rendition and the mode as §18 says, and looks right in both renditions of every theme
+
 **Logging**
 - [ ] Logs to stdout and stderr only
 - [ ] Does not buffer log output for long periods
