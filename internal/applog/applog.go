@@ -193,9 +193,10 @@ func take(fields map[string]string, keys ...string) string {
 
 // A level word at the start of a line, after an optional timestamp, in
 // capitals or brackets: "ERROR db locked", "2026/11/18 12:00:00 [warn] slow",
-// "time=… W1118 …" is not attempted. Lower-case prose ("error handling
-// improved") isn't a level.
-var leading = regexp.MustCompile(`^(?:[\d/:.\-T Z+]+\s+)?(?:\[(?i:(trace|debug|info|warn|warning|error|err|fatal|panic|crit|critical))\]|(TRACE|DEBUG|INFO|WARN|WARNING|ERROR|ERR|FATAL|PANIC|CRIT|CRITICAL)\b)`)
+// "ERRO http: refused" (the four-letter tags charmbracelet/log writes, and
+// Outpost's own LevelTags). "time=… W1118 …" is not attempted. Lower-case
+// prose ("error handling improved") isn't a level.
+var leading = regexp.MustCompile(`^(?:[\d/:.\-T Z+]+\s+)?(?:\[(?i:(trace|debug|debu|info|warn|warning|error|erro|err|fatal|fata|panic|crit|critical))\]|(TRACE|DEBUG|DEBU|INFO|WARN|WARNING|ERROR|ERRO|ERR|FATAL|FATA|PANIC|CRIT|CRITICAL)\b)`)
 
 // TrimLevel drops what leadingLevel read from the start of a plain line,
 // the level word and any timestamp before it, for a view that already shows
@@ -226,13 +227,13 @@ func leadingLevel(s string) string {
 // anything unrecognised onto LevelNone.
 func NormalizeLevel(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "trace", "debug", "dbg", "verbose":
+	case "trace", "debug", "debu", "dbg", "verbose":
 		return LevelDebug
 	case "info", "inf", "information", "notice":
 		return LevelInfo
 	case "warn", "warning", "wrn":
 		return LevelWarn
-	case "error", "err", "fatal", "panic", "crit", "critical", "alert", "emerg", "emergency":
+	case "error", "erro", "err", "fatal", "fata", "panic", "crit", "critical", "alert", "emerg", "emergency":
 		return LevelError
 	}
 	return LevelNone
