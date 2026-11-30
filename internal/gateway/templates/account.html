@@ -177,9 +177,10 @@
 <label>Current password
 <input name="current" type="password" autocomplete="current-password" required{{if eq .ErrorIn "add"}} aria-invalid="true" aria-describedby="keys-add-error"{{end}}>
 </label>
+<p class="hint">Your browser asks next: insert the key and touch it, or confirm with this device. Keys work at {{$.Host}} only.{{if not .Keys}} Adding your first key gives you recovery codes to save.{{end}}</p>
 <button type="submit">Add security key</button>
 </form>
+<p class="hint key-wait" data-key-wait role="status"></p>
 <p class="hint" data-show="unsupported" hidden>This browser can't add security keys. Try a current Safari, Chrome, Firefox or Edge.</p>
 <noscript><p class="hint">Adding a key needs JavaScript, which is off in this browser.</p></noscript>
-<p class="hint">Your browser asks next: insert the key and touch it, or confirm with this device. Keys work at {{$.Host}} only.{{if not .Keys}} Adding your first key gives you recovery codes to save.{{end}}</p>
 {{end}}{{end}}

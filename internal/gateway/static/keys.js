@@ -57,6 +57,12 @@
     if (p && p.id) cur.setAttribute("aria-describedby", p.id);
     cur.focus();
   }
+  // While the browser waits on the key, say so in a polite live region.
+  // Cleared once the key answers or the wait ends.
+  function waiting(form, on) {
+    var p = form.parentNode.querySelector("[data-key-wait]");
+    if (p) p.textContent = on ? "Waiting for your key\u2026" : "";
+  }
   function unsupported(form) {
     var p = form.parentNode.querySelector('[data-show="unsupported"]');
     if (p) p.hidden = false;
@@ -99,7 +105,9 @@
       show(get, "");
       opts.challenge = fromB64(opts.challenge);
       opts.allowCredentials = ids(opts.allowCredentials);
+      waiting(get, true);
       navigator.credentials.get({ publicKey: opts }).then(function (cred) {
+        waiting(get, false);
         get.querySelector('input[name="assertion"]').value = JSON.stringify({
           id: cred.id,
           rawId: toB64(cred.rawId),
@@ -116,6 +124,7 @@
         get.submit();
       }).catch(function (err) {
         busy = false;
+        waiting(get, false);
         // Asked unprompted, a browser that wants a tap first refuses, as
         // does someone closing the sheet before reading the page: neither
         // is a failure, and the focused button is there to ask again.
@@ -164,8 +173,10 @@
           opts.challenge = fromB64(opts.challenge);
           opts.user.id = fromB64(opts.user.id);
           opts.excludeCredentials = ids(opts.excludeCredentials);
+          waiting(add, true);
           return navigator.credentials.create({ publicKey: opts });
         }).then(function (cred) {
+          waiting(add, false);
           var r = cred.response;
           add.querySelector('input[name="credential"]').value = JSON.stringify({
             id: cred.id,
@@ -184,10 +195,41 @@
           add.submit();
         }).catch(function (err) {
           button.disabled = false;
+          waiting(add, false);
           if (err && err.told) refused(add, err.told);
           else show(add, words(err, true));
         });
       });
     }
+  }
+
+  // Recovery codes: copy them all, one a line, or print them. The codes
+  // read and select the same without script; these only save the typing.
+  var actions = document.querySelector("[data-codes-actions]");
+  if (actions) {
+    var copy = actions.querySelector("[data-copy-codes]");
+    var said = actions.querySelector("[data-copied]");
+    var print = actions.querySelector("[data-print-codes]");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      copy.hidden = false;
+      copy.addEventListener("click", function () {
+        var codes = [];
+        var items = document.querySelectorAll(".codes code");
+        for (var i = 0; i < items.length; i++) codes.push(items[i].textContent);
+        // Emptied first, so copying twice is announced twice.
+        said.textContent = "";
+        navigator.clipboard.writeText(codes.join("\n") + "\n").then(function () {
+          said.textContent = "Copied";
+        }, function () {
+          said.textContent = "Couldn't copy. Select the codes and copy them instead.";
+        });
+      });
+    }
+    if (typeof window.print === "function") {
+      print.addEventListener("click", function () { window.print(); });
+    } else {
+      print.hidden = true;
+    }
+    actions.hidden = false;
   }
 })();

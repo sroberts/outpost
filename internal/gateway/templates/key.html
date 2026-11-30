@@ -11,6 +11,7 @@
 <p>Your password was right. Now insert your security key and touch it, hold it to your phone, or confirm on this device.</p>
 {{if .Error}}<p class="error" id="form-error" role="alert">{{.Error}}</p>{{end}}
 <p class="error" data-key-status role="alert" hidden></p>
+<p class="hint key-wait" data-key-wait role="status"></p>
 <form method="post" action="/login/key" data-keys="get"{{if .KeyOptions}} data-options="{{.KeyOptions}}"{{end}}>
 <input type="hidden" name="action" value="key">
 <input type="hidden" name="assertion" value="">

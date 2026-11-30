@@ -916,7 +916,7 @@ func (g *Gateway) renderCodes(w http.ResponseWriter, r *http.Request, u auth.Use
 		shown[i] = auth.FormatRecoveryCode(c)
 	}
 	d := pageData{Title: "Recovery codes", Who: displayName(u), Username: u.Username, Admin: u.Admin,
-		Codes: shown, FirstKey: first}
+		Codes: shown, FirstKey: first, KeysJS: keysURL}
 	g.render(w, r, http.StatusOK, "codes", d)
 }
 

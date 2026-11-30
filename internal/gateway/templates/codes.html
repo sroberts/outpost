@@ -9,6 +9,11 @@
 <ol class="codes" role="list">
 {{range .Codes}}<li><code>{{.}}</code></li>
 {{end}}</ol>
+<div class="codes-actions" data-codes-actions hidden>
+<button class="plain" type="button" data-copy-codes hidden>Copy all</button>
+<button class="plain" type="button" data-print-codes>Print</button>
+<p class="hint" data-copied role="status"></p>
+</div>
 <p class="hint">Keep them somewhere safe and apart from your key: a password manager, or printed and put away. {{if not .FirstKey}}The codes you had before no longer work. {{end}}Making new ones from your account page replaces these.</p>
 <p class="onward"><a class="button" href="/account?codes=saved#keys">I've saved them</a></p>
 </section>
