@@ -66,8 +66,6 @@ to it, because apps inherit the roles along with the colours:
 - text, dim text, danger ink and the on- pairs meet AA; the accent, focus
   and field edge reach 3:1 on the ground;
 - lengths carry a unit, `0px` included.
-| dark)
-```
 
 Adding a token is backward compatible. Renaming or removing one is a contract
 change. `portal.css` keeps its own names (`--night`, `--beam`, …) as aliases
