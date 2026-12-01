@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/sroberts/outpost/internal/auth"
 	"github.com/sroberts/outpost/internal/theme"
@@ -30,11 +31,12 @@ type themeView struct {
 	Options    []themeOption
 	Modes      []themeMode
 	FromPortal bool
-	// Density is the sizes in use, comfortable or compact. It's the preset's
-	// own unless config.toml's [theme] sets one, so it's shown, not picked.
+	// Density is the sizes in use, comfortable or compact.
 	Density string
-	Notice  string
-	Error   string
+	// Densities are offered when the chooser can keep one.
+	Densities []themeMode
+	Notice    string
+	Error     string
 }
 
 type themeOption struct {
@@ -74,6 +76,13 @@ func (g *Gateway) renderTheme(w http.ResponseWriter, r *http.Request, u auth.Use
 		chosenMode = ""
 	}
 	v.Density = cur.Density
+	if dc, ok := g.themes.(DensityChooser); ok {
+		picked, configured := dc.Densities()
+		v.Densities = densityOptions(configured)
+		for i := range v.Densities {
+			v.Densities[i].Current = v.Densities[i].Value == picked
+		}
+	}
 	for _, n := range theme.Names() {
 		v.Options = append(v.Options, themeOption{Name: n, Title: titleCase(n), Description: theme.Describe(n), Current: n == cur.Name})
 	}
@@ -116,7 +125,12 @@ func (g *Gateway) themeSubmit(w http.ResponseWriter, r *http.Request) {
 	)
 	switch r.PostForm.Get("action") {
 	case "choose":
-		t, err = g.themes.Choose(r.PostForm.Get("name"), r.PostForm.Get("mode"), u.Username)
+		name, mode := r.PostForm.Get("name"), r.PostForm.Get("mode")
+		if dc, ok := g.themes.(DensityChooser); ok {
+			t, err = dc.ChooseWithDensity(name, mode, r.PostForm.Get("density"), u.Username)
+		} else {
+			t, err = g.themes.Choose(name, mode, u.Username)
+		}
 		done = "saved"
 	case "reset":
 		t, err = g.themes.Reset()
@@ -133,9 +147,51 @@ func (g *Gateway) themeSubmit(w http.ResponseWriter, r *http.Request) {
 	if done == "reset" {
 		g.activity.record(EventTheme, "%s put the theme back to config.toml's, %s, from %s", u.Username, t.Header(), g.clientIP(r))
 	} else {
-		g.activity.record(EventTheme, "%s chose the theme %s from %s", u.Username, t.Header(), g.clientIP(r))
+		g.activity.record(EventTheme, "%s chose the theme %s, %s, from %s", u.Username, t.Header(), t.Density, g.clientIP(r))
 	}
 	http.Redirect(w, r, themePagePath+"?done="+done, http.StatusSeeOther)
+}
+
+// densityOptions are the Theme page's sizes. The first leaves them to
+// config.toml, which says it by name when it sets one, and otherwise leaves
+// them to each preset.
+func densityOptions(configured string) []themeMode {
+	first := themeMode{Value: "", Label: "The theme's own", Hint: presetDensities()}
+	if configured != "" {
+		first = themeMode{Value: "", Label: "config.toml's", Hint: titleCase(configured) + ", as density under [theme] there sets."}
+	}
+	return []themeMode{
+		first,
+		{Value: theme.DensityComfortable, Label: "Comfortable", Hint: "Full-size text and touch-sized controls."},
+		{Value: theme.DensityCompact, Label: "Compact", Hint: "Smaller text and tighter rows, for a desk. The portal keeps its buttons touch-sized on a phone."},
+	}
+}
+
+// presetDensities says which presets are which, as "Comfortable for Night
+// and Paper; compact for Graphite, Ledger and Terminal."
+func presetDensities() string {
+	var parts []string
+	for _, d := range []string{theme.DensityComfortable, theme.DensityCompact} {
+		var names []string
+		for _, n := range theme.Names() {
+			if theme.DefaultDensity(n) == d {
+				names = append(names, titleCase(n))
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		list := names[0]
+		if len(names) > 1 {
+			list = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+		}
+		parts = append(parts, d+" for "+list)
+	}
+	s := strings.Join(parts, "; ")
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:] + "."
 }
 
 // serveSwatches answers swatchPath. The bytes never change under a running

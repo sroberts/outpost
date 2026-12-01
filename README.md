@@ -1127,11 +1127,12 @@ terminal compact. Apps that follow the theme take their type sizes, spacing
 and control heights from it. The gateway
 reads `config.toml` when it starts, so restart the daemon after editing it.
 
-An admin can also pick the theme on the portal's **Theme** page, with a
-preview of each. That takes effect at once, with no restart, and is kept in
-`~/.outpost/portal-theme.json` rather than written into `config.toml`, so
-your file and its comments stay as you wrote them. A pick on the portal wins
-over the file's `name` and `mode`, while the file's `density`, `[theme.light]` and
+An admin can also pick the theme, its light or dark, and its sizes on the
+portal's **Theme** page, with a preview of each. That takes effect at once,
+with no restart, and is kept in `~/.outpost/portal-theme.json` rather than
+written into `config.toml`, so your file and its comments stay as you wrote
+them. A pick on the portal wins over the file's `name` and `mode`, and over
+its `density` when the pick names one; the file's `[theme.light]` and
 `[theme.dark]` colours still apply on top. **Use config.toml's theme** on
 that page forgets the pick.
 

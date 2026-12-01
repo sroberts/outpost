@@ -21,11 +21,17 @@
 <span class="theme-text"><span>{{.Label}}</span>{{if .Hint}}<span class="hint">{{.Hint}}</span>{{end}}</span>
 </label>
 {{end}}</fieldset>
-<button type="submit">Use this theme</button>
+{{if .Densities}}<fieldset class="models modes"><legend>Sizes</legend>
+{{range .Densities}}<label class="check mode-opt">
+<input type="radio" name="density" value="{{.Value}}"{{if .Current}} checked{{end}}>
+<span class="theme-text"><span>{{.Label}}</span>{{if .Hint}}<span class="hint">{{.Hint}}</span>{{end}}</span>
+</label>
+{{end}}</fieldset>
+{{end}}<button type="submit">Use this theme</button>
 </form>
 <section class="panel" aria-labelledby="where-title">
 <h2 id="where-title" class="sr">Where the theme comes from</h2>
-{{if .Density}}<p class="hint">Sizes are {{.Density}}{{if eq .Density "compact"}}: smaller text and controls, for a desk{{else}}: full-size text and touch-sized controls{{end}}. Each theme has its own; <code>density</code> under <code>[theme]</code> in config.toml sets one for all of them.</p>{{end}}
+{{if .Density}}<p class="hint">Sizes are {{.Density}}{{if eq .Density "compact"}}: smaller text and controls, for a desk{{else}}: full-size text and touch-sized controls{{end}}.{{if not .Densities}} Each theme has its own; <code>density</code> under <code>[theme]</code> in config.toml sets one for all of them.{{end}}</p>{{end}}
 {{if .FromPortal}}<p class="hint">Chosen here, over the theme config.toml names. Colours set under <code>[theme.light]</code> and <code>[theme.dark]</code> there still apply.</p>
 <form method="post" action="/theme">
 <input type="hidden" name="action" value="reset">

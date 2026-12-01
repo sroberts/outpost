@@ -1598,7 +1598,7 @@ for something else breaks under the theme it wasn't tried in.
 A theme has a density. **Comfortable** is full-size text (16px at the
 browser's default) and 44px controls, the touch target. **Compact** is
 14px text and 32px controls, for a desk. Each preset has its own, and the
-operator may set one for every preset. Sizes are the same in both
+operator may choose one for every preset. Sizes are the same in both
 renditions.
 
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and

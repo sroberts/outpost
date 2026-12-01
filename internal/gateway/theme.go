@@ -109,6 +109,20 @@ type ThemeChooser interface {
 	FromPortal() (mode string, ok bool)
 }
 
+// DensityChooser is a ThemeChooser that keeps a density with the pick. It's
+// apart so a chooser without one still serves; the Theme page then shows the
+// sizes in use without offering a choice.
+type DensityChooser interface {
+	ThemeChooser
+	// ChooseWithDensity is Choose with a density too: comfortable, compact,
+	// or "" to leave the sizes to config.toml, and so to the preset.
+	ChooseWithDensity(name, mode, density, by string) (theme.Theme, error)
+	// Densities reports the pick's density ("" when there's no pick or it
+	// leaves the sizes to config.toml) and config.toml's ("" for the
+	// preset's own).
+	Densities() (picked, configured string)
+}
+
 // currentTheme is the theme being served.
 func (g *Gateway) currentTheme() *themeFiles { return g.themeNow.Load() }
 
