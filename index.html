@@ -66,7 +66,7 @@
 <section id="why" class="band" aria-labelledby="why-h">
   <div class="wrap">
     <h2 id="why-h">What makes it different</h2>
-    <p class="section-intro">Four decisions shape Outpost. Each one links to the code that carries it.</p>
+    <p class="section-intro">Five decisions shape Outpost. Each one links to the code that carries it.</p>
     <ol class="line">
       <li class="station">
         <h3>One file to copy onto a machine</h3>
@@ -87,6 +87,11 @@
         <h3>A tailnet address per app, with no way around the login</h3>
         <p>Turn on Tailscale and each app gets a node of its own, at <code>https://yarr.&lt;tailnet&gt;.ts.net</code>. Each node runs in its own child process, so a Tailscale crash ends that node and not the daemon. With the gateway on, a node hands every request to the login first.</p>
         <p class="cite"><a href="https://github.com/sroberts/outpost/tree/main/internal/tsnet/node">internal/tsnet/node</a> · <a href="https://github.com/sroberts/outpost/blob/main/internal/tsnet/router.go">router.go</a></p>
+      </li>
+      <li class="station">
+        <h3>Apps talk to each other through one embedded bus</h3>
+        <p>Outpost embeds a NATS server with JetStream in the same binary, so apps publish and react to CloudEvents without another service to run. Events are kept for seven days, an app that was down catches up on restart, and each app gets credentials minted from its manifest that enforce what it may publish and subscribe to. Failed deliveries move to a dead-letter stream after five tries, and notifications ride on the same bus.</p>
+        <p class="cite"><a href="https://github.com/sroberts/outpost/tree/main/internal/bus">internal/bus</a> · <a href="https://github.com/sroberts/outpost/blob/main/docs/design/bus.md">docs/design/bus.md</a></p>
       </li>
     </ol>
   </div>
@@ -156,6 +161,8 @@
           <dd>A tailnet address per app, or none. You can also put just an app's webhook paths on the internet.</dd>
           <dt>Tokens, secrets and shared services</dt>
           <dd>Scoped access tokens for scripts and MCP clients. Encrypted secrets handed to the apps that need them. An AI model endpoint, mail and Web Push that apps can share.</dd>
+          <dt>Event bus</dt>
+          <dd>Embedded NATS JetStream with CloudEvents 1.0, per-app credentials, durable consumers, and dead-letter inspection and replay across API, CLI, MCP, TUI and web UI.</dd>
         </dl>
       </div>
     </div>
@@ -220,7 +227,7 @@ yarr  process  running  1s      0         -          tailnet</samp></pre>
     <h2 id="status-h">Where it stands</h2>
     <p class="section-intro">Outpost is a personal tool first: its author's setup decides what gets built. It is pre-1.0 and changes quickly.</p>
     <ul class="status">
-      <li><strong>Built and tested:</strong> supervision, the CLI and dashboard, autostart on launchd and systemd, backups, updates with rollback, users, and the login gateway with its catalog.</li>
+      <li><strong>Built and tested:</strong> supervision, the CLI and dashboard, autostart on launchd and systemd, backups, updates with rollback, users, the login gateway with its catalog, and the embedded event bus.</li>
       <li><strong>Checked by hand:</strong> Tailscale against a real tailnet, on macOS. Linux under systemd with Tailscale hasn't been tried yet.</li>
       <li><strong>Not built:</strong> container apps. <code>runtime = "container"</code> is rejected.</li>
       <li><strong>Trust:</strong> apps run as your user, with no sandbox. Adding one means trusting its author with the machine. <a href="https://github.com/sroberts/outpost#what-outpost-trusts">What Outpost trusts</a> sets out the boundaries.</li>
