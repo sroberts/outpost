@@ -168,6 +168,10 @@ type pageData struct {
 	// Poll reloads the catalog while an action runs, by script so an open
 	// menu stays open, with a meta refresh only where there's no script.
 	Poll bool
+	// PollSlow spaces the reloads out, when all that's under way is an app
+	// crash-looping: it may come back, but a reload every 3s for as long as
+	// it loops is load for nothing.
+	PollSlow bool
 	// Self is Outpost's own row on the update page, when it has one, and
 	// SelfPoll waits out its restart by script. SelfBusy holds back the
 	// apps' updates meanwhile.
@@ -377,3 +381,14 @@ func acceptsGzip(r *http.Request) bool {
 func (g *Gateway) message(w http.ResponseWriter, r *http.Request, status int, title, msg, link, linkText string) {
 	g.render(w, r, status, "message", pageData{Title: title, Message: msg, Link: link, LinkText: linkText})
 }
+
+// PollSeconds is how often a polling page reloads.
+func (d pageData) PollSeconds() int {
+	if d.PollSlow {
+		return pollSlowSeconds
+	}
+	return 3
+}
+
+// pollSlowSeconds is the reload interval while only a crash loop is under way.
+const pollSlowSeconds = 30

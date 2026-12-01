@@ -10,13 +10,16 @@
 (function () {
   "use strict";
   var filter = document.getElementById("filter");
+  // Every 3s, or slower when the page says so: an app in a crash loop.
+  var me = document.currentScript;
+  var every = (Number(me && me.dataset.every) || 3) * 1000;
   function tick() {
     var acting = document.querySelector(".stop.busy");
     if (document.hidden || document.querySelector(acting ? "details[open]:not(.stats)" : "details[open]") || (filter && filter.value)) {
-      setTimeout(tick, 3000);
+      setTimeout(tick, every);
       return;
     }
     location.reload();
   }
-  setTimeout(tick, 3000);
+  setTimeout(tick, every);
 })();
