@@ -9,7 +9,7 @@
 {{else}}<meta name="theme-color" content="{{.ThemeColor}}">
 {{end}}
 {{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
-{{if .Poll}}<noscript><meta http-equiv="refresh" content="3"></noscript>{{end}}
+{{if .Poll}}<noscript><meta http-equiv="refresh" content="{{.PollSeconds}}"></noscript>{{end}}
 {{if .SelfPoll}}<noscript><meta http-equiv="refresh" content="5"></noscript>{{end}}
 <title>{{.Title}} · {{.Portal}}</title>
 <link rel="stylesheet" href="{{.ThemeCSS}}">

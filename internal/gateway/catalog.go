@@ -97,6 +97,9 @@ type station struct {
 	Reason      string // why it isn't up, in words
 	Command     string // what an admin runs to look closer
 	Hidden      bool
+	// Looping is an app down in a crash loop: the supervisor is still
+	// trying it, so it may come back, but slowly enough not to watch closely.
+	Looping bool
 	// Public is whether the internet reaches the app's public paths or its
 	// MCP endpoint now, through Funnel. Only an admin is shown it.
 	Public bool
@@ -144,6 +147,7 @@ func (g *Gateway) stations(u auth.User) []station {
 			st.Title = titleCase(rt.Name)
 		}
 		st.State, st.Label, st.Reason = g.describe(rt)
+		st.Looping = g.crashLooping(rt)
 		// Stopped on purpose, there's nothing to look closer at.
 		if st.State != stateUp && st.State != stateStopped && u.Admin {
 			st.Command = "outpost status " + rt.Name
@@ -196,11 +200,17 @@ func (g *Gateway) describe(rt route) (state, label, reason string) {
 		if rt.RestartCount > 1 {
 			crashed = fmt.Sprintf("Crashed %d times", rt.RestartCount)
 		}
+		// Past a few crashes in a row it isn't coming up, whatever the
+		// supervisor tries next: it's down, and counted with the down (#173).
+		state, label := stateStarting, "Restarting"
+		if rt.RestartCount >= crashLoopAt {
+			state, label = stateDown, "Down"
+		}
 		wait := rt.NextAttempt.Sub(g.now()).Round(time.Second)
 		if wait < time.Second {
-			return stateStarting, "Restarting", crashed + "; trying again now"
+			return state, label, crashed + "; trying again now"
 		}
-		return stateStarting, "Restarting", fmt.Sprintf("%s; trying again in %s", crashed, wait)
+		return state, label, fmt.Sprintf("%s; trying again in %s", crashed, wait)
 	case rt.Status == "unhealthy":
 		return stateDown, "Down", "Not answering its health check"
 	case rt.Status == "failed":
@@ -208,6 +218,17 @@ func (g *Gateway) describe(rt route) (state, label, reason string) {
 	default:
 		return stateDown, "Down", "Not running"
 	}
+}
+
+// crashLoopAt is how many crashes in a row make a restarting app a crash
+// loop, shown as down.
+const crashLoopAt = 3
+
+// crashLooping is whether describe calls rt down for crashing in a loop,
+// with the supervisor still set to try it again.
+func (g *Gateway) crashLooping(rt route) bool {
+	return rt.Status != "running" && rt.Status != "starting" && rt.Desired != "stopped" && !rt.Halted &&
+		rt.RestartCount >= crashLoopAt && !rt.NextAttempt.IsZero() && rt.NextAttempt.After(g.now())
 }
 
 func crashes(n int) string {

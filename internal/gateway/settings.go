@@ -541,6 +541,10 @@ func (g *Gateway) renderHome(w http.ResponseWriter, r *http.Request, u auth.User
 	// A crashed app comes back on its own, with nobody's action to refresh the
 	// row, and whoever is looking wants to see it happen.
 	d.Poll = d.Poll || slices.ContainsFunc(d.Stations, func(s station) bool { return s.State == stateStarting })
+	// One in a crash loop may come back too, but slowly: watch it slowly.
+	if !d.Poll && slices.ContainsFunc(d.Stations, func(s station) bool { return s.Looping }) {
+		d.Poll, d.PollSlow = true, true
+	}
 	d.Icons = slices.ContainsFunc(d.Stations, func(s station) bool {
 		return s.Usage != nil || s.Quick != nil || len(s.Acts) > 0
 	})
