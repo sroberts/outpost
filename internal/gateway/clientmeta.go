@@ -32,7 +32,22 @@ const (
 	clientMetaTTL     = time.Hour
 	clientMetaCached  = 100
 	maxClientID       = 2048
+
+	// clientMetaFetchesFree is how many documents one address can have
+	// fetched before the throttle starts counting against it: the next fetch
+	// still goes ahead, and starts a wait of 1s doubling to a minute. Every
+	// fetch counts, good or bad; a cached document doesn't. Connecting a
+	// client takes one, so this is room for a dozen.
+	clientMetaFetchesFree = 12
 )
+
+// errClientMetaThrottled is a fetch refused because the address asking has
+// had too many recently.
+type errClientMetaThrottled struct{ wait time.Duration }
+
+func (e errClientMetaThrottled) Error() string {
+	return "too many apps have asked to connect from here; try again in " + waitWords(e.wait)
+}
 
 // clientMeta is what the gateway uses from a client's metadata document.
 type clientMeta struct {
@@ -87,6 +102,15 @@ func checkClientID(id string) error {
 // clientMetadata returns a client's metadata document, from the cache or
 // fetched. The document must name itself by the URL it came from.
 func (g *Gateway) clientMetadata(ctx context.Context, id string) (clientMeta, error) {
+	return g.clientMetadataFor(ctx, id, "")
+}
+
+// clientMetadataFor is clientMetadata on behalf of the address client, whose
+// fetches clientMetaThrottle limits: /oauth/authorize fetches before it
+// checks for a session, because it can't trust the redirect_uri until it
+// has the document, so anyone on the tailnet can make the gateway fetch. An
+// empty client is the gateway's own lookup, not throttled.
+func (g *Gateway) clientMetadataFor(ctx context.Context, id, client string) (clientMeta, error) {
 	if err := checkClientID(id); err != nil {
 		return clientMeta{}, err
 	}
@@ -98,6 +122,15 @@ func (g *Gateway) clientMetadata(ctx context.Context, id string) (clientMeta, er
 	}
 	g.clientMetas.mu.Unlock()
 
+	if client != "" {
+		// begin also holds the address to one fetch at a time.
+		if d := g.clientMetaThrottle.begin(now, client); d > 0 {
+			g.lg("client", id, "addr", client, "wait", d).Debugf("gateway: oauth: not fetching %s for %s: throttled for %s", id, client, d)
+			return clientMeta{}, errClientMetaThrottled{wait: d}
+		}
+		// Counted whatever the outcome: the fetch is what's being limited.
+		defer func() { g.clientMetaThrottle.fail(g.now(), client) }()
+	}
 	m, err := g.fetchClientMeta(ctx, id)
 	if err != nil {
 		g.lg("client", id, "err", err).Warnf("gateway: oauth: client %s: %v", id, err)

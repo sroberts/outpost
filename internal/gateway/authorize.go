@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -45,12 +46,15 @@ type authorizeRequest struct {
 type authorizeError struct {
 	redirect    bool
 	code, words string
+	// retry, when set, is how long the address must wait: the page is a 429.
+	retry time.Duration
 }
 
 // readAuthorize checks an authorize request's parameters, in the order RFC
 // 6749 §4.1.2.1 needs: everything that decides whether the redirect_uri can
-// be trusted comes first.
-func (g *Gateway) readAuthorize(ctx context.Context, v url.Values) (authorizeRequest, *authorizeError) {
+// be trusted comes first. client is the address asking, whose document
+// fetches are limited.
+func (g *Gateway) readAuthorize(ctx context.Context, v url.Values, client string) (authorizeRequest, *authorizeError) {
 	page := func(words string) (authorizeRequest, *authorizeError) {
 		return authorizeRequest{}, &authorizeError{words: words}
 	}
@@ -65,7 +69,10 @@ func (g *Gateway) readAuthorize(ctx context.Context, v url.Values) (authorizeReq
 	if a.clientID == oauthIssuer(rt) {
 		return page("The client claims to be this server.")
 	}
-	meta, err := g.clientMetadata(ctx, a.clientID)
+	meta, err := g.clientMetadataFor(ctx, a.clientID, client)
+	if t := (errClientMetaThrottled{}); errors.As(err, &t) {
+		return authorizeRequest{}, &authorizeError{words: "Too many apps have asked to connect from here. Try again in " + waitWords(t.wait) + ".", retry: t.wait}
+	}
 	if err != nil {
 		return page("The client's details couldn't be checked: " + strings.TrimSuffix(err.Error(), ".") + ".")
 	}
@@ -149,6 +156,15 @@ func (g *Gateway) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		g.crossOrigin(w, r)
 		return
 	}
+	if d := r.Header.Get("Sec-Fetch-Dest"); !post && d != "" && d != "document" {
+		// A client sends the browser here as a page of its own. Anything
+		// else (an image, a script's fetch, a hidden frame) is another site
+		// making a visitor's browser ask, which would fetch on the
+		// visitor's behalf and spend their address's allowance, shutting
+		// them out of connecting clients for as long as the page stays open.
+		g.message(w, r, http.StatusForbidden, "Can't connect", "Open this page directly, not from inside another one.", g.portalLink(), "Back to apps")
+		return
+	}
 	v := r.URL.Query()
 	if post {
 		r.Body = http.MaxBytesReader(w, r.Body, maxAuthorizeForm)
@@ -163,7 +179,12 @@ func (g *Gateway) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	a, aerr := g.readAuthorize(ctx, v)
+	a, aerr := g.readAuthorize(ctx, v, g.clientIP(r))
+	if aerr != nil && aerr.retry > 0 {
+		w.Header().Set("Retry-After", retryAfter(aerr.retry))
+		g.message(w, r, http.StatusTooManyRequests, "Slow down", aerr.words, g.portalLink(), "Back to apps")
+		return
+	}
 	if aerr != nil && !aerr.redirect {
 		g.message(w, r, http.StatusBadRequest, "Can't connect", aerr.words, g.portalLink(), "Back to apps")
 		return
