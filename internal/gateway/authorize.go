@@ -71,7 +71,7 @@ func (g *Gateway) readAuthorize(ctx context.Context, v url.Values, client string
 	}
 	meta, err := g.clientMetadataFor(ctx, a.clientID, client)
 	if t := (errClientMetaThrottled{}); errors.As(err, &t) {
-		return authorizeRequest{}, &authorizeError{words: "This device has asked about too many clients. Try again in " + waitWords(t.wait) + ".", retry: t.wait}
+		return authorizeRequest{}, &authorizeError{words: "Too many apps have asked to connect from here. Try again in " + waitWords(t.wait) + ".", retry: t.wait}
 	}
 	if err != nil {
 		return page("The client's details couldn't be checked: " + strings.TrimSuffix(err.Error(), ".") + ".")
@@ -154,6 +154,15 @@ func (g *Gateway) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	}
 	if post && !g.sameOrigin(r) {
 		g.crossOrigin(w, r)
+		return
+	}
+	if d := r.Header.Get("Sec-Fetch-Dest"); !post && d != "" && d != "document" {
+		// A client sends the browser here as a page of its own. Anything
+		// else (an image, a script's fetch, a hidden frame) is another site
+		// making a visitor's browser ask, which would fetch on the
+		// visitor's behalf and spend their address's allowance, shutting
+		// them out of connecting clients for as long as the page stays open.
+		g.message(w, r, http.StatusForbidden, "Can't connect", "Open this page directly, not from inside another one.", g.portalLink(), "Back to apps")
 		return
 	}
 	v := r.URL.Query()

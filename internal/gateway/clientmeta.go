@@ -34,9 +34,10 @@ const (
 	maxClientID       = 2048
 
 	// clientMetaFetchesFree is how many documents one address can have
-	// fetched before the throttle starts spacing them out, 1s doubling to a
-	// minute. Every fetch counts, good or bad; a cached document doesn't.
-	// Connecting a client takes one, so this is room for a dozen.
+	// fetched before the throttle starts counting against it: the next fetch
+	// still goes ahead, and starts a wait of 1s doubling to a minute. Every
+	// fetch counts, good or bad; a cached document doesn't. Connecting a
+	// client takes one, so this is room for a dozen.
 	clientMetaFetchesFree = 12
 )
 
@@ -45,7 +46,7 @@ const (
 type errClientMetaThrottled struct{ wait time.Duration }
 
 func (e errClientMetaThrottled) Error() string {
-	return "this device has asked about too many clients; try again in " + waitWords(e.wait)
+	return "too many apps have asked to connect from here; try again in " + waitWords(e.wait)
 }
 
 // clientMeta is what the gateway uses from a client's metadata document.
@@ -124,7 +125,7 @@ func (g *Gateway) clientMetadataFor(ctx context.Context, id, client string) (cli
 	if client != "" {
 		// begin also holds the address to one fetch at a time.
 		if d := g.clientMetaThrottle.begin(now, client); d > 0 {
-			g.lg("client", id, "addr", client).Debugf("gateway: oauth: not fetching %s for %s for %s", id, client, d)
+			g.lg("client", id, "addr", client, "wait", d).Debugf("gateway: oauth: not fetching %s for %s: throttled for %s", id, client, d)
 			return clientMeta{}, errClientMetaThrottled{wait: d}
 		}
 		// Counted whatever the outcome: the fetch is what's being limited.

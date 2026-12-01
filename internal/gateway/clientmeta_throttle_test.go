@@ -33,7 +33,7 @@ func TestAuthorize_ThrottlesDocumentFetchesPerAddress(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
 		t.Fatalf("past the allowance = %d, Retry-After %q; want 429 with one", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
-	if !strings.Contains(page, "too many clients") {
+	if !strings.Contains(page, "Too many apps") {
 		t.Errorf("the 429 page doesn't say why:\n%s", page)
 	}
 	if got, want := int(doc.hits.Load()), clientMetaFetchesFree+1; got != want {
@@ -86,5 +86,40 @@ func TestClientMeta_ThrottleIsPerAddress(t *testing.T) {
 	}
 	if _, err := h.g.clientMetadata(t.Context(), doc.id); errors.As(err, &throttled) {
 		t.Error("the gateway's own lookup was throttled")
+	}
+}
+
+// Another site can't make a visitor's browser drive fetches, with an image,
+// a script's fetch or a hidden frame, and spend that visitor's allowance; a
+// page loaded on its own, as a client sends the browser, still fetches.
+func TestAuthorize_SubresourceLoadsDontFetch(t *testing.T) {
+	h, _ := funnelMCPHarness(t)
+	doc := newClientDoc(t, h)
+	doc.status.Store(http.StatusNotFound)
+	c := h.client(false)
+	u := portal + oauthAuthorizePath + "?" + authorizeQuery(doc.id).Encode()
+
+	for _, dest := range []string{"image", "empty", "iframe", "script"} {
+		resp := h.get(c, u, "Sec-Fetch-Dest", dest, "Sec-Fetch-Site", "cross-site")
+		_ = body(t, resp)
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("Sec-Fetch-Dest %s = %d; want 403", dest, resp.StatusCode)
+		}
+	}
+	for i := 0; i <= 3*clientMetaFetchesFree; i++ {
+		resp := h.get(c, u, "Sec-Fetch-Dest", "image")
+		_ = body(t, resp)
+		if resp.StatusCode == http.StatusTooManyRequests {
+			t.Fatalf("request %d spent the address's allowance", i+1)
+		}
+	}
+	if n := doc.hits.Load(); n != 0 {
+		t.Fatalf("%d fetches for loads that weren't pages; want 0", n)
+	}
+
+	resp := h.get(c, u, "Sec-Fetch-Dest", "document", "Sec-Fetch-Site", "cross-site")
+	_ = body(t, resp)
+	if resp.StatusCode != http.StatusBadRequest || doc.hits.Load() != 1 {
+		t.Errorf("a page load = %d after %d fetches; want 400 after 1", resp.StatusCode, doc.hits.Load())
 	}
 }
