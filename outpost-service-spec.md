@@ -622,6 +622,7 @@ A service conforms when all of these are true.
 - [ ] Uses the danger tokens only for broken, destructive or alarming, with `--op-danger-plate` and `--op-on-danger` for fills
 - [ ] Lets the theme's fonts, colours and corners win, and keeps only colours that encode data as its own
 - [ ] Reads the rendition and the mode as §18 says, and looks right in both renditions of every theme
+- [ ] Sizes text from the type scale and spaces from `--op-space`, and looks right at both densities
 
 **Logging**
 - [ ] Logs to stdout and stderr only
@@ -1478,7 +1479,8 @@ them), same-origin with your pages (so a `style-src 'self'` CSP allows the
 stylesheet), and revalidated on each load by `ETag`, so a theme the operator
 changes reaches you without a cache to clear. A request with an identity
 also carries `X-Outpost-Theme: <name>; mode=<mode>`, for a server that wants
-to choose something before it renders.
+to choose something before it renders. Parameters may be added after
+`mode`, so read the ones you know and ignore the rest.
 
 **When it's absent:** with the gateway off, or a service run outside
 Outpost, the paths don't exist. Declare your own values as the fallback, so
@@ -1539,6 +1541,15 @@ for something else breaks under the theme it wasn't tried in.
   them from the tokens where one fits (`--op-ok`, `--op-warn`,
   `--op-text-dim`), check the rest against both renditions, and keep them apart
   from the theme's accent.
+- **Sizes come from the theme too.** Set body text in `--op-text-base`
+  with `--op-leading`, and step up and down the scale (`--op-text-sm` to
+  `--op-text-2xl`) rather than picking sizes of your own; weight headings
+  with `--op-weight-strong`. Space in multiples of `--op-space`
+  (`calc(var(--op-space) * 3)`), and make buttons and inputs
+  `--op-control-height` tall, so a row of them lines up. Your layout stays
+  yours: the theme sets the sizes, not where things go. Every size is in
+  `rem`, so a viewer's larger default font still enlarges your pages; don't
+  undo that with a fixed `font-size` on `html`.
 - **Which rendition you got.** In the dark rendition the stylesheet's
   computed `color-scheme` is `dark`; in the light one it's `light`, or
   `light dark` when the mode is `auto`. That tells you the rendition, not
@@ -1572,12 +1583,29 @@ for something else breaks under the theme it wasn't tried in.
 | `--op-font-mono` | what machines read back: ids, code, addresses |
 | `--op-radius` | corners of buttons, inputs and cards |
 | `--op-radius-pill` | corners of pill controls (may be square in some themes) |
+| `--op-text-base` | body text; the type scale steps from it |
+| `--op-text-sm` | captions and metadata, one step down (never under 12px) |
+| `--op-text-lg` | a lead, or a list item's title, one step up |
+| `--op-text-xl` | a section heading |
+| `--op-text-2xl` | a page heading |
+| `--op-text-ratio` | the scale's step, a plain number, for an app that needs another |
+| `--op-leading` | body line height, a plain number |
+| `--op-weight-strong` | the weight of headings and emphasis |
+| `--op-space` | the spacing unit; multiply it |
+| `--op-control-height` | the height of buttons and inputs |
+| `--op-density` | `comfortable` or `compact`, the density these sizes come from |
+
+A theme has a density. **Comfortable** is full-size text (16px at the
+browser's default) and 44px controls, the touch target. **Compact** is
+14px text and 32px controls, for a desk. Each preset has its own, and the
+operator may set one for every preset. Sizes are the same in both
+renditions.
 
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
 `--op-danger-ink` on `--op-bg`, for the `on-` pairs on their fills, and for
 `--op-bg` on `--op-text`; `--op-accent`, `--op-focus` and `--op-field-edge`
 reach 3:1 on `--op-bg`. Nothing is promised on the surfaces, so check any
-pair you set there. `--op-radius` and `--op-radius-pill` are always lengths
+pair you set there. `--op-radius`, `--op-radius-pill` and every size are always lengths
 with a unit, `0px` included, so they work in `calc()`.
 Tokens may be added; one is never renamed or removed without a new
 contract revision. Fonts are names only: nothing is fetched, so a font
@@ -1586,7 +1614,7 @@ the viewer doesn't have falls back down its list.
 `theme.json` looks like this:
 
 ```json
-{"name": "paper", "mode": "auto",
+{"name": "paper", "mode": "auto", "density": "comfortable",
  "tokens": ["bg", "surface", "…"],
  "light": {"bg": "#ffffff", "…": "…"},
  "dark":  {"bg": "#1c1e22", "…": "…"}}
@@ -1595,3 +1623,5 @@ the viewer doesn't have falls back down its list.
 `mode` is `auto` (follow the viewer's device), `light` or `dark`. A native
 or terminal client following its own platform's appearance takes the
 rendition that matches when the mode is `auto`, and the named one otherwise.
+A terminal client can't use the sizes, but can read `density` to choose
+between a roomy layout and a tight one.

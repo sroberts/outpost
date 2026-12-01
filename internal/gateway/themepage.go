@@ -30,8 +30,11 @@ type themeView struct {
 	Options    []themeOption
 	Modes      []themeMode
 	FromPortal bool
-	Notice     string
-	Error      string
+	// Density is the sizes in use, comfortable or compact. It's the preset's
+	// own unless config.toml's [theme] sets one, so it's shown, not picked.
+	Density string
+	Notice  string
+	Error   string
 }
 
 type themeOption struct {
@@ -70,6 +73,7 @@ func (g *Gateway) renderTheme(w http.ResponseWriter, r *http.Request, u auth.Use
 		// as "the theme's own", so switching presets keeps meaning that.
 		chosenMode = ""
 	}
+	v.Density = cur.Density
 	for _, n := range theme.Names() {
 		v.Options = append(v.Options, themeOption{Name: n, Title: titleCase(n), Description: theme.Describe(n), Current: n == cur.Name})
 	}

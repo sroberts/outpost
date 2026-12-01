@@ -1111,6 +1111,7 @@ theme share one look. Pick it in `~/.outpost/config.toml`:
 [theme]
 name = "paper"   # night (the default), paper, graphite, ledger or terminal
 mode = "auto"    # auto follows each device's light or dark setting; or light, or dark
+density = "compact"  # comfortable (16px text, 44px controls) or compact (14px, 32px); default the theme's own
 
 # Optional: change any token, in either rendition.
 [theme.light]
@@ -1120,14 +1121,17 @@ font-sans = '"Inter", system-ui, sans-serif'
 ```
 
 Each theme has a light and a dark rendition. `night` is the portal as it
-has always looked, and stays dark unless `mode` says otherwise. The gateway
+has always looked, and stays dark unless `mode` says otherwise. Each also
+has a density: night and paper are comfortable, graphite, ledger and
+terminal compact. Apps that follow the theme take their type sizes, spacing
+and control heights from it. The gateway
 reads `config.toml` when it starts, so restart the daemon after editing it.
 
 An admin can also pick the theme on the portal's **Theme** page, with a
 preview of each. That takes effect at once, with no restart, and is kept in
 `~/.outpost/portal-theme.json` rather than written into `config.toml`, so
 your file and its comments stay as you wrote them. A pick on the portal wins
-over the file's `name` and `mode`, while the file's `[theme.light]` and
+over the file's `name` and `mode`, while the file's `density`, `[theme.light]` and
 `[theme.dark]` colours still apply on top. **Use config.toml's theme** on
 that page forgets the pick.
 

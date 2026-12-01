@@ -12,8 +12,10 @@ package theme
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -22,6 +24,13 @@ const (
 	ModeAuto  = "auto"
 	ModeLight = "light"
 	ModeDark  = "dark"
+)
+
+// Densities. A density sets the body size, the spacing unit and the height of
+// a control together, so a preset's whole character can be had at either.
+const (
+	DensityComfortable = "comfortable"
+	DensityCompact     = "compact"
 )
 
 // DefaultName is the theme an Outpost has until its operator picks one: the
@@ -36,6 +45,9 @@ const (
 	kindColor kind = iota
 	kindFont
 	kindLength
+	kindNumber  // unitless, like a line height or a ratio
+	kindWeight  // a font weight, 1 to 1000
+	kindDensity // DensityComfortable or DensityCompact
 )
 
 // Tokens are the names an app can rely on, in the order they're written.
@@ -64,11 +76,41 @@ var Tokens = []string{
 	"font-mono",      // what machines read back
 	"radius",         // buttons, inputs, cards
 	"radius-pill",    // pill controls
+	"text-base",      // body text; the scale steps from it
+	"text-sm",        // captions, metadata: text-base / text-ratio
+	"text-lg",        // a lead or a list item's title: text-base * text-ratio
+	"text-xl",        // a section heading: text-base * text-ratio²
+	"text-2xl",       // a page heading: text-base * text-ratio³
+	"text-ratio",     // the scale's step, for an app that needs one more
+	"leading",        // body line height, unitless
+	"weight-strong",  // headings and emphasis
+	"space",          // the spacing unit: multiply it, calc(var(--op-space) * 2)
+	"control-height", // buttons and inputs, so a row of them lines up
+	"density",        // the density these sizes come from, by name
 }
+
+// steps are the type scale's derived sizes, as powers of text-ratio.
+var steps = []struct {
+	token string
+	power float64
+}{{"text-sm", -1}, {"text-lg", 1}, {"text-xl", 2}, {"text-2xl", 3}}
 
 var tokenKind = map[string]kind{
 	"font-sans": kindFont, "font-mono": kindFont,
 	"radius": kindLength, "radius-pill": kindLength,
+	"text-base": kindLength, "text-sm": kindLength, "text-lg": kindLength, "text-xl": kindLength, "text-2xl": kindLength,
+	"space": kindLength, "control-height": kindLength,
+	"text-ratio": kindNumber, "leading": kindNumber,
+	"weight-strong": kindWeight,
+	"density":       kindDensity,
+}
+
+// densities are the sizes each density sets. The comfortable control is 44px
+// at the browser's default size, the touch target the portal already keeps;
+// the compact one is 32px, for a desk.
+var densities = map[string]Rendition{
+	DensityComfortable: {"text-base": "1rem", "space": "0.5rem", "control-height": "2.75rem"},
+	DensityCompact:     {"text-base": "0.875rem", "space": "0.375rem", "control-height": "2rem"},
 }
 
 // Rendition is one complete set of token values.
@@ -76,10 +118,19 @@ type Rendition map[string]string
 
 // Theme is a resolved theme: every token set in both renditions.
 type Theme struct {
-	Name  string
-	Mode  string
-	Light Rendition
-	Dark  Rendition
+	Name    string
+	Mode    string
+	Density string
+	Light   Rendition
+	Dark    Rendition
+}
+
+// Choice is what an operator can set: a preset ("" for the default), a mode
+// and a density ("" for the preset's own), and overrides for each rendition,
+// keyed by token name without the --op- prefix.
+type Choice struct {
+	Name, Mode, Density string
+	Light, Dark         map[string]string
 }
 
 // Names lists the presets, the default first.
@@ -101,8 +152,17 @@ func Default() Theme {
 
 // Resolve builds a theme from a preset's name ("" for the default), a mode
 // ("" for the preset's own), and the operator's overrides for each
-// rendition, keyed by token name without the --op- prefix.
+// rendition, keyed by token name without the --op- prefix. The density is
+// the preset's own; Choice.Resolve can set it.
 func Resolve(name, mode string, light, dark map[string]string) (Theme, error) {
+	return Choice{Name: name, Mode: mode, Light: light, Dark: dark}.Resolve()
+}
+
+// Resolve builds the theme c chooses. A size the operator overrides wins
+// over the density's; the type scale's steps follow text-base and
+// text-ratio, the overridden ones included, unless a step is set itself.
+func (c Choice) Resolve() (Theme, error) {
+	name, mode, density, light, dark := c.Name, c.Mode, c.Density, c.Light, c.Dark
 	if name == "" {
 		name = DefaultName
 	}
@@ -117,14 +177,75 @@ func Resolve(name, mode string, light, dark map[string]string) (Theme, error) {
 	default:
 		return Theme{}, fmt.Errorf("mode %q: want auto, light or dark", mode)
 	}
-	t := Theme{Name: name, Mode: mode, Light: p.with(p.light), Dark: p.with(p.dark)}
-	if err := apply(t.Light, light, "light"); err != nil {
-		return Theme{}, err
+	if density == "" {
+		density = p.density
 	}
-	if err := apply(t.Dark, dark, "dark"); err != nil {
-		return Theme{}, err
+	if _, ok := densities[density]; !ok {
+		return Theme{}, fmt.Errorf("density %q: want comfortable or compact", density)
+	}
+	t := Theme{Name: name, Mode: mode, Density: density, Light: p.with(p.light), Dark: p.with(p.dark)}
+	for _, r := range []struct {
+		r     Rendition
+		over  map[string]string
+		which string
+	}{{t.Light, light, "light"}, {t.Dark, dark, "dark"}} {
+		for k, v := range densities[density] {
+			r.r[k] = v
+		}
+		r.r["density"] = density
+		if err := apply(r.r, r.over, r.which); err != nil {
+			return Theme{}, err
+		}
+		if err := scale(r.r, r.over, r.which); err != nil {
+			return Theme{}, err
+		}
 	}
 	return t, nil
+}
+
+// scale works out the type scale's steps from text-base and text-ratio,
+// leaving any step the operator set. Each is rounded to a whole pixel at the
+// browser's default size, so text lands on the pixel grid, and none worked
+// out is under 12px, so a small base and a steep ratio can't make captions
+// unreadable.
+func scale(r Rendition, over map[string]string, which string) error {
+	base, unit, err := splitLength(r["text-base"])
+	if err != nil {
+		return fmt.Errorf("%s.text-base = %q: %w", which, r["text-base"], err)
+	}
+	ratio, err := strconv.ParseFloat(r["text-ratio"], 64)
+	if err != nil || ratio < 1 || ratio > 2 {
+		return fmt.Errorf("%s.text-ratio = %q: want a number from 1 to 2, like 1.2", which, r["text-ratio"])
+	}
+	for _, s := range steps {
+		if _, set := over[s.token]; set {
+			continue
+		}
+		v := base * math.Pow(ratio, s.power)
+		if unit == "px" {
+			v = max(math.Round(v), 12)
+		} else {
+			v = max(math.Round(v*16)/16, 0.75)
+		}
+		r[s.token] = strconv.FormatFloat(v, 'f', -1, 64) + unit
+	}
+	return nil
+}
+
+// splitLength is a length's number and unit; a bare 0 is 0px.
+func splitLength(v string) (float64, string, error) {
+	m := length.FindStringSubmatch(v)
+	if m == nil {
+		return 0, "", fmt.Errorf("want a length in px, rem or em")
+	}
+	if v == "0" {
+		return 0, "px", nil
+	}
+	n, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(v, "px"), "rem"), "em"), 64)
+	if err != nil {
+		return 0, "", err
+	}
+	return n, m[3], nil
 }
 
 func apply(r Rendition, over map[string]string, which string) error {
@@ -138,6 +259,9 @@ func apply(r Rendition, over map[string]string, which string) error {
 		if !slices.Contains(Tokens, k) {
 			return fmt.Errorf("%s.%s: no such token; the tokens are %s", which, k, strings.Join(Tokens, ", "))
 		}
+		if k == "density" {
+			return fmt.Errorf("%s.density: set density in [theme], for both renditions at once", which)
+		}
 		if err := check(tokenKind[k], v); err != nil {
 			return fmt.Errorf("%s.%s = %q: %w", which, k, over[k], err)
 		}
@@ -150,6 +274,8 @@ var (
 	hexColor  = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
 	funcColor = regexp.MustCompile(`^(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\([0-9a-zA-Z.%+\-/ ,]+\)$`)
 	length    = regexp.MustCompile(`^(0|[0-9]+(\.[0-9]+)?(px|rem|em))$`)
+	number    = regexp.MustCompile(`^[0-9](\.[0-9]+)?$`)
+	weight    = regexp.MustCompile(`^([1-9][0-9]{0,2}|1000)$`)
 	// A font list: names, quoted or not, separated by commas. Quotes must
 	// pair up, and nothing that could end the declaration gets through.
 	fontList = regexp.MustCompile(`^("[A-Za-z0-9 \-]+"|[A-Za-z0-9\-]+( [A-Za-z0-9\-]+)*)( *, *("[A-Za-z0-9 \-]+"|[A-Za-z0-9\-]+( [A-Za-z0-9\-]+)*))*$`)
@@ -168,6 +294,18 @@ func check(k kind, v string) error {
 		if !length.MatchString(v) {
 			return fmt.Errorf("want a length in px, rem or em, like 6px")
 		}
+	case kindNumber:
+		if !number.MatchString(v) {
+			return fmt.Errorf("want a plain number, like 1.5")
+		}
+	case kindWeight:
+		if !weight.MatchString(v) {
+			return fmt.Errorf("want a font weight from 1 to 1000, like 600")
+		}
+	case kindDensity:
+		if _, ok := densities[v]; !ok {
+			return fmt.Errorf("want comfortable or compact")
+		}
 	default:
 		if !hexColor.MatchString(v) && !funcColor.MatchString(v) {
 			return fmt.Errorf("want a colour, like #3b6fd4 or oklch(0.6 0.15 250)")
@@ -183,7 +321,7 @@ func check(k kind, v string) error {
 // rendition it got.
 func (t Theme) CSS() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "/* Outpost theme %q, mode %s. outpost-service-spec.md §18. */\n", t.Name, t.Mode)
+	fmt.Fprintf(&b, "/* Outpost theme %q, mode %s, %s. outpost-service-spec.md §18. */\n", t.Name, t.Mode, t.Density)
 	switch t.Mode {
 	case ModeLight:
 		writeRoot(&b, "", "light", t.Light)
@@ -212,16 +350,17 @@ func writeRoot(b *strings.Builder, indent, scheme string, r Rendition) {
 // jsonDoc is the shape of JSON: both renditions, whatever the mode, so a
 // native app or a terminal can follow its own platform's appearance.
 type jsonDoc struct {
-	Name   string    `json:"name"`
-	Mode   string    `json:"mode"`
-	Tokens []string  `json:"tokens"`
-	Light  Rendition `json:"light"`
-	Dark   Rendition `json:"dark"`
+	Name    string    `json:"name"`
+	Mode    string    `json:"mode"`
+	Density string    `json:"density"`
+	Tokens  []string  `json:"tokens"`
+	Light   Rendition `json:"light"`
+	Dark    Rendition `json:"dark"`
 }
 
 // JSON is the theme as a document for apps that don't read CSS.
 func (t Theme) JSON() []byte {
-	body, err := json.MarshalIndent(jsonDoc{t.Name, t.Mode, Tokens, t.Light, t.Dark}, "", "  ")
+	body, err := json.MarshalIndent(jsonDoc{t.Name, t.Mode, t.Density, Tokens, t.Light, t.Dark}, "", "  ")
 	if err != nil {
 		return nil // can't happen: plain strings
 	}
@@ -252,6 +391,10 @@ var descriptions = map[string]string{
 
 // Describe is a preset's description, or "" for a name that isn't one.
 func Describe(name string) string { return descriptions[name] }
+
+// DefaultDensity is the density a preset takes when none is chosen, or "" for
+// a name that isn't one.
+func DefaultDensity(name string) string { return presets[name].density }
 
 // DefaultMode is the mode a preset takes when none is chosen, or "" for a
 // name that isn't one.

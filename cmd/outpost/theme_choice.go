@@ -16,8 +16,8 @@ import (
 // themeChoice keeps the theme an admin picks on the portal's Theme page. It
 // lives in its own file rather than in config.toml, which is the operator's
 // own and keeps their comments, and it wins over the file's name and mode the
-// way the Internet access page wins over a manifest. The file's token
-// overrides still apply over whichever preset is picked.
+// way the Internet access page wins over a manifest. The file's density and
+// token overrides still apply over whichever preset is picked.
 type themeChoice struct {
 	path string
 	cfg  config.Theme // config.toml's [theme], as the daemon loaded it
@@ -66,7 +66,7 @@ func (c *themeChoice) Current() (theme.Theme, error) {
 }
 
 func (c *themeChoice) resolve(name, mode string) (theme.Theme, error) {
-	return theme.Resolve(name, mode, c.cfg.Light, c.cfg.Dark)
+	return theme.Choice{Name: name, Mode: mode, Density: c.cfg.Density, Light: c.cfg.Light, Dark: c.cfg.Dark}.Resolve()
 }
 
 // Choose keeps name and mode as the pick.
