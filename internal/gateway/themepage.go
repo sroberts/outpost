@@ -41,7 +41,10 @@ type themeView struct {
 
 type themeOption struct {
 	Name, Title, Description string
-	Current                  bool
+	// Density is the preset's own sizes, named beside it so the Sizes
+	// choice's "The theme's own" can be read off the list.
+	Density string
+	Current bool
 }
 
 type themeMode struct {
@@ -76,15 +79,24 @@ func (g *Gateway) renderTheme(w http.ResponseWriter, r *http.Request, u auth.Use
 		chosenMode = ""
 	}
 	v.Density = cur.Density
+	// Each preset's own sizes are named beside it only while they're the ones
+	// that apply; a picked or configured density overrides every preset, and
+	// the list would then contradict the page.
+	presetSizes := false
 	if dc, ok := g.themes.(DensityChooser); ok {
 		picked, configured := dc.Densities()
+		presetSizes = picked == "" && configured == ""
 		v.Densities = densityOptions(configured)
 		for i := range v.Densities {
 			v.Densities[i].Current = v.Densities[i].Value == picked
 		}
 	}
 	for _, n := range theme.Names() {
-		v.Options = append(v.Options, themeOption{Name: n, Title: titleCase(n), Description: theme.Describe(n), Current: n == cur.Name})
+		o := themeOption{Name: n, Title: titleCase(n), Description: theme.Describe(n), Current: n == cur.Name}
+		if presetSizes {
+			o.Density = titleCase(theme.DefaultDensity(n))
+		}
+		v.Options = append(v.Options, o)
 	}
 	v.Modes = []themeMode{
 		{Value: "", Label: "The theme's own", Hint: "Dark for Night, Graphite and Terminal; each device's choice for Paper and Ledger."},

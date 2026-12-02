@@ -25,25 +25,32 @@
   --pill: var(--op-radius-pill, 999px);
   --line-w: 6px;
   --stop: 26px;
-  --gutter: calc(var(--space) * 2.5);
+  --gutter: max(1rem, calc(var(--space) * 2.5)); /* a phone's edge keeps 16px at compact */
   /* Sizes, named for what they are under night, where every one comes out
      as the pixels the page was drawn at. The theme's scale gives the steps
      it has; the rest keep their proportion to its body size, and none of
      the small ones drops under the theme's 12px floor (11px for the
      uppercase tag, which is set wide). */
   --t16: var(--op-text-base, 1rem);
-  --t11: max(0.6875rem, calc(var(--t16) * 0.6875));
-  --t12: max(0.75rem, calc(var(--t16) * 0.75));
+  /* The derived steps are rounded to whole pixels: at a compact size they'd
+     otherwise land a quarter-pixel apart (12.25, 13.125) and render soft,
+     too close to tell apart. Every one is already whole under night. */
+  --t11: round(max(0.6875rem, calc(var(--t16) * 0.6875)), 1px);
+  --t12: round(max(0.75rem, calc(var(--t16) * 0.75)), 1px);
   --t13: var(--op-text-sm, 0.8125rem);
-  --t14: max(0.75rem, calc(var(--t16) * 0.875));
-  --t15: calc(var(--t16) * 0.9375);
-  --t17: calc(var(--t16) * 1.0625);
+  /* 13px at least, so a compact page keeps a step between its captions
+     (--t12, --t13) and the meta and pills set in this one. */
+  --t14: round(max(0.8125rem, calc(var(--t16) * 0.875)), 1px);
+  --t15: round(calc(var(--t16) * 0.9375), 1px);
+  --t17: round(calc(var(--t16) * 1.0625), 1px);
   --t19: var(--op-text-lg, 1.1875rem);
-  --t21: calc(var(--t16) * 1.3125);
+  --t21: round(calc(var(--t16) * 1.3125), 1px);
   --t28: var(--op-text-2xl, 1.75rem);
-  --t32: calc(var(--t28) * 8 / 7);
+  --t32: round(calc(var(--t28) * 8 / 7), 1px);
   --leading: var(--op-leading, 1.4);
   --space: var(--op-space, 0.5rem);
+  /* A station row's padding, which the line's ends are measured from. */
+  --row-pad: calc(var(--space) * 1.625);
   /* A control's height. A compact theme makes them smaller at a desk, but
      never under the 44px a finger needs on a touch screen. */
   --control: var(--op-control-height, 2.75rem);
@@ -126,7 +133,7 @@ a.home:hover { color: var(--porcelain); }
 
 /* Pages. */
 .page, .door {
-  max-width: calc(var(--measure) + 2 * var(--gutter)); margin: 0 auto; padding: 1.75rem var(--gutter) 3rem;
+  max-width: calc(var(--measure) + 2 * var(--gutter)); margin: 0 auto; padding: calc(var(--space) * 3.5) var(--gutter) calc(var(--space) * 6);
 }
 .door { max-width: calc(26rem + 2 * var(--gutter)); padding-top: max(2rem, 8vh); }
 h1, h2 { margin: 0; line-height: 1.1; letter-spacing: -0.015em; }
@@ -184,15 +191,15 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .stop:first-child::before { top: -1.25rem; }
 /* The line stops at the last station that's up; below a down one it runs
    on, broken, to the end of its row. */
-.stop:not(.down, .stopped):last-child::before { bottom: auto; height: calc(13px + var(--stop) / 2); border-radius: 0 0 3px 3px; }
-.stop:not(.down, .stopped):first-child:last-child::before { height: calc(1.25rem + 13px + var(--stop) / 2); }
+.stop:not(.down, .stopped):last-child::before { bottom: auto; height: calc(var(--row-pad) + var(--stop) / 2); border-radius: 0 0 3px 3px; }
+.stop:not(.down, .stopped):first-child:last-child::before { height: calc(1.25rem + var(--row-pad) + var(--stop) / 2); }
 .solo { margin-top: 1rem; }
 .solo .stop::before { top: 0; }
 .stop + .stop .row { border-top: 1px solid var(--rule); }
 .row {
   position: relative;
   display: grid; grid-template-columns: 44px 1fr; column-gap: 14px;
-  min-height: calc(var(--control) + 28px); padding: 13px 0; color: inherit; text-decoration: none;
+  min-height: calc(var(--control) + 28px); padding: var(--row-pad) 0; color: inherit; text-decoration: none;
 }
 /* A running app's name is its link, stretched over the whole row so the row
    stays one tap; the Manage menu sits above it. */
@@ -274,7 +281,7 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .stop:target .why { color: var(--porcelain); }
 .stop:target .name { text-decoration: underline; text-decoration-color: var(--beam); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .panel > .confirm > .pill.danger { border-color: var(--down-ink); }
-.back { margin: 0 0 0.75rem; font-size: var(--t14); }
+.back { margin: 0 0 calc(var(--space) * 1.5); font-size: var(--t14); }
 .back a { display: inline-flex; align-items: center; min-height: var(--control); color: var(--beam); }
 .cmd {
   justify-self: start; margin-top: 4px; font-size: var(--t12); color: var(--porcelain);
@@ -287,8 +294,8 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .filter { display: grid; gap: 0.35rem; margin-top: 1.25rem; font-size: var(--t14); color: var(--dim); }
 
 /* Panels and forms: sign in, set up, account, messages. */
-.panel { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
-.page .panel { margin-top: 1.5rem; }
+.panel { margin-top: calc(var(--space) * 3.5); padding-top: calc(var(--space) * 3); border-top: 1px solid var(--rule); }
+.page .panel { margin-top: calc(var(--space) * 3); }
 .foot {
   max-width: calc(var(--measure) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 1.5rem;
   font-size: var(--t12); color: var(--dim); overflow-wrap: anywhere;
@@ -340,13 +347,16 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .places a[aria-current="page"] { color: var(--porcelain); font-weight: 600; text-decoration: none; }
 .panel > p { margin: 0.6rem 0 0; }
 .door .hub + .panel { margin-top: 1.5rem; }
-form { display: grid; gap: 1rem; margin-top: 1.1rem; }
-label { display: grid; gap: 0.35rem; font-weight: 550; font-size: var(--t15); }
+form { display: grid; gap: calc(var(--space) * 2); margin-top: calc(var(--space) * 2.2); }
+label { display: grid; gap: calc(var(--space) * 0.7); font-weight: 550; font-size: var(--t15); }
 input, textarea {
   font: inherit; color: var(--porcelain); background: var(--night);
   min-height: calc(var(--control) + 2px); padding: 0.6rem 0.75rem;
   border: 1px solid var(--field-edge); border-radius: var(--radius);
 }
+/* A field's padding follows the spacing unit, so a compact field comes out
+   the height of the button beside it; the min-height sets it either way. */
+input { padding-block: calc(var(--space) * 0.75); }
 textarea { font-family: var(--mono); font-size: var(--t14); resize: vertical; }
 input:hover, textarea:hover { border-color: var(--beam); }
 input:focus-visible, textarea:focus-visible { outline-offset: 1px; border-color: var(--lamp); }
@@ -373,7 +383,7 @@ button.ghost:hover { background: color-mix(in srgb, var(--down) 12%, transparent
 .devices { list-style: none; margin: 1rem 0 0; padding: 0; }
 .device {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 0.5rem 1rem; padding: 0.85rem 0;
+  gap: 0.5rem 1rem; padding: calc(var(--space) * 1.7) 0;
 }
 .device + .device { border-top: 1px solid var(--rule); }
 .device .body { flex: 1 1 16rem; }
@@ -544,13 +554,13 @@ button.plain:hover { background: none; border-color: var(--beam); }
 /* The name line makes room for it, across and down: the pill sits level with
    the name, and what's beneath starts below the pill's whole target, so a tap
    on the address can't land on Manage and descriptions keep the full width. */
-.managed .top { padding-right: 8rem; min-height: 34px; }
+.managed .top { padding-right: 8rem; min-height: min(2.125rem, var(--control)); }
 .acts:not([open]) { margin-top: -3px; } /* the pill is out of flow; no gap for it */
 .acts > summary, .confirm > summary { list-style: none; }
 .acts > summary::-webkit-details-marker, .confirm > summary::-webkit-details-marker { display: none; }
 .acts > summary {
   position: absolute; top: 5px; right: 0; z-index: 2;
-  min-height: 36px; padding: 0 0.8rem; gap: 0.5rem;
+  min-height: min(2.25rem, calc(var(--control) + 2px)); padding: 0 0.8rem; gap: 0.5rem; /* no taller than a button */
   color: var(--dim); border-color: var(--field-edge);
 }
 /* The pill looks small, but a near miss still lands on it, not on the
@@ -629,7 +639,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
 .stats > summary {
   position: relative; z-index: 2; /* above the row's stretched link */
   display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem;
-  min-height: var(--control); margin: -8px 0 -13px;
+  min-height: var(--control); margin: -8px 0 calc(var(--row-pad) * -1);
   list-style: none; cursor: pointer;
 }
 .stats > summary::-webkit-details-marker { display: none; }
@@ -715,7 +725,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
 .row-acts .confirm form > label, .row-acts .confirm form > input, .row-acts .confirm form > textarea { width: 100%; }
 /* A label set apart from its field, so the hint beneath can describe it
    without becoming part of its name, keeps the label's own spacing. */
-form > label[for] + input, form > label[for] + textarea { margin-top: -0.65rem; }
+form > label[for] + input, form > label[for] + textarea { margin-top: calc(var(--space) * -1.3); }
 form > .hint.field-hint { margin: -0.65rem 0 0; }
 .rows h2.name { margin: 0; letter-spacing: 0; line-height: 1.2; }
 .public .tally { margin: 0.75rem 0 0; }
@@ -930,7 +940,7 @@ label.check input {
 }
 .log-filter select {
   font: inherit; color: var(--porcelain); background: var(--night);
-  min-height: calc(var(--control) + 2px); padding: 0.6rem 0.75rem;
+  min-height: calc(var(--control) + 2px); padding: calc(var(--space) * 0.75) 0.75rem;
   border: 1px solid var(--field-edge); border-radius: var(--radius);
 }
 .log-filter select:hover { border-color: var(--beam); }
@@ -1040,7 +1050,7 @@ label.check input {
 .theme-page label.check { align-items: center; padding: 0.35rem 0; }
 .theme-text { display: grid; gap: 0.1rem; min-width: 0; }
 .theme-name { font-weight: 650; font-size: var(--t17); }
-.theme-text .meta { font-size: var(--t14); color: var(--dim); font-weight: 400; }
+.theme-text .meta { display: block; font-size: var(--t14); color: var(--dim); font-weight: 400; } /* the density reads on in the sentence */
 .sw-pair { flex: none; display: flex; gap: 4px; }
 .sw {
   position: relative; width: 52px; height: 40px; overflow: hidden;

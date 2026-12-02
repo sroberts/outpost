@@ -12,7 +12,7 @@
 {{range .Options}}<label class="check theme-opt">
 <input type="radio" name="name" value="{{.Name}}"{{if .Current}} checked{{end}}>
 <span class="sw-pair" aria-hidden="true"><span class="sw" data-sw="{{.Name}}-light"><span class="sw-line"></span><span class="sw-aa">Aa</span></span><span class="sw" data-sw="{{.Name}}-dark"><span class="sw-line"></span><span class="sw-aa">Aa</span></span></span>
-<span class="theme-text"><span class="theme-name">{{.Title}}{{if .Current}} <span class="tag">In use</span>{{end}}</span><span class="meta">{{.Description}}</span></span>
+<span class="theme-text"><span class="theme-name">{{.Title}}{{if .Current}} <span class="tag">In use</span>{{end}}</span><span class="meta">{{.Description}}{{if .Density}} <span class="density">{{.Density}} sizes.</span>{{end}}</span></span>
 </label>
 {{end}}</fieldset>
 <fieldset class="models modes"><legend>Light or dark</legend>
