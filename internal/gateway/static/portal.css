@@ -86,6 +86,18 @@
 @media (pointer: coarse) {
   :root { --control: max(var(--op-control-height, 2.75rem), 2.75rem); }
 }
+/* Nor does the text shrink under a phone's reading size. A compact theme
+   is set server-wide, for a desk; on a touch screen its spacing and
+   controls tighten as far as a finger allows, but the type keeps the
+   comfortable scale's floor. Night is already at it. */
+@media (pointer: coarse) {
+  :root {
+    --t16: max(var(--op-text-base, 1rem), 1rem);
+    --t13: max(var(--op-text-sm, 0.8125rem), 0.8125rem);
+    --t19: max(var(--op-text-lg, 1.1875rem), 1.1875rem);
+    --t28: max(var(--op-text-2xl, 1.75rem), 1.75rem);
+  }
+}
 *, *::before, *::after { box-sizing: border-box; }
 html { background: var(--night); -webkit-text-size-adjust: 100%; }
 body {
@@ -1088,3 +1100,10 @@ label.check input {
   font: 650 max(12px, round(calc(var(--sw-u) * 15), 1px))/1 var(--sw-font-sans);
 }
 .theme-page .panel form { margin-top: 0.75rem; }
+
+/* A field under 16px makes iOS Safari zoom the page in when it's focused,
+   so on a touch screen none is smaller. Last, and as specific as the
+   portal's own field rules, so it wins over every one of them. */
+@media (pointer: coarse) {
+  :root input, :root textarea, :root select { font-size: max(1rem, 1em); }
+}
