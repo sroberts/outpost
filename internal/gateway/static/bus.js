@@ -40,7 +40,36 @@
     return n;
   }
 
+  // The tail streams by subject alone; the page's other filters are applied
+  // here the way the server applies them to a search, so the list never
+  // gains rows its own filters would leave out.
+  var want = {
+    user: box.getAttribute("data-user") || "",
+    type: box.getAttribute("data-type") || "",
+    q: (box.getAttribute("data-q") || "").trim().toLowerCase()
+  };
+
+  function matches(rec) {
+    var ev = rec.event || {};
+    if (want.user && ev.outpostuser !== want.user) {
+      return false;
+    }
+    if (want.type && ev.type !== want.type) {
+      return false;
+    }
+    if (want.q) {
+      var hay = ((rec.subject || "") + " " + JSON.stringify(ev) + " " + (rec.raw || "")).toLowerCase();
+      if (hay.indexOf(want.q) < 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function renderEvent(rec) {
+    if (!matches(rec)) {
+      return;
+    }
     var empty = document.getElementById("bus-empty");
     if (empty) {
       empty.remove();
@@ -87,7 +116,10 @@
     var chars = Array.from(data);
     if (chars.length > SHORT) {
       var fold = el("details", "log-fields bus-data");
-      fold.appendChild(el("summary", "", chars.slice(0, SHORT).join("") + "…"));
+      var sum = el("summary");
+      sum.appendChild(el("span", "bus-preview", chars.slice(0, SHORT).join("") + "…"));
+      sum.appendChild(el("span", "bus-less", "Less"));
+      fold.appendChild(sum);
       fold.appendChild(document.createTextNode(data));
       li.appendChild(fold);
     } else {

@@ -143,3 +143,49 @@ func TestGateway_BusPageReplayErrorStaysInItsRow(t *testing.T) {
 		t.Errorf("the error is shown more than once")
 	}
 }
+
+// failingDLQ is the fake bus with the dead-letter read failing.
+type failingDLQ struct{ *fakeBus }
+
+func (failingDLQ) DLQList(context.Context, string, int) ([]bus.DLQEntry, error) {
+	return nil, fmt.Errorf("stream unavailable")
+}
+
+// A dead-letter list that couldn't be read says so; it never reads as
+// "nothing failed".
+func TestGateway_BusPageReadFailureIsNotGoodNews(t *testing.T) {
+	h, fb := busHarness(t)
+	h.g.bus = failingDLQ{fb}
+	admin := h.client(false)
+	h.login(admin, "root", "", "/")
+
+	_, html := busPageGet(t, admin, h.g.portalOrigin, "")
+	if !strings.Contains(html, "Couldn't read the dead letters: stream unavailable") {
+		t.Errorf("the read failure isn't shown")
+	}
+	for _, bad := range []string{"nothing failed", "No event has failed delivery."} {
+		if strings.Contains(html, bad) {
+			t.Errorf("a failed read is reported as %q", bad)
+		}
+	}
+}
+
+// With a filter the page couldn't use there's no live tail, which would
+// fill the list the page left empty on purpose; with a good one, the tail
+// carries the other filters for bus.js to apply.
+func TestGateway_BusPageTailFollowsTheFilters(t *testing.T) {
+	h, _ := busHarness(t)
+	admin := h.client(false)
+	h.login(admin, "root", "", "/")
+
+	_, html := busPageGet(t, admin, h.g.portalOrigin, "?subject=foo%20bar")
+	if strings.Contains(html, `id="bus-tail"`) {
+		t.Errorf("the tail is offered under a filter error")
+	}
+	_, html = busPageGet(t, admin, h.g.portalOrigin, "?subject=outpost.domestique.%3E&user=bob&type=t.v1&q=moved")
+	for _, want := range []string{`id="bus-tail"`, `data-user="bob"`, `data-type="t.v1"`, `data-q="moved"`, "subject=outpost.domestique.%3e"} {
+		if !strings.Contains(strings.ToLower(html), strings.ToLower(want)) {
+			t.Errorf("tail markup missing %q", want)
+		}
+	}
+}

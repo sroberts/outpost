@@ -363,6 +363,11 @@ type busView struct {
 	ReplayOrphan bool
 	// Filtered is whether any event filter is set, for a way back to all.
 	Filtered bool
+	// Each section's own read failure, shown in that section: an empty
+	// list must never stand in for "couldn't read it".
+	OverviewError  string
+	ConsumersError string
+	DLQError       string
 	// FilterField and PubField name the field an error belongs to, so it
 	// can be marked aria-invalid: "subject", "limit" or "data".
 	FilterField string
@@ -591,11 +596,16 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 	v.More = v.Type != "" || v.Contains != "" || raw.Get("limit") != ""
 	v.Filtered = v.More || v.Subject != "" || v.User != ""
 	v.Tail = raw.Get("tail") == "1"
-	tailSubj := q.Subject
-	if !searchable || tailSubj == "" {
-		tailSubj = "outpost.>"
+	// The tail streams by subject; bus.js holds back what the other filters
+	// would leave out. With a filter it couldn't read, there's no tail at
+	// all, or it would fill the list the page left empty on purpose.
+	if searchable {
+		tailSubj := q.Subject
+		if tailSubj == "" {
+			tailSubj = "outpost.>"
+		}
+		v.TailURL = busAPITailPath + "?subject=" + url.QueryEscape(tailSubj)
 	}
-	v.TailURL = busAPITailPath + "?subject=" + url.QueryEscape(tailSubj)
 	if v.PubData == "" {
 		v.PubData = `{"hello":"world"}`
 	}
@@ -616,8 +626,8 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				v.Kept = humanBusKept(st.MaxAge)
 			}
 		}
-	} else if v.FormError == "" {
-		v.FormError = err.Error()
+	} else {
+		v.OverviewError = err.Error()
 	}
 
 	if cons, err := g.bus.Consumers(ctx, bus.StreamEvents); err == nil {
@@ -634,6 +644,8 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 			})
 			v.Waiting += ci.NumPending
 		}
+	} else {
+		v.ConsumersError = err.Error()
 	}
 
 	if !searchable {
@@ -682,6 +694,8 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 			})
 			v.DLQ[len(v.DLQ)-1].Short = busShortData(v.DLQ[len(v.DLQ)-1].Data)
 		}
+	} else {
+		v.DLQError = err.Error()
 	}
 	dead := map[string]int{}
 	v.ReplayOrphan = v.ReplayError != ""

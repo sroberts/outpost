@@ -1024,10 +1024,12 @@ label.check input {
 }
 .bus-data[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
 .bus-data > summary:hover { color: var(--porcelain); }
-/* Open, the summary shrinks to a "Less" line above the whole payload: it
-   stays the one control that folds it again. */
-.bus-data[open] > summary { font-size: 0; margin-bottom: 0.2rem; display: inline-flex; align-items: center; min-height: 24px; }
-.bus-data[open] > summary::before { content: "Less"; font-size: 12px; font-family: var(--sans); }
+/* Open, the summary becomes a "Less" line above the whole payload: it
+   stays the one control that folds it again, and the preview it held is
+   gone for screen readers too, not read out twice. */
+.bus-data .bus-less, .bus-data[open] .bus-preview { display: none; }
+.bus-data[open] .bus-less { display: inline; font-family: var(--sans); }
+.bus-data[open] > summary { margin-bottom: 0.2rem; display: inline-flex; align-items: center; min-height: 24px; }
 /* A dead letter's payload borrows .log-fields; past the breakpoint the Logs
    subgrid would place it in a third column of the row, so it's put back. */
 .bus .rows > li > .bus-data, .bus .rows > li > .log-fields { grid-column: auto; margin-top: 0.3rem; }

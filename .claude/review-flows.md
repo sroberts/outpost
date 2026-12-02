@@ -122,13 +122,13 @@ Drive it in Chrome with a CDP virtual authenticator (`WebAuthn.addVirtualAuthent
 ## 18. Event bus (admin)
 Precondition: the bus is on (the default) and at least one `fakeservice` app declares `[bus] subscribes`. Check at 1280px and 390px.
 1. Admin's places nav. Expected: an "Event Bus" link; `/bus` marks it current.
-2. `/bus`. Expected: Streams (`OUTPOST`, `OUTPOST_DLQ`) with message counts, Consumers and lag (one durable per declared subscription), Browse and tail events, Dead letters, Publish test event.
-3. Publish a test event to `outpost.<app>.thing.happened` with data `{"n":1}`. Expected: redirect with "Published test event to the bus."; the event is listed under Browse with its subject, type `….v1`, id and data.
+2. `/bus`. Expected: a summary line (running, subscriptions, waiting, dead letters), then Dead letters, Subscriptions (one durable per declared subscription, with waiting and being-handled counts), Events, and folded "Send a test event" and Storage (`OUTPOST`, `OUTPOST_DLQ` with counts).
+3. Publish a test event to `outpost.<app>.thing.happened` with data `{"n":1}`. Expected: redirect with "Published test event to the bus."; the event is listed under Events with its subject, `#seq` and data (the type shows only when it isn't the default `<subject>.v1`).
 4. Publish with data `not json`. Expected: an inline error; the form keeps what was typed; nothing is published.
 5. Publish to a subject outside `outpost.` (`foo.bar`) or with a wildcard (`outpost.x.>`). Expected: an inline error, nothing published.
-6. Filter Browse by subject `outpost.<app>.>` and by `q`. Expected: only matching events; `limit=9999` or a junk `limit` shows a readable error or clamps, not a 500.
+6. Filter Events by subject `outpost.<app>.>` and by `q`. Expected: only matching events; `limit=9999` clamps to 500; a junk `limit` or a malformed subject (`foo bar`) shows a readable error on the field, keeps what was typed, and lists nothing.
 7. Tick "Tail live events" and publish another event (CLI: `outpost bus publish …`). Expected: it appears at the top without a reload.
-8. Publish an event whose data holds `<img src=x onerror=alert(1)>`. Expected: shown as text in Browse and in the live tail; no script runs.
-9. Dead letters with an entry (a consumer that never acks past max_deliver). Expected: listed with app, consumer, subject, deliveries; Replay redirects with "Replayed dead-letter event back to the bus."
+8. Publish an event whose data holds `<img src=x onerror=alert(1)>`. Expected: shown as text in Events and in the live tail; no script runs.
+9. Dead letters with an entry (a consumer that never acks past max_deliver). Expected: listed with subject, app, tries, time, short event id and payload; the owning subscription is marked with a link to them; Replay… opens a confirm, and replaying redirects with "Replayed dead-letter event back to the bus."
 10. Non-admin (bob) opens `/bus` and POSTs to it. Expected: refused; no "Event Bus" in his nav. `/.outpost/api/bus/streams` with bob's cookie: refused.
 11. A cross-origin POST to `/bus`. Expected: refused.
