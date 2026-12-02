@@ -30,6 +30,19 @@ const busStopWait = 5 * time.Second
 // the gateway had started.
 var busRetryDelay = time.Minute
 
+// ReserveBus creates the push service's consumer on b ahead of RunBus. The
+// daemon calls it before the first apply: an app's consumer name is its name
+// and subject joined with '-', so an app called "outpost" subscribing to
+// outpost.push.notifications would otherwise claim this name first, and
+// notifications sent over the bus would go nowhere.
+func (s *Service) ReserveBus(ctx context.Context, b *bus.Service) error {
+	if b == nil {
+		return nil
+	}
+	_, err := b.EnsureInternalConsumer(ctx, "push", BusConsumer, BusSubject)
+	return err
+}
+
 // RunBus subscribes the push service to notification events on b until ctx
 // ends. Delivery is at-least-once and deduplicated on CloudEvents id in push.db.
 func (s *Service) RunBus(ctx context.Context, b *bus.Service) error {

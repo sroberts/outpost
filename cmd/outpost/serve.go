@@ -44,6 +44,10 @@ var _ gateway.Control = (*supervisor.Supervisor)(nil)
 
 // cmdServe runs the daemon: the reconcile loop plus the Unix socket the CLI
 // talks to (§12). launchd keeps this alive across reboots; see `outpost install`.
+// busSyncTimeout bounds the apply hook's bus sync, which runs on the
+// reconcile loop: a wedged broker must not stall every service with it.
+const busSyncTimeout = 15 * time.Second
+
 func (a *app) cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(a.err)
@@ -232,6 +236,14 @@ func (a *app) cmdServe(args []string) error {
 	} else {
 		defer func() { _ = busService.Close() }() // subscribers stop before the broker shuts down
 		say("event bus at %s", busService.URL())
+		if pushService != nil {
+			// Before the first apply, so no app's consumer can take its name.
+			rctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if err := pushService.ReserveBus(rctx, busService); err != nil {
+				sayErr("push: bus consumer: %v", err)
+			}
+			cancel()
+		}
 	}
 
 	// config.toml decides whether the tailnet is used at all; an explicit
@@ -329,7 +341,12 @@ func (a *app) cmdServe(args []string) error {
 					Subscribes: svc.Bus.Subscribes,
 				})
 			}
-			return busService.SyncApps(ctx, decls)
+			// This runs on the reconcile loop, which mustn't wait long on
+			// anything. An app missed when time runs out gets its creds when
+			// it next starts and its subscriptions at the next apply.
+			sctx, cancel := context.WithTimeout(ctx, busSyncTimeout)
+			defer cancel()
+			return busService.SyncApps(sctx, decls)
 		},
 		Logger: component("supervisor"),
 	})
