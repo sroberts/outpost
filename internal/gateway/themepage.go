@@ -145,9 +145,9 @@ func (g *Gateway) themeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	g.setTheme(t)
 	if done == "reset" {
-		g.activity.record(EventTheme, "%s put the theme back to config.toml's, %s, from %s", u.Username, t.Header(), g.clientIP(r))
+		g.activity.record(EventTheme, "%s put the theme back to config.toml's, %s, %s sizes, from %s", u.Username, t.Header(), t.Density, g.clientIP(r))
 	} else {
-		g.activity.record(EventTheme, "%s chose the theme %s, %s, from %s", u.Username, t.Header(), t.Density, g.clientIP(r))
+		g.activity.record(EventTheme, "%s chose the theme %s, %s sizes, from %s", u.Username, t.Header(), t.Density, g.clientIP(r))
 	}
 	http.Redirect(w, r, themePagePath+"?done="+done, http.StatusSeeOther)
 }

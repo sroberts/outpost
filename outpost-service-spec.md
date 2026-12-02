@@ -1584,7 +1584,7 @@ for something else breaks under the theme it wasn't tried in.
 | `--op-radius` | corners of buttons, inputs and cards |
 | `--op-radius-pill` | corners of pill controls (may be square in some themes) |
 | `--op-text-base` | body text; the type scale steps from it |
-| `--op-text-sm` | captions and metadata, one step down (never under 12px) |
+| `--op-text-sm` | captions and metadata, one step down (never under 12px unless the operator sets it) |
 | `--op-text-lg` | a lead, or a list item's title, one step up |
 | `--op-text-xl` | a section heading |
 | `--op-text-2xl` | a page heading |
@@ -1599,13 +1599,14 @@ A theme has a density. **Comfortable** is full-size text (16px at the
 browser's default) and 44px controls, the touch target. **Compact** is
 14px text and 32px controls, for a desk. Each preset has its own, and the
 operator may choose one for every preset. Sizes are the same in both
-renditions.
+renditions unless the operator overrides one in only one of them.
 
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
 `--op-danger-ink` on `--op-bg`, for the `on-` pairs on their fills, and for
 `--op-bg` on `--op-text`; `--op-accent`, `--op-focus` and `--op-field-edge`
 reach 3:1 on `--op-bg`. Nothing is promised on the surfaces, so check any
-pair you set there. `--op-radius`, `--op-radius-pill` and every size are always lengths
+pair you set there. `--op-radius`, `--op-radius-pill`, the `--op-text-*` sizes, `--op-space` and
+`--op-control-height` are always lengths
 with a unit, `0px` included, so they work in `calc()`.
 Tokens may be added; one is never renamed or removed without a new
 contract revision. Fonts are names only: nothing is fetched, so a font

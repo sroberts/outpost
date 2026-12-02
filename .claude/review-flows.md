@@ -118,3 +118,10 @@ Drive it in Chrome with a CDP virtual authenticator (`WebAuthn.addVirtualAuthent
 12. `outpost user 2fa require bob`; bob signs in with his password. Expected: sent to `/account` to add a key; `/`, `/logs` and an app host all send him back there; `/account`, `/login` and sign out work.
 13. bob adds a key, then tries to remove it. Expected: he reaches the catalog; removing his only key is refused while it's required.
 14. `outpost user 2fa reset bob`. Expected: his keys are gone and his open session is ended (the next request lands on sign-in).
+
+## 18. Theme and sizes (admin)
+1. Admin opens `/theme`. Expected: the preset, "Light or dark" and "Sizes" choices, with the current ones checked; Sizes offers the theme's own (naming the preset's density), comfortable and compact. A non-admin gets no Theme page.
+2. Pick graphite, leave Sizes as the theme's own, and press Use this theme. Expected: a notice; the portal redraws compact (smaller text, shorter controls) at 1280px, while at 390px on a touch device controls stay at least 44px tall.
+3. Pick night with Sizes = compact. Expected: night's colours at compact sizes; `/.outpost/theme.css` on an app host serves `--op-density: compact`.
+4. Use config.toml's theme. Expected: the pick and its density are forgotten; the page returns to the file's theme at its own density.
+5. Walk home, account, logs and an app's page under night (comfortable) and graphite (compact). Expected: no clipped or overlapping text, no horizontal scroll at 390px, every text at least 12px (11px for the uppercase tag).

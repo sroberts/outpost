@@ -227,6 +227,12 @@ func scale(r Rendition, over map[string]string, which string) error {
 		} else {
 			v = max(math.Round(v*16)/16, 0.75)
 		}
+		// A base the length pattern lets through can still be large enough
+		// that a step overflows, and FormatFloat would write "+Infpx" into
+		// theme.css: not an escape, but not a length an app can use either.
+		if math.IsInf(v, 0) || math.IsNaN(v) {
+			return fmt.Errorf("%s.text-base = %q: too large for the type scale", which, r["text-base"])
+		}
 		r[s.token] = strconv.FormatFloat(v, 'f', -1, 64) + unit
 	}
 	return nil
