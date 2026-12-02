@@ -118,3 +118,17 @@ Drive it in Chrome with a CDP virtual authenticator (`WebAuthn.addVirtualAuthent
 12. `outpost user 2fa require bob`; bob signs in with his password. Expected: sent to `/account` to add a key; `/`, `/logs` and an app host all send him back there; `/account`, `/login` and sign out work.
 13. bob adds a key, then tries to remove it. Expected: he reaches the catalog; removing his only key is refused while it's required.
 14. `outpost user 2fa reset bob`. Expected: his keys are gone and his open session is ended (the next request lands on sign-in).
+
+## 18. Event bus (admin)
+Precondition: the bus is on (the default) and at least one `fakeservice` app declares `[bus] subscribes`. Check at 1280px and 390px.
+1. Admin's places nav. Expected: an "Event Bus" link; `/bus` marks it current.
+2. `/bus`. Expected: Streams (`OUTPOST`, `OUTPOST_DLQ`) with message counts, Consumers and lag (one durable per declared subscription), Browse and tail events, Dead letters, Publish test event.
+3. Publish a test event to `outpost.<app>.thing.happened` with data `{"n":1}`. Expected: redirect with "Published test event to the bus."; the event is listed under Browse with its subject, type `….v1`, id and data.
+4. Publish with data `not json`. Expected: an inline error; the form keeps what was typed; nothing is published.
+5. Publish to a subject outside `outpost.` (`foo.bar`) or with a wildcard (`outpost.x.>`). Expected: an inline error, nothing published.
+6. Filter Browse by subject `outpost.<app>.>` and by `q`. Expected: only matching events; `limit=9999` or a junk `limit` shows a readable error or clamps, not a 500.
+7. Tick "Tail live events" and publish another event (CLI: `outpost bus publish …`). Expected: it appears at the top without a reload.
+8. Publish an event whose data holds `<img src=x onerror=alert(1)>`. Expected: shown as text in Browse and in the live tail; no script runs.
+9. Dead letters with an entry (a consumer that never acks past max_deliver). Expected: listed with app, consumer, subject, deliveries; Replay redirects with "Replayed dead-letter event back to the bus."
+10. Non-admin (bob) opens `/bus` and POSTs to it. Expected: refused; no "Event Bus" in his nav. `/.outpost/api/bus/streams` with bob's cookie: refused.
+11. A cross-origin POST to `/bus`. Expected: refused.
