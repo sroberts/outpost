@@ -23,8 +23,11 @@
   --mono: var(--op-font-mono, ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace);
   --radius: var(--op-radius, 6px);
   --pill: var(--op-radius-pill, 999px);
-  --line-w: 6px;
-  --stop: 26px;
+  /* The line and its stations follow the spacing, so at a compact size
+     they shrink with the type instead of outweighing it: 6px and 26px under
+     night. Even pixels keep both centred on the lamp's 44px column. */
+  --line-w: round(down, calc(var(--space) * 0.75), 2px);
+  --stop: round(calc(var(--space) * 3.25), 2px);
   --gutter: max(1rem, calc(var(--space) * 2.5)); /* a phone's edge keeps 16px at compact */
   /* Sizes, named for what they are under night, where every one comes out
      as the pixels the page was drawn at. The theme's scale gives the steps
@@ -54,6 +57,16 @@
   /* A control's height. A compact theme makes them smaller at a desk, but
      never under the 44px a finger needs on a touch screen. */
   --control: var(--op-control-height, 2.75rem);
+  /* A field's or a filled button's height: 2px over a pill at a touch size,
+     where the extra reads as weight, and level with the pills at a desk
+     size, so a compact row doesn't hold two heights side by side. */
+  --field: calc(var(--control) + clamp(0px, var(--control) - 2.625rem, 2px));
+  /* The Manage pill, no taller than a button. */
+  --manage: min(2.25rem, var(--field));
+  /* Room kept under the Manage pill for its enlarged target: 6px where
+     controls are touch-sized, none at a desk size, where a pointer doesn't
+     need it and the name would otherwise sit loose above its address. */
+  --manage-reach: clamp(0px, calc((var(--control) - 2rem) / 2), 6px);
   --measure: 40rem;
   --g-update: url("/.outpost/static/glyphs/update.svg");
   --g-add: url("/.outpost/static/glyphs/add.svg");
@@ -351,7 +364,7 @@ form { display: grid; gap: calc(var(--space) * 2); margin-top: calc(var(--space)
 label { display: grid; gap: calc(var(--space) * 0.7); font-weight: 550; font-size: var(--t15); }
 input, textarea {
   font: inherit; color: var(--porcelain); background: var(--night);
-  min-height: calc(var(--control) + 2px); padding: 0.6rem 0.75rem;
+  min-height: var(--field); padding: 0.6rem 0.75rem;
   border: 1px solid var(--field-edge); border-radius: var(--radius);
 }
 /* A field's padding follows the spacing unit, so a compact field comes out
@@ -363,7 +376,7 @@ input:focus-visible, textarea:focus-visible { outline-offset: 1px; border-color:
 input[aria-invalid="true"] { border-color: var(--down-ink); }
 button, .button {
   display: inline-flex; align-items: center; justify-content: center;
-  min-height: calc(var(--control) + 2px); padding: 0 1.1rem; border: 0; border-radius: var(--radius);
+  min-height: var(--field); padding: 0 1.1rem; border: 0; border-radius: var(--radius);
   background: var(--porcelain); color: var(--night);
   font: inherit; font-weight: 680; text-decoration: none; cursor: pointer;
 }
@@ -552,15 +565,16 @@ button.plain:hover { background: none; border-color: var(--beam); }
    opening it moves nothing above; the actions open as a strip at the foot
    of the row, under a rule like everything else on the line. */
 /* The name line makes room for it, across and down: the pill sits level with
-   the name, and what's beneath starts below the pill's whole target, so a tap
-   on the address can't land on Manage and descriptions keep the full width. */
-.managed .top { padding-right: 8rem; min-height: min(2.125rem, var(--control)); }
+   the name, and what's beneath starts below the pill (below its whole target
+   where controls are touch-sized), so a tap on the address can't land on
+   Manage and descriptions keep the full width. */
+.managed .top { padding-right: 8rem; min-height: calc(var(--manage) - var(--space) + var(--manage-reach)); }
 .acts:not([open]) { margin-top: -3px; } /* the pill is out of flow; no gap for it */
 .acts > summary, .confirm > summary { list-style: none; }
 .acts > summary::-webkit-details-marker, .confirm > summary::-webkit-details-marker { display: none; }
 .acts > summary {
-  position: absolute; top: 5px; right: 0; z-index: 2;
-  min-height: min(2.25rem, calc(var(--control) + 2px)); padding: 0 0.8rem; gap: 0.5rem; /* no taller than a button */
+  position: absolute; top: calc(var(--row-pad) - var(--space)); right: 0; z-index: 2;
+  min-height: var(--manage); padding: 0 0.8rem; gap: 0.5rem; /* no taller than a button */
   color: var(--dim); border-color: var(--field-edge);
 }
 /* The pill looks small, but a near miss still lands on it, not on the
@@ -940,7 +954,7 @@ label.check input {
 }
 .log-filter select {
   font: inherit; color: var(--porcelain); background: var(--night);
-  min-height: calc(var(--control) + 2px); padding: calc(var(--space) * 0.75) 0.75rem;
+  min-height: var(--field); padding: calc(var(--space) * 0.75) 0.75rem;
   border: 1px solid var(--field-edge); border-radius: var(--radius);
 }
 .log-filter select:hover { border-color: var(--beam); }
@@ -1047,26 +1061,30 @@ label.check input {
    line in the accent with the focus colour as its lamp, and ink. */
 .places a[href="/theme"] { --glyph: var(--g-theme); }
 .theme-page fieldset.models { margin-top: 0.5rem; }
-.theme-page label.check { align-items: center; padding: 0.35rem 0; }
+.theme-page label.check { align-items: center; padding: calc(var(--space) * 0.7) 0; }
 .theme-text { display: grid; gap: 0.1rem; min-width: 0; }
 .theme-name { font-weight: 650; font-size: var(--t17); }
 .theme-text .meta { display: block; font-size: var(--t14); color: var(--dim); font-weight: 400; } /* the density reads on in the sentence */
 .sw-pair { flex: none; display: flex; gap: 4px; }
+/* Drawn in --sw-u, a pixel under night, so a compact size shrinks the
+   swatch with its row instead of leaving the theme list taller than the
+   others. */
 .sw {
-  position: relative; width: 52px; height: 40px; overflow: hidden;
+  --sw-u: calc(var(--space) / 8);
+  position: relative; width: round(calc(var(--sw-u) * 52), 1px); height: round(calc(var(--sw-u) * 40), 1px); overflow: hidden;
   background: var(--sw-bg); border: 1px solid var(--sw-rule);
   border-radius: min(var(--sw-radius), 8px);
 }
 .sw-line {
-  position: absolute; left: 9px; top: 7px; bottom: 0; width: 4px;
+  position: absolute; left: round(calc(var(--sw-u) * 9), 1px); top: round(calc(var(--sw-u) * 7), 1px); bottom: 0; width: round(calc(var(--sw-u) * 4), 1px);
   background: var(--sw-accent);
 }
 .sw-line::before {
-  content: ""; position: absolute; left: -3px; top: -3px; width: 10px; height: 10px;
+  content: ""; position: absolute; left: -3px; top: -3px; width: calc(100% + 6px); aspect-ratio: 1;
   border-radius: 50%; background: var(--sw-focus);
 }
 .sw-aa {
-  position: absolute; left: 20px; top: 9px; color: var(--sw-text);
-  font: 650 15px/1 var(--sw-font-sans);
+  position: absolute; left: round(calc(var(--sw-u) * 20), 1px); top: round(calc(var(--sw-u) * 9), 1px); color: var(--sw-text);
+  font: 650 max(12px, round(calc(var(--sw-u) * 15), 1px))/1 var(--sw-font-sans);
 }
 .theme-page .panel form { margin-top: 0.75rem; }
