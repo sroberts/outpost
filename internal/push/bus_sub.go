@@ -65,7 +65,18 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 		_ = m.Nak() // retries until DLQ so operators can inspect malformed events
 		return
 	}
-	seen, err := s.store.hasSeenEvent(ev.ID)
+	app := bus.AppOwner(m.Subject())
+	if app == "" {
+		s.logf("push: bus event %s on %s has no app owner", ev.ID, m.Subject())
+		_ = m.Nak()
+		return
+	}
+	// An event's id is whatever its publisher wrote, so on its own it would
+	// let one app, having seen another's id, spend it first and have the
+	// other's notification dropped as a duplicate. The subject's app is the
+	// one thing NATS vouches for, so ids are only compared within it.
+	seenKey := app + "/" + ev.ID
+	seen, err := s.store.hasSeenEvent(seenKey)
 	if err != nil {
 		s.logf("push: check seen event %s: %v", ev.ID, err)
 		_ = m.Nak() // transient sqlite error
@@ -73,13 +84,6 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 	}
 	if seen {
 		_ = m.Ack() // duplicate delivery
-		return
-	}
-
-	app := bus.AppOwner(m.Subject())
-	if app == "" {
-		s.logf("push: bus event %s on %s has no app owner", ev.ID, m.Subject())
-		_ = m.Nak()
 		return
 	}
 
@@ -111,7 +115,7 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 		return
 	}
 
-	if err := s.store.markEventSeen(ev.ID); err != nil {
+	if err := s.store.markEventSeen(seenKey); err != nil {
 		s.logf("push: record seen event %s: %v", ev.ID, err)
 	}
 	_ = m.Ack() // side effect committed

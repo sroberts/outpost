@@ -288,7 +288,9 @@ func (m Model) busEventsPane() []string {
 		if !r.Event.Time.IsZero() {
 			ts = r.Event.Time
 		}
-		user := r.Event.OutpostUser
+		// The subject and user are the publishing app's to write, as its
+		// data is, escapes and all.
+		user := plainText(r.Event.OutpostUser)
 		if user == "" {
 			user = "-"
 		}
@@ -298,7 +300,7 @@ func (m Model) busEventsPane() []string {
 		}
 		rows = append(rows, []string{
 			ts.Local().Format("15:04:05"),
-			r.Subject,
+			plainText(r.Subject),
 			user,
 			truncate(plainText(data), 48),
 		})
@@ -313,9 +315,9 @@ func (m Model) busDLQPane() []string {
 	rows := [][]string{{"ID", "APP", "SUBJECT", "TRIES"}}
 	for _, d := range m.bs.dlq {
 		rows = append(rows, []string{
-			truncate(d.ID, 14),
-			d.App,
-			d.OriginalSubject,
+			truncate(plainText(d.ID), 14),
+			plainText(d.App),
+			plainText(d.OriginalSubject),
 			fmt.Sprintf("%d", d.Deliveries),
 		})
 	}
@@ -414,7 +416,7 @@ func busActions() []action {
 					if err != nil {
 						return "", err
 					}
-					return fmt.Sprintf("replayed %s to %s (seq %d)", res.DLQID, res.Subject, res.Sequence), nil
+					return fmt.Sprintf("replayed %s to %s (seq %d)", plainText(res.DLQID), plainText(res.Subject), res.Sequence), nil
 				})
 			}, covers: []string{"ipc:BusDLQReplay"}},
 		{id: "bus-publish", group: "Event Bus", title: "publish test event", about: "publish a CloudEvents 1.0 test event",

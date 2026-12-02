@@ -12,8 +12,15 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/sroberts/outpost/internal/applog"
 	"github.com/sroberts/outpost/internal/bus"
 )
+
+// esc is how anything an app chose is printed: an event's subject, ids,
+// user and payload are an app's to write, down to raw escape sequences, and
+// printed as they are they could retitle the reader's terminal, set their
+// clipboard or rewrite the lines above, as a log line could (see applog).
+var esc = applog.Escape
 
 const busUsage = `usage:
   outpost bus                         list streams and bus status
@@ -143,8 +150,8 @@ func (a *app) cmdBusEvents(args []string) error {
 			ts = r.Event.Time
 		}
 		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n",
-			r.Sequence, ts.Local().Format("2006-01-02 15:04:05"), r.Subject,
-			orDash(r.Event.OutpostUser), orDash(r.Event.ID), compactPayload(r))
+			r.Sequence, ts.Local().Format("2006-01-02 15:04:05"), esc(r.Subject),
+			orDash(esc(r.Event.OutpostUser)), orDash(esc(r.Event.ID)), compactPayload(r))
 	}
 	return tw.Flush()
 }
@@ -190,8 +197,8 @@ func (a *app) cmdBusTail(args []string) error {
 			ts = rec.Event.Time
 		}
 		fmt.Fprintf(a.out, "%s  %s  user=%s  id=%s  %s\n",
-			ts.Local().Format("15:04:05"), rec.Subject, orDash(rec.Event.OutpostUser),
-			orDash(rec.Event.ID), compactPayload(rec))
+			ts.Local().Format("15:04:05"), esc(rec.Subject), orDash(esc(rec.Event.OutpostUser)),
+			orDash(esc(rec.Event.ID)), compactPayload(rec))
 	}
 	return nil
 }
@@ -273,8 +280,8 @@ func (a *app) cmdBusDLQList(args []string) error {
 	fmt.Fprintln(tw, "ID\tAPP\tCONSUMER\tORIGINAL_SUBJECT\tDELIVERIES\tFAILED_AT\tEVENT_ID")
 	for _, e := range entries {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n",
-			e.ID, e.App, orDash(e.Consumer), orDash(e.OriginalSubject),
-			e.Deliveries, e.FailedAt.Local().Format("2006-01-02 15:04:05"), orDash(e.Event.ID))
+			esc(e.ID), esc(e.App), orDash(esc(e.Consumer)), orDash(esc(e.OriginalSubject)),
+			e.Deliveries, e.FailedAt.Local().Format("2006-01-02 15:04:05"), orDash(esc(e.Event.ID)))
 	}
 	return tw.Flush()
 }
@@ -297,7 +304,7 @@ func (a *app) cmdBusDLQReplay(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "replayed %s (event %s) to %s (seq %d)\n", res.DLQID, orDash(res.EventID), res.Subject, res.Sequence)
+	fmt.Fprintf(a.out, "replayed %s (event %s) to %s (seq %d)\n", esc(res.DLQID), orDash(esc(res.EventID)), esc(res.Subject), res.Sequence)
 	return nil
 }
 
@@ -376,10 +383,10 @@ func compactPayload(r bus.EventRecord) string {
 		s = strings.TrimSpace(r.Raw)
 	}
 	if len(s) > 100 {
-		return s[:97] + "..."
+		return esc(s[:97]) + "..."
 	}
 	if s == "" {
 		return "{}"
 	}
-	return s
+	return esc(s)
 }
