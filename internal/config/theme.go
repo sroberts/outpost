@@ -15,6 +15,9 @@ type Theme struct {
 	Name string `toml:"name" json:"name,omitempty"`
 	// Mode is auto, light or dark; unset is the preset's own.
 	Mode string `toml:"mode" json:"mode,omitempty"`
+	// Density is comfortable or compact; unset is the preset's own. It holds
+	// whichever preset is in use, the portal's pick included.
+	Density string `toml:"density" json:"density,omitempty"`
 	// Light and Dark override tokens in each rendition, keyed by token name
 	// without the --op- prefix.
 	Light map[string]string `toml:"light" json:"light,omitempty"`
@@ -23,12 +26,12 @@ type Theme struct {
 
 // IsZero reports whether nothing is set, so the theme is the default.
 func (t Theme) IsZero() bool {
-	return t.Name == "" && t.Mode == "" && len(t.Light) == 0 && len(t.Dark) == 0
+	return t.Name == "" && t.Mode == "" && t.Density == "" && len(t.Light) == 0 && len(t.Dark) == 0
 }
 
 // Resolved is the theme these settings make.
 func (t Theme) Resolved() (theme.Theme, error) {
-	return theme.Resolve(t.Name, t.Mode, t.Light, t.Dark)
+	return theme.Choice{Name: t.Name, Mode: t.Mode, Density: t.Density, Light: t.Light, Dark: t.Dark}.Resolve()
 }
 
 func (t Theme) validate() error {
@@ -44,12 +47,15 @@ func (t Theme) render(b *strings.Builder) {
 	}
 	b.WriteString("\n[theme]\n")
 	b.WriteString("# The look the portal and its apps share: one of " + strings.Join(theme.Names(), ", ") + ".\n")
-	b.WriteString("# mode is auto (follow each device), light or dark.\n")
+	b.WriteString("# mode is auto (follow each device), light or dark; density is comfortable or compact.\n")
 	if t.Name != "" {
 		fmt.Fprintf(b, "name = %q\n", t.Name)
 	}
 	if t.Mode != "" {
 		fmt.Fprintf(b, "mode = %q\n", t.Mode)
+	}
+	if t.Density != "" {
+		fmt.Fprintf(b, "density = %q\n", t.Density)
 	}
 	renderTokens(b, "theme.light", t.Light)
 	renderTokens(b, "theme.dark", t.Dark)

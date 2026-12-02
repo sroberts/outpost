@@ -119,7 +119,13 @@ Drive it in Chrome with a CDP virtual authenticator (`WebAuthn.addVirtualAuthent
 13. bob adds a key, then tries to remove it. Expected: he reaches the catalog; removing his only key is refused while it's required.
 14. `outpost user 2fa reset bob`. Expected: his keys are gone and his open session is ended (the next request lands on sign-in).
 
-## 18. Event bus (admin)
+## 18. Theme and sizes (admin)
+1. Admin opens `/theme`. Expected: the preset, "Light or dark" and "Sizes" choices, with the current ones checked; Sizes offers the theme's own (naming the preset's density), comfortable and compact. A non-admin gets no Theme page.
+2. Pick graphite, leave Sizes as the theme's own, and press Use this theme. Expected: a notice; the portal redraws compact (smaller text, shorter controls) at 1280px, while at 390px on a touch device controls stay at least 44px tall.
+3. Pick night with Sizes = compact. Expected: night's colours at compact sizes; `/.outpost/theme.css` on an app host serves `--op-density: compact`.
+4. Use config.toml's theme. Expected: the pick and its density are forgotten; the page returns to the file's theme at its own density.
+5. Walk home, account, logs and an app's page under night (comfortable) and graphite (compact). Expected: no clipped or overlapping text, no horizontal scroll at 390px, every text at least 12px (11px for the uppercase tag).
+## 19. Event bus (admin)
 Precondition: the bus is on (the default) and at least one `fakeservice` app declares `[bus] subscribes`. Check at 1280px and 390px.
 1. Admin's places nav. Expected: an "Event Bus" link; `/bus` marks it current.
 2. `/bus`. Expected: a summary line (running, subscriptions, waiting, dead letters), then Dead letters, Subscriptions (one durable per declared subscription, with waiting and being-handled counts), Events, and folded "Send a test event" and Storage (`OUTPOST`, `OUTPOST_DLQ` with counts).
