@@ -120,6 +120,7 @@ type Model struct {
 	ov  overviewState // the overview (overview.go)
 	mg  manageState   // the secrets and tokens views (manage.go)
 	ml  mailState     // the mail view (mail.go)
+	bs  busState      // the event bus view (bus.go)
 	pal palette       // the command palette and its forms (palette.go)
 	out *outputPane   // a command's output, over the body
 

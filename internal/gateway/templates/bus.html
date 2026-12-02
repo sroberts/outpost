@@ -1,0 +1,137 @@
+{{define "body"}}
+{{template "rail" .}}
+<main class="page logs bus">
+<p class="back"><a href="{{.Home}}">Back to apps</a></p>
+<h1>Event bus</h1>
+{{with .Bus}}
+<p class="lede">Messages apps send each other, kept {{if .Kept}}{{.Kept}}{{else}}for a while{{end}} and delivered at least once. An event no app could take after its last try is set aside as a dead letter.</p>
+<p class="bus-summary"><span class="smark {{if .Running}}up{{else}}off{{end}}" aria-hidden="true"></span><span>{{if .Running}}Running{{else}}Stopped{{end}} · {{len .Consumers}} {{if eq (len .Consumers) 1}}subscription{{else}}subscriptions{{end}}, {{if .Waiting}}{{.Waiting}} waiting{{else}}all caught up{{end}} · {{if .DLQ}}<a href="#dead">{{len .DLQ}} dead {{if eq (len .DLQ) 1}}letter{{else}}letters{{end}}</a>{{else if .DLQError}}dead letters unknown{{else}}nothing failed{{end}}</span></p>
+{{if .OverviewError}}<p class="error" role="alert">Couldn't read the bus: {{.OverviewError}}</p>{{end}}
+{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+
+<section class="panel" id="dead" aria-labelledby="dead-title">
+<h2 id="dead-title">Dead letters</h2>
+{{if .ReplayOrphan}}<p class="error" role="alert">{{.ReplayError}}</p>{{end}}
+{{if .DLQ}}<ul class="rows">
+{{range .DLQ}}<li>
+<div class="top"><span class="smark down" aria-hidden="true"></span><h3 class="name"><a href="/bus?subject={{.OriginalSubject}}#events-title">{{.OriginalSubject}}</a><span class="sr"> for {{.App}}{{if .EventShort}}, event {{.EventShort}}{{end}}</span></h3>{{if .EventShort}}<code title="Event {{.EventID}}" aria-hidden="true">{{.EventShort}}</code>{{end}}</div>
+<p class="meta">{{.App}} didn't take it after {{.Deliveries}} {{if eq .Deliveries 1}}try{{else}}tries{{end}} · {{.FailedAt}} · <a href="/logs?service={{.App}}">{{.App}}'s logs</a></p>
+{{if .Short}}<details class="log-fields bus-data"><summary><span class="bus-preview">{{.Short}}</span><span class="bus-less">Less</span></summary>{{.Data}}</details>{{else if .Data}}<p class="log-fields">{{.Data}}</p>{{end}}
+<div class="row-acts">
+<details class="confirm" name="replay"{{if and $.Bus.ReplayID (eq .ID $.Bus.ReplayID)}} open{{end}}><summary class="pill"><span>Replay<span class="sr"> {{.OriginalSubject}} for {{.App}}{{if .EventShort}}, event {{.EventShort}}{{end}}</span><span aria-hidden="true">…</span></span></summary>
+<p>The event goes back on the bus as it was sent. Every app subscribed to <code>{{.OriginalSubject}}</code> gets it again, not only {{.App}}; they are expected to skip an id they've already handled. If {{.App}} refused it for a reason that still holds, fix that first, or it will end up here again.</p>
+{{if and $.Bus.ReplayID (eq .ID $.Bus.ReplayID)}}<p class="error" role="alert">{{$.Bus.ReplayError}}</p>{{end}}
+<form method="post" action="/bus#dead">
+<input type="hidden" name="action" value="replay">
+<input type="hidden" name="id" value="{{.ID}}">
+<button type="submit"><span>Replay {{.OriginalSubject}}</span></button>
+</form>
+<noscript><p class="hint">Tap Replay… again to cancel.</p></noscript>
+</details>
+</div>
+</li>
+{{end}}</ul>
+{{if ge (len .DLQ) 50}}<p class="hint">Showing the newest 50. <code class="whole">outpost bus dlq list</code> shows the rest.</p>{{end}}
+{{else if .DLQError}}<p class="error" role="alert">Couldn't read the dead letters: {{.DLQError}}</p>{{else}}<p class="empty">No event has failed delivery.</p>{{end}}
+</section>
+
+<section class="panel" aria-labelledby="subs-title">
+<h2 id="subs-title">Subscriptions</h2>
+{{if .Consumers}}<ul class="rows">
+{{range .Consumers}}<li>
+<div class="top"><span class="smark {{if .Dead}}down{{else if or .Pending .AckPending}}starting{{else}}up{{end}}" aria-hidden="true"></span><h3 class="name">{{.App}}<span class="sr"> ({{if .Dead}}has dead letters{{else if or .Pending .AckPending}}behind{{else}}caught up{{end}})</span></h3><a class="bus-filter-link" href="/bus?subject={{.Filter}}#events-title"><code>{{.Filter}}</code><span class="sr"> (show its events)</span></a></div>
+<p class="meta"><span class="num">{{.Delivered}}</span> delivered · <span class="num">{{.Pending}}</span> waiting · <span class="num">{{.AckPending}}</span> being handled{{if .Redelivered}} · <span class="num">{{.Redelivered}}</span> retried{{end}}</p>
+{{if .Dead}}<p class="meta why"><a href="#dead">{{.Dead}}{{if ge (len $.Bus.DLQ) 50}}+{{end}} dead {{if eq .Dead 1}}letter{{else}}letters{{end}}</a></p>{{end}}
+<p class="meta">Durable <code>{{.Name}}</code>{{if .MaxDeliver}}, up to {{.MaxDeliver}} tries{{end}}</p>
+</li>
+{{end}}</ul>
+{{else if .ConsumersError}}<p class="error" role="alert">Couldn't read the subscriptions: {{.ConsumersError}}</p>{{else}}<p class="empty">No app subscribes to anything yet. An app declares what it reads under <code>[bus] subscribes</code> in its manifest.</p>{{end}}
+</section>
+
+<section class="panel" aria-labelledby="events-title">
+<h2 id="events-title">Events</h2>
+{{if .FormError}}<p class="error" id="bus-filter-error" role="alert">{{.FormError}}</p>{{end}}
+<form id="filters" method="get" action="/bus#events-title" class="log-filter">
+<label for="bus-subject">Subject
+<input id="bus-subject" name="subject" type="text" placeholder="outpost.>" value="{{.Subject}}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="bus-subject-hint{{if eq .FilterField "subject"}} bus-filter-error{{end}}"{{if eq .FilterField "subject"}} aria-invalid="true"{{end}}>
+</label>
+<label for="bus-user">User
+<input id="bus-user" name="user" type="text" placeholder="Any" value="{{.User}}" autocomplete="off" autocapitalize="off" spellcheck="false">
+</label>
+<button type="submit"><span>Show</span></button>
+<p class="hint field-hint bus-hint" id="bus-subject-hint"><code>*</code> stands for one word, <code>&gt;</code> for the rest.</p>
+<details class="log-more"{{if .More}} open{{end}}>
+<summary>More filters</summary>
+<div class="log-more-fields">
+<label for="bus-type">Type
+<input id="bus-type" name="type" type="text" placeholder="Any" value="{{.Type}}" autocomplete="off" autocapitalize="off" spellcheck="false">
+</label>
+<label for="bus-limit">Events
+<input id="bus-limit" name="limit" type="text" inputmode="numeric" pattern="[0-9]*" value="{{if .LimitText}}{{.LimitText}}{{else}}{{.Limit}}{{end}}"{{if eq .FilterField "limit"}} aria-invalid="true" aria-describedby="bus-filter-error"{{end}}>
+</label>
+<label for="bus-q" class="log-q">Containing
+<input id="bus-q" name="q" type="search" value="{{.Contains}}" autocomplete="off" spellcheck="false">
+</label>
+</div>
+</details>
+{{if .TailURL}}<label class="check log-follow" hidden><input type="checkbox" id="bus-tail" name="tail" value="1" data-tail-url="{{.TailURL}}" data-user="{{.User}}" data-type="{{.Type}}" data-q="{{.Contains}}"{{if .Tail}} checked{{end}}> Show new events as they arrive</label>
+{{end}}
+</form>
+<p class="hint log-count" id="bus-count" aria-live="polite">{{if .Events}}{{len .Events}} {{if eq (len .Events) 1}}event{{else}}events{{end}}, newest first{{end}}</p>
+<ol id="bus-events" class="log-lines bus-lines">
+{{range .Events}}<li class="log-line">
+<div class="log-meta"><time datetime="{{.Stamp}}">{{.When}}</time><span class="log-svc" title="{{.Subject}}">{{.Subject}}</span></div>
+{{if .Short}}<details class="log-msg bus-data"><summary><span class="bus-preview">{{.Short}}</span><span class="bus-less">Less</span></summary>{{.Data}}</details>{{else}}<p class="log-msg">{{.Data}}</p>{{end}}
+<p class="log-fields">{{with .TypeShown}}{{.}} · {{end}}{{if .User}}for {{.User}} · {{end}}#{{.Sequence}}</p>
+</li>
+{{else}}<li class="empty" id="bus-empty">{{if .FormError}}Nothing shown until the filter above is put right.{{else}}No events match.{{end}}{{if .Filtered}} <a href="/bus#events-title">Show all events</a>{{end}}</li>{{end}}
+</ol>
+<p class="hint log-foot">The same events are at <code class="whole">/.outpost/api/bus/events</code> as JSON, for an admin's access token.</p>
+</section>
+
+<section class="panel fold" aria-labelledby="pub-title" id="publish">
+<h2 id="pub-title">Send a test event</h2>
+<details class="ref"{{if .PubError}} open{{end}}><summary><span class="count">Subject and data</span></summary>
+{{if .PubError}}<p class="error" id="pub-error" role="alert">{{.PubError}}</p>{{end}}
+<form method="post" action="/bus#publish">
+<input type="hidden" name="action" value="publish">
+<label for="pub-subject">Subject</label>
+<input id="pub-subject" name="pub_subject" type="text" required placeholder="outpost.sous.recipe.created" value="{{.PubSubject}}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pub-subject-hint{{if eq .PubField "subject"}} pub-error{{end}}"{{if eq .PubField "subject"}} aria-invalid="true"{{end}}>
+<p class="hint field-hint" id="pub-subject-hint"><code>outpost.&lt;app&gt;.&lt;thing&gt;.&lt;action&gt;</code>: words joined by dots.</p>
+<label for="pub-data">Data</label>
+<textarea id="pub-data" name="pub_data" rows="3" spellcheck="false" aria-describedby="pub-data-hint{{if eq .PubField "data"}} pub-error{{end}}"{{if eq .PubField "data"}} aria-invalid="true"{{end}}>{{.PubData}}</textarea>
+<p class="hint field-hint" id="pub-data-hint">JSON.</p>
+<label for="pub-user">For user</label>
+<input id="pub-user" name="pub_user" type="text" value="{{.PubUser}}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pub-user-hint">
+<p class="hint field-hint" id="pub-user-hint">Optional. The Outpost user the event is about.</p>
+<label for="pub-type">Type</label>
+<input id="pub-type" name="pub_type" type="text" value="{{.PubType}}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pub-type-hint">
+<p class="hint field-hint" id="pub-type-hint">Optional. Left empty, it's the subject with .v1 on the end.</p>
+<label for="pub-subject-id">Object id</label>
+<input id="pub-subject-id" name="pub_subject_id" type="text" value="{{.PubSubjectID}}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pub-subject-id-hint">
+<p class="hint field-hint" id="pub-subject-id-hint">Optional. The thing the event is about, such as a recipe's id.</p>
+<p class="hint">Apps subscribed to the subject get it like any other event, so a test reaches real apps.</p>
+<button type="submit"><span>Send test event</span></button>
+</form>
+<p class="hint">From a terminal: <code class="whole">outpost bus publish</code>.</p>
+</details>
+</section>
+
+<section class="panel fold" aria-labelledby="store-title">
+<h2 id="store-title">Storage</h2>
+<details class="ref"><summary><span class="count">{{if .Streams}}{{len .Streams}} {{if eq (len .Streams) 1}}stream{{else}}streams{{end}}{{else}}No streams{{end}}</span></summary>
+{{if .Streams}}<ul class="rows">
+{{range .Streams}}<li>
+<div class="top"><h3 class="name">{{.Name}}</h3></div>
+<p class="meta"><span class="num">{{.Messages}}</span> {{if eq .Messages 1}}event{{else}}events{{end}} · {{.Bytes}} · kept {{.Retention}} · {{.Consumers}} {{if eq .Consumers 1}}subscription{{else}}subscriptions{{end}}</p>
+<p class="meta"><code>{{.Subjects}}</code></p>
+</li>
+{{end}}</ul>
+{{else}}<p class="empty">The bus has no streams. It makes them when it starts.</p>{{end}}
+<p class="hint">Apps reach the broker on loopback only{{if .URL}}, at <code class="whole">{{.URL}}</code>{{end}}; each gets the address and its own credentials in its environment.</p>
+</details>
+</section>
+{{end}}
+</main>
+{{if .Bus}}<script src="{{.BusJS}}" defer></script>{{end}}
+{{end}}

@@ -125,3 +125,16 @@ Drive it in Chrome with a CDP virtual authenticator (`WebAuthn.addVirtualAuthent
 3. Pick night with Sizes = compact. Expected: night's colours at compact sizes; `/.outpost/theme.css` on an app host serves `--op-density: compact`.
 4. Use config.toml's theme. Expected: the pick and its density are forgotten; the page returns to the file's theme at its own density.
 5. Walk home, account, logs and an app's page under night (comfortable) and graphite (compact). Expected: no clipped or overlapping text, no horizontal scroll at 390px, every text at least 12px (11px for the uppercase tag).
+## 19. Event bus (admin)
+Precondition: the bus is on (the default) and at least one `fakeservice` app declares `[bus] subscribes`. Check at 1280px and 390px.
+1. Admin's places nav. Expected: an "Event bus" link; `/bus` marks it current.
+2. `/bus`. Expected: a summary line (running, subscriptions, waiting, dead letters; a live tail open in another tab or `outpost bus tail` is not counted or listed as a subscription), then Dead letters, Subscriptions (one durable per declared subscription, with waiting and being-handled counts), Events, and folded "Send a test event" and Storage (`OUTPOST`, `OUTPOST_DLQ` with counts).
+3. Publish a test event to `outpost.<app>.thing.happened` with data `{"n":1}`. Expected: redirect with "Published test event to the bus."; the event is listed under Events with its subject, `#seq` and data (the type shows only when it isn't the default `<subject>.v1`).
+4. Publish with data `not json`. Expected: an inline error; the form keeps what was typed; nothing is published.
+5. Publish to a subject outside `outpost.` (`foo.bar`) or with a wildcard (`outpost.x.>`). Expected: an inline error, nothing published.
+6. Filter Events by subject `outpost.<app>.>` and by `q`. Expected: only matching events; `limit=9999` clamps to 500; a junk `limit` or a malformed subject (`foo bar`) shows a readable error on the field, keeps what was typed, and lists nothing.
+7. Tick "Tail live events" and publish another event (CLI: `outpost bus publish …`). Expected: it appears at the top without a reload.
+8. Publish an event whose data holds `<img src=x onerror=alert(1)>`. Expected: shown as text in Events and in the live tail; no script runs.
+9. Dead letters with an entry (a consumer that never acks past max_deliver). Expected: listed with subject, app, tries, time, short event id and payload; the owning subscription is marked with a link to them; Replay… opens a confirm, and replaying redirects with a notice naming the subject and short event id ("Replayed <subject> (event <id>) to every app subscribed to it.").
+10. Non-admin (bob) opens `/bus` and POSTs to it. Expected: refused; no "Event bus" in his nav. `/.outpost/api/bus/streams` with bob's cookie: refused.
+11. A cross-origin POST to `/bus`. Expected: refused.

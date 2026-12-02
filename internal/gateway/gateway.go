@@ -87,6 +87,9 @@ type Options struct {
 	// same as JSON at /.outpost/api/logs, and Outpost's own MCP server at
 	// /.outpost/mcp.
 	Logs LogSource
+	// Bus, when set, gives admins the /bus page, /.outpost/api/bus/* JSON/SSE
+	// endpoints, and event bus tools on Outpost's MCP server.
+	Bus Bus
 	// AccessLog, when set, gets a line for every request the gateway
 	// answers, in JSON: see applog.AccessEntry for what it holds, and
 	// doesn't. Each line is one Write.
@@ -135,6 +138,7 @@ type Gateway struct {
 	stats   Stats
 	traffic trafficMeter
 	logs    LogSource
+	bus     Bus
 	// access is Options.AccessLog; accessFailed is whether a write to it
 	// has failed and been said.
 	access       io.Writer
@@ -238,6 +242,7 @@ func New(opts Options) (*Gateway, error) {
 		control:      opts.Control,
 		stats:        opts.Stats,
 		logs:         opts.Logs,
+		bus:          opts.Bus,
 		access:       opts.AccessLog,
 		scheme:       u.Scheme,
 		portalHost:   strings.ToLower(u.Hostname()),
@@ -398,12 +403,15 @@ func (g *Gateway) route(w http.ResponseWriter, r *http.Request, host string) {
 			g.serveMCP(w, r)
 			return
 		}
-		// Outpost's own log API and MCP server, which take an admin's
+		// Outpost's own log API, bus API, and MCP server, which take an admin's
 		// token, so they come before tokens are refused too.
 		if isOwnAPIPath(r.URL.Path) {
-			if r.URL.Path == ownMCPPath {
+			switch {
+			case r.URL.Path == ownMCPPath:
 				g.serveOwnMCP(w, r)
-			} else {
+			case isBusAPIPath(r.URL.Path):
+				g.serveBusAPI(w, r)
+			default:
 				g.serveLogsAPI(w, r)
 			}
 			return

@@ -21,6 +21,7 @@ import (
 	"github.com/sroberts/outpost/internal/ai"
 	"github.com/sroberts/outpost/internal/applog"
 	"github.com/sroberts/outpost/internal/auth"
+	"github.com/sroberts/outpost/internal/bus"
 	"github.com/sroberts/outpost/internal/config"
 	"github.com/sroberts/outpost/internal/exposure"
 	"github.com/sroberts/outpost/internal/gateway"
@@ -43,6 +44,10 @@ var _ gateway.Control = (*supervisor.Supervisor)(nil)
 
 // cmdServe runs the daemon: the reconcile loop plus the Unix socket the CLI
 // talks to (§12). launchd keeps this alive across reboots; see `outpost install`.
+// busSyncTimeout bounds the apply hook's bus sync, which runs on the
+// reconcile loop: a wedged broker must not stall every service with it.
+const busSyncTimeout = 15 * time.Second
+
 func (a *app) cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(a.err)
@@ -217,6 +222,30 @@ func (a *app) cmdServe(args []string) error {
 		}
 	}
 
+	watch.at("starting the event bus")
+	busService, err := bus.Open(bus.Options{
+		DataDir:    a.busDir(),
+		Listen:     a.config.Bus.ListenAddr(),
+		Retention:  a.config.Bus.Retention(),
+		MaxDeliver: a.config.Bus.MaxDeliveries(),
+		Logf:       logging.Logf(component("bus")),
+	})
+	if err != nil {
+		sayErr("event bus: %v; apps can't reach the event bus until [bus] listen names a free port and the daemon restarts", err)
+		busService = nil
+	} else {
+		defer func() { _ = busService.Close() }() // subscribers stop before the broker shuts down
+		say("event bus at %s", busService.URL())
+		if pushService != nil {
+			// Before the first apply, so no app's consumer can take its name.
+			rctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if err := pushService.ReserveBus(rctx, busService); err != nil {
+				sayErr("push: bus consumer: %v", err)
+			}
+			cancel()
+		}
+	}
+
 	// config.toml decides whether the tailnet is used at all; an explicit
 	// --tailnet on the command line overrides it for this run.
 	useTailnet := a.config.TailscaleEnabled()
@@ -298,9 +327,28 @@ func (a *app) cmdServe(args []string) error {
 		ProcessRuntime:  procs,
 		Interval:        *interval,
 		CheckRelease:    (&releaseChecks{a: a}).check,
-		Secrets:         withAI{secrets: secretStore, ai: aiService, mail: mailService, push: pushService},
+		Secrets:         withAI{secrets: secretStore, ai: aiService, mail: mailService, push: pushService, bus: busService},
 		Exposure:        exposureStore,
-		Logger:          component("supervisor"),
+		OnApply: func(ctx context.Context, services []*manifest.Service) error {
+			if busService == nil {
+				return nil
+			}
+			decls := make([]bus.AppDecl, 0, len(services))
+			for _, svc := range services {
+				decls = append(decls, bus.AppDecl{
+					Name:       svc.Name,
+					Publishes:  svc.Bus.Publishes,
+					Subscribes: svc.Bus.Subscribes,
+				})
+			}
+			// This runs on the reconcile loop, which mustn't wait long on
+			// anything. An app missed when time runs out gets its creds when
+			// it next starts and its subscriptions at the next apply.
+			sctx, cancel := context.WithTimeout(ctx, busSyncTimeout)
+			defer cancel()
+			return busService.SyncApps(sctx, decls)
+		},
+		Logger: component("supervisor"),
 	})
 	if err != nil {
 		return err
@@ -339,6 +387,9 @@ func (a *app) cmdServe(args []string) error {
 	srv.UseSecrets(secretStore)
 	srv.UseAI(aiService)
 	srv.UseMail(mailService)
+	if busService != nil {
+		srv.UseBus(busService)
+	}
 	// The same setter the portal's Manage menu uses, so a setting from the
 	// CLI or the dashboard is held to the same manifest rules.
 	srv.UseExposure(exposureWeb{a: a, store: exposureStore, sup: sup, opts: a.manifestOptions(useTailnet)})
@@ -363,10 +414,14 @@ func (a *app) cmdServe(args []string) error {
 	})
 	if a.config.Gateway.Enabled {
 		watch.at("starting the gateway")
-		// A nil *push.Service in the interface would read as set.
+		// A nil *push.Service or *bus.Service in an interface would read as set.
 		var gwPush gateway.Push
 		if pushService != nil {
 			gwPush = pushService
+		}
+		var gwBus gateway.Bus
+		if busService != nil {
+			gwBus = busService
 		}
 		// Every request, always, whatever the daemon's level: rotated like
 		// the rest, and closed only once the gateway has stopped writing.
@@ -404,6 +459,7 @@ func (a *app) cmdServe(args []string) error {
 			Control:      sup,
 			Stats:        sampler,
 			Logs:         logsSource{dir: a.logsDir(), services: sup, events: sup.Events},
+			Bus:          gwBus,
 			AccessLog:    accessLog,
 			NodeSecret:   nodeSecret,
 			Theme:        gwTheme,
@@ -535,11 +591,22 @@ func (a *app) cmdServe(args []string) error {
 	pushDone := make(chan struct{})
 	pushServeDone := make(chan struct{})
 	pushWatchDone := make(chan struct{})
+	pushBusDone := make(chan struct{})
 	if pushService != nil {
 		go func() {
 			defer close(pushDone)
 			pushService.Run(ctx)
 		}()
+		if busService != nil {
+			go func() {
+				defer close(pushBusDone)
+				if err := pushService.RunBus(ctx, busService); err != nil {
+					sayErr("push bus subscriber: %v", err)
+				}
+			}()
+		} else {
+			close(pushBusDone)
+		}
 		go func() {
 			defer close(pushWatchDone)
 			plog := logging.Logf(component("push"))
@@ -562,6 +629,7 @@ func (a *app) cmdServe(args []string) error {
 		close(pushDone)
 		close(pushServeDone)
 		close(pushWatchDone)
+		close(pushBusDone)
 	}
 
 	// Off the loop, which must never wait on the network, and over by the time
@@ -590,6 +658,7 @@ func (a *app) cmdServe(args []string) error {
 	<-pushDone
 	<-pushServeDone
 	<-pushWatchDone
+	<-pushBusDone
 
 	say("stopped")
 	if runErr != nil && ctx.Err() == nil {

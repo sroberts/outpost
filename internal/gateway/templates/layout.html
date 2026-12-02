@@ -23,7 +23,7 @@
 </head>
 <body{{if .PushKey}} data-push-key="{{.PushKey}}"{{end}}>
 {{template "body" .}}
-{{if or .UpdatesLink .AddLink .SecretsLink .AILink .MailLink .ThemeLink .LogsLink}}<nav class="places" aria-label="Outpost">
+{{if or .UpdatesLink .AddLink .SecretsLink .AILink .MailLink .ThemeLink .LogsLink .BusLink}}<nav class="places" aria-label="Outpost">
 <ul>
 {{if .UpdatesLink}}<li><a href="/updates"{{if eq .Page "updates"}} aria-current="page"{{end}}>Updates</a></li>
 {{end}}{{if .AddLink}}<li><a href="/add"{{if eq .Page "add"}} aria-current="page"{{end}}>Add an app</a></li>
@@ -32,6 +32,7 @@
 {{end}}{{if .MailLink}}<li><a href="/mail"{{if eq .Page "mail"}} aria-current="page"{{end}}>Mail</a></li>
 {{end}}{{if .ThemeLink}}<li><a href="/theme"{{if eq .Page "theme"}} aria-current="page"{{end}}>Theme</a></li>
 {{end}}{{if .LogsLink}}<li><a href="/logs"{{if eq .Page "logs"}} aria-current="page"{{end}}>Logs</a></li>
+{{end}}{{if .BusLink}}<li><a href="/bus"{{if eq .Page "bus"}} aria-current="page"{{end}}>Event bus</a></li>
 {{end}}</ul>
 </nav>
 {{end}}{{if .Who}}<footer class="foot">Outpost {{.Version}}{{if .SpecLink}} · <a href="{{.SpecLink}}">App spec</a>{{end}}</footer>

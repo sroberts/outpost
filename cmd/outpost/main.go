@@ -124,6 +124,15 @@ which apps reach at OUTPOST_AI_URL with their own OUTPOST_AI_TOKEN):
   ai test llm|system1      send it one small request
   ai regenerate <service>  give an app a new token; it restarts
 
+Event bus (embedded NATS/JetStream CloudEvents bus for app-to-app events):
+  bus streams              list streams and bus status
+  bus events [subject]     browse and search events (--user U, --type T, --contains Q, --since D)
+  bus tail [subject]       tail live events (default outpost.>)
+  bus consumers [stream]   inspect durable consumers and lag
+  bus dlq list             view dead letters (--app A)
+  bus dlq replay <id>      replay a dead letter
+  bus publish <subject>    publish a test event (--user U, --data JSON)
+
 Flags:
   --home <dir>             Outpost root (default $OUTPOST_HOME or ~/.outpost)
   --version                print the build identity of this binary
@@ -241,6 +250,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return a.cmdExpose(cmdArgs)
 	case "ai":
 		return a.cmdAI(cmdArgs)
+	case "bus":
+		return a.cmdBus(cmdArgs)
 	case "auth":
 		return a.cmdAuth(cmdArgs)
 	case "gateway":
@@ -307,6 +318,7 @@ func (a *app) exposurePath() string   { return filepath.Join(a.home, "exposure.d
 func (a *app) aiPath() string         { return filepath.Join(a.home, "ai.db") }
 func (a *app) mailPath() string       { return filepath.Join(a.home, "mail.db") }
 func (a *app) pushPath() string       { return filepath.Join(a.home, "push.db") }
+func (a *app) busDir() string         { return filepath.Join(a.home, "bus") }
 
 // ensureLayout creates the Outpost root on first use. A home created here is
 // a new install, and gets the new-install Tailscale setting.

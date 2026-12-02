@@ -16,7 +16,7 @@ import (
 	"github.com/sroberts/outpost/internal/version"
 )
 
-//go:embed templates/*.html static/portal.css static/catalog.js static/poll.js static/return.js static/selfupdate.js static/menus.js static/logs.js static/keys.js static/lighthouse.webp static/push.js static/sw.js static/icon-180.png static/icon-512.png static/glyphs/*.svg
+//go:embed templates/*.html static/portal.css static/catalog.js static/poll.js static/return.js static/selfupdate.js static/menus.js static/logs.js static/bus.js static/keys.js static/lighthouse.webp static/push.js static/sw.js static/icon-180.png static/icon-512.png static/glyphs/*.svg
 var assets embed.FS
 
 const (
@@ -57,6 +57,7 @@ var (
 	selfURL   = versioned(selfJSPath, "static/selfupdate.js")
 	menusURL  = versioned(menusPath, "static/menus.js")
 	logsJSURL = versioned(logsJSPath, "static/logs.js")
+	busJSURL  = versioned(busJSPath, "static/bus.js")
 	artURL    = versioned(artPath, "static/lighthouse.webp")
 )
 
@@ -111,7 +112,7 @@ func loadAsset(file string) (*staticAsset, error) {
 
 func loadPages() (pages, error) {
 	p := pages{}
-	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "key", "codes", "theme"} {
+	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme"} {
 		t, err := template.New(name).Funcs(template.FuncMap{"lower": strings.ToLower}).
 			ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
@@ -157,6 +158,8 @@ type pageData struct {
 	Mail        *mailView
 	LogsLink    bool // the Logs page is there for this user
 	Logs        *logsView
+	BusLink     bool // the Event Bus page is there for this user
+	Bus         *busView
 	UpdateRows  []updateRow
 	ByHand      string // apps not from a release, in words
 	AllCount    int    // apps "Update all" would update
@@ -208,6 +211,7 @@ type pageData struct {
 	SelfJS               string
 	MenusJS, ReturnJS    string
 	LogsJS               string
+	BusJS                string
 	Portal               string // what the portal calls itself
 	Host                 string // the portal's address, for reading
 	Home                 string // the catalog's URL
@@ -251,6 +255,7 @@ func specLink(v string) string {
 func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, name string, d pageData) {
 	d.CSS, d.JS, d.PollJS, d.Art, d.SelfJS, d.MenusJS, d.ReturnJS = cssURL, jsURL, pollURL, artURL, selfURL, menusURL, returnURL
 	d.LogsJS = logsJSURL
+	d.BusJS = busJSURL
 	th := g.currentTheme()
 	d.ThemeCSS, d.ColorScheme = th.cssURL, th.colorSchemeTag
 	d.ThemeLight, d.ThemeDark = th.colorLight, th.colorDark
@@ -276,6 +281,7 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 		d.AILink = g.ai != nil
 		d.MailLink = g.mail != nil
 		d.LogsLink = g.logs != nil
+		d.BusLink = g.bus != nil
 		d.ThemeLink = g.themes != nil
 		d.SpecLink = specLink(d.Version)
 	}

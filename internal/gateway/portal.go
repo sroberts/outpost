@@ -99,6 +99,16 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		g.logsPage(w, r)
+	case busPagePath:
+		switch {
+		case g.bus == nil:
+			g.message(w, r, http.StatusNotFound, "Nothing here",
+				"There's no page at this address.", g.portalLink(), "Back to apps")
+		case r.Method == http.MethodPost:
+			g.busSubmit(w, r)
+		default:
+			g.busPage(w, r)
+		}
 	case "/settings":
 		// An app's own settings are set from its Manage menu; this takes
 		// their forms.
@@ -172,6 +182,8 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 		g.serveAsset(w, r, "static/menus.js", "text/javascript; charset=utf-8")
 	case logsJSPath:
 		g.serveAsset(w, r, "static/logs.js", "text/javascript; charset=utf-8")
+	case busJSPath:
+		g.serveAsset(w, r, "static/bus.js", "text/javascript; charset=utf-8")
 	case selfJSPath:
 		g.serveAsset(w, r, "static/selfupdate.js", "text/javascript; charset=utf-8")
 	case artPath:
