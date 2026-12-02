@@ -40,6 +40,7 @@
   --g-down: url("/.outpost/static/glyphs/down.svg");
   --g-filter: url("/.outpost/static/glyphs/filter.svg");
   --g-theme: url("/.outpost/static/glyphs/theme.svg");
+  --g-bus: url("/.outpost/static/glyphs/bus.svg");
   scrollbar-color: var(--rule) var(--night);
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -312,6 +313,7 @@ h2 { font-size: 19px; font-weight: 680; }
 .places a[href="/ai"] { --glyph: var(--g-spark); }
 .places a[href="/mail"] { --glyph: var(--g-mail); }
 .places a[href="/logs"] { --glyph: var(--g-lines); }
+.places a[href="/bus"] { --glyph: var(--g-bus); }
 .places a:hover { color: var(--porcelain); }
 .places a[aria-current="page"] { color: var(--porcelain); font-weight: 600; text-decoration: none; }
 .panel > p { margin: 0.6rem 0 0; }
@@ -997,6 +999,52 @@ label.check input {
     .all .log-meta .tag.lv, .all .log-meta .log-stream { grid-column: 3; }
     .all .log-msg, .all .log-fields { grid-column: 4; }
     .log-msg { grid-row: 1; }
+  }
+}
+
+/* The event bus: the summary answers "is anything stuck?" before any list,
+   dead letters come next because they're what an operator acts on, and
+   events borrow the Logs page's filter and lines. */
+.bus-summary { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0 0; font-size: 14px; color: var(--dim); }
+.bus-summary a { position: relative; color: var(--down-ink); font-weight: 550; text-decoration-color: currentColor; }
+.bus-summary a::after { content: ""; position: absolute; inset: -14px -6px; }
+.rows h3.name { margin: 0; line-height: 1.2; letter-spacing: 0; }
+.bus .top > code { font-size: 13px; color: var(--dim); overflow-wrap: anywhere; }
+.bus .meta code { font-size: 12px; overflow-wrap: anywhere; }
+.bus .meta .num { font-variant-numeric: tabular-nums; }
+.bus .row-acts .confirm > p { max-width: 34rem; font-size: 14px; color: var(--dim); }
+.bus-hint { grid-column: 1 / -1; margin: -0.35rem 0 0; }
+/* A long payload folds behind its first lines, with the drawn chevron every
+   disclosure carries; open, the whole of it follows. */
+.bus-data > summary { list-style: none; cursor: pointer; }
+.bus-data > summary::-webkit-details-marker { display: none; }
+.bus-data > summary::after {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 0 2px 0.5rem;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg);
+}
+.bus-data[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
+.bus-data > summary:hover { color: var(--porcelain); }
+/* Open, the summary shrinks to a "Less" line above the whole payload: it
+   stays the one control that folds it again. */
+.bus-data[open] > summary { font-size: 0; margin-bottom: 0.2rem; display: inline-flex; align-items: center; min-height: 24px; }
+.bus-data[open] > summary::before { content: "Less"; font-size: 12px; font-family: var(--sans); }
+/* A dead letter's payload borrows .log-fields; past the breakpoint the Logs
+   subgrid would place it in a third column of the row, so it's put back. */
+.bus .rows > li > .bus-data, .bus .rows > li > .log-fields { grid-column: auto; margin-top: 0.3rem; }
+.bus .rows h3.name a { color: inherit; text-decoration-color: var(--beam); text-underline-offset: 4px; }
+.bus-filter-link { position: relative; color: var(--dim); text-decoration-color: var(--field-edge); }
+.bus-filter-link:hover { color: var(--porcelain); text-decoration-color: var(--beam); }
+.bus-filter-link::after, .bus .rows .meta.why a::after, #bus-empty a::after { content: ""; position: absolute; inset: -14px -6px; }
+.bus .rows .meta.why a, #bus-empty a { position: relative; }
+/* Rows are read as sentences, so they keep the portal's measure even
+   where the page widens for event lines. */
+.bus .rows { max-width: 40rem; }
+.bus #publish form { max-width: 34rem; }
+@supports (grid-template-columns: subgrid) {
+  @media (min-width: 42rem) {
+    /* Subjects run long; past a width they ellipsize (whole in the title)
+       rather than pushing the messages off to the right. */
+    .bus-lines { grid-template-columns: max-content fit-content(18rem) minmax(0, 1fr); }
   }
 }
 

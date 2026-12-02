@@ -352,11 +352,33 @@ type busView struct {
 	URL       string
 	Running   bool
 	Notice    string
-	FormError string
+	FormError string // the page as a whole, or the event search
+	// PubError and ReplayError belong to their own forms, and are shown
+	// inside them: on a phone the top of the page is screens away.
+	PubError    string
+	ReplayError string
+	// ReplayID is the dead letter a replay failed for: its error shows in
+	// that row's confirm, opened, unless the row is gone (ReplayOrphan).
+	ReplayID     string
+	ReplayOrphan bool
+	// Filtered is whether any event filter is set, for a way back to all.
+	Filtered bool
+	// FilterField and PubField name the field an error belongs to, so it
+	// can be marked aria-invalid: "subject", "limit" or "data".
+	FilterField string
+	PubField    string
+	// LimitText echoes what was typed for Events when it couldn't be read.
+	LimitText string
+	// Kept is how long the events stream keeps an event, for the lede.
+	Kept      string
 	Streams   []busStreamRow
 	Consumers []busConsumerRow
 	Events    []busEventRow
 	DLQ       []busDLQRow
+	// Waiting is every consumer's undelivered events, for the summary line.
+	Waiting uint64
+	// More opens the folded filters when one of them is set, as on /logs.
+	More bool
 
 	// Current search filters.
 	Subject  string
@@ -393,17 +415,28 @@ type busConsumerRow struct {
 	AckPending  int
 	Redelivered int
 	MaxDeliver  int
+	Dead        int // its dead letters on this page
 }
 
 type busEventRow struct {
 	Sequence uint64
 	When     string
+	Stamp    string // RFC 3339, for <time datetime>
 	Subject  string
 	User     string
 	Type     string
 	ID       string
 	Data     string
+	// TypeShown is Type, or empty when it only repeats the subject (the
+	// default <subject>.v1), so each row doesn't say its subject twice.
+	TypeShown string
+	// Short is Data cut to a line or two when it's long; the whole of it
+	// folds beneath, so fifty large payloads aren't a wall.
+	Short string
 }
+
+// busDataShort is how much of an event's data shows before it folds.
+const busDataShort = 240
 
 type busDLQRow struct {
 	ID              string
@@ -413,7 +446,27 @@ type busDLQRow struct {
 	Deliveries      uint64
 	FailedAt        string
 	EventID         string
+	EventShort      string // EventID's first 8 characters, the whole in a title
+	Data            string
+	Short           string
 }
+
+// busShortData is data cut to busDataShort characters, or "" when it fits.
+func busShortData(data string) string {
+	if r := []rune(data); len(r) > busDataShort {
+		return string(r[:busDataShort]) + "…"
+	}
+	return ""
+}
+
+// These say in people's words what a field the page couldn't use should
+// look like. They're shown as they are, so they're sentences, not errors.
+const (
+	msgBusSubjectPattern = "A subject starts with outpost. and is words joined by dots, such as outpost.sous.> (* stands for one word, > for the rest)."
+	msgBusPubSubject     = "A subject is outpost.<app>.<thing>.<action>, such as outpost.sous.recipe.created: words joined by dots, with no spaces or wildcards."
+	msgBusPubData        = "Data has to be JSON, such as {\"n\": 1}. Check for a missing quote or comma."
+	msgBusLimit          = "Events is how many to show, a number from 1 to 500."
+)
 
 func (g *Gateway) busPage(w http.ResponseWriter, r *http.Request) {
 	u, ok := g.adminUser(w, r, busPagePath, "Only an admin can inspect the event bus.")
@@ -452,7 +505,11 @@ func (g *Gateway) busSubmit(w http.ResponseWriter, r *http.Request) {
 	case "replay":
 		id := strings.TrimSpace(r.PostForm.Get("id"))
 		if _, err := g.bus.DLQReplay(ctx, id); err != nil {
-			g.renderBus(w, r, u, http.StatusBadRequest, busView{FormError: err.Error()})
+			msg := err.Error()
+			if strings.Contains(msg, "not found") {
+				msg = "That dead letter is gone: it may already have been replayed."
+			}
+			g.renderBus(w, r, u, http.StatusBadRequest, busView{ReplayError: msg, ReplayID: id})
 			return
 		}
 		http.Redirect(w, r, busPagePath+"?done=replayed", http.StatusSeeOther)
@@ -468,9 +525,23 @@ func (g *Gateway) busSubmit(w http.ResponseWriter, r *http.Request) {
 			rawData = "{}"
 		}
 		req.Data = json.RawMessage(rawData)
-		if _, err := g.bus.Publish(ctx, req); err != nil {
+		// The common mistakes are checked here first so the error can say
+		// which field it is and how to put it right.
+		msg, field := "", ""
+		switch {
+		case bus.ValidateSubject(req.Subject) != nil:
+			msg, field = msgBusPubSubject, "subject"
+		case !json.Valid(req.Data):
+			msg, field = msgBusPubData, "data"
+		default:
+			if _, err := g.bus.Publish(ctx, req); err != nil {
+				msg = err.Error()
+			}
+		}
+		if msg != "" {
 			g.renderBus(w, r, u, http.StatusBadRequest, busView{
-				FormError:    err.Error(),
+				PubError:     msg,
+				PubField:     field,
 				PubSubject:   req.Subject,
 				PubUser:      req.User,
 				PubType:      req.Type,
@@ -489,19 +560,39 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	q, qerr := parseBusEventQuery(r.URL.Query())
-	if qerr != nil && v.FormError == "" {
-		v.FormError = qerr.Error()
-		q = bus.EventQuery{Limit: 50}
+	raw := r.URL.Query()
+	q, qerr := parseBusEventQuery(raw)
+	msg, field := "", ""
+	switch {
+	case qerr != nil && strings.TrimSpace(raw.Get("limit")) != "" && strings.HasPrefix(qerr.Error(), "limit"):
+		msg, field = msgBusLimit, "limit"
+	case qerr != nil:
+		msg = qerr.Error()
+	case q.Subject != "" && bus.ValidatePattern(q.Subject) != nil:
+		// Checked here rather than in parseBusEventQuery, which the JSON
+		// API shares: an operator's typo should say so, not read as "no
+		// events match".
+		msg, field = msgBusSubjectPattern, "subject"
 	}
-	v.Subject = q.Subject
-	v.User = q.User
-	v.Type = q.Type
-	v.Contains = q.Contains
+	searchable := msg == ""
+	if msg != "" && v.FormError == "" {
+		v.FormError = msg
+		v.FilterField = field
+	}
+	// What was typed comes back as typed, even when it couldn't be used.
+	v.Subject = strings.TrimSpace(raw.Get("subject"))
+	v.User = strings.TrimSpace(raw.Get("user"))
+	v.Type = strings.TrimSpace(raw.Get("type"))
+	v.Contains = raw.Get("q")
 	v.Limit = q.Limit
-	v.Tail = r.URL.Query().Get("tail") == "1"
+	if field == "limit" {
+		v.LimitText = strings.TrimSpace(raw.Get("limit"))
+	}
+	v.More = v.Type != "" || v.Contains != "" || raw.Get("limit") != ""
+	v.Filtered = v.More || v.Subject != "" || v.User != ""
+	v.Tail = raw.Get("tail") == "1"
 	tailSubj := q.Subject
-	if tailSubj == "" {
+	if !searchable || tailSubj == "" {
 		tailSubj = "outpost.>"
 	}
 	v.TailURL = busAPITailPath + "?subject=" + url.QueryEscape(tailSubj)
@@ -521,6 +612,9 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				Consumers: st.Consumers,
 				Retention: humanBusRetention(st.MaxAge),
 			})
+			if st.Name == bus.StreamEvents {
+				v.Kept = humanBusKept(st.MaxAge)
+			}
 		}
 	} else if v.FormError == "" {
 		v.FormError = err.Error()
@@ -538,10 +632,14 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				Redelivered: ci.NumRedelivered,
 				MaxDeliver:  ci.MaxDeliver,
 			})
+			v.Waiting += ci.NumPending
 		}
 	}
 
-	if evs, err := g.bus.Events(ctx, q); err == nil {
+	if !searchable {
+		// Nothing is searched with a filter the page couldn't read, so an
+		// unfiltered list can't pass for the answer.
+	} else if evs, err := g.bus.Events(ctx, q); err == nil {
 		for _, rec := range evs {
 			ts := rec.PublishedAt
 			if !rec.Event.Time.IsZero() {
@@ -551,15 +649,21 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 			if data == "" {
 				data = rec.Raw
 			}
-			v.Events = append(v.Events, busEventRow{
+			row := busEventRow{
 				Sequence: rec.Sequence,
 				When:     ts.Local().Format("2006-01-02 15:04:05"),
+				Stamp:    ts.Format(time.RFC3339),
 				Subject:  rec.Subject,
 				User:     rec.Event.OutpostUser,
 				Type:     rec.Event.Type,
 				ID:       rec.Event.ID,
 				Data:     data,
-			})
+			}
+			row.Short = busShortData(data)
+			if row.Type != row.Subject+".v1" {
+				row.TypeShown = row.Type
+			}
+			v.Events = append(v.Events, row)
 		}
 	}
 
@@ -573,8 +677,22 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				Deliveries:      e.Deliveries,
 				FailedAt:        e.FailedAt.Local().Format("2006-01-02 15:04:05"),
 				EventID:         e.Event.ID,
+				EventShort:      busShortID(e.Event.ID),
+				Data:            busDLQData(e),
 			})
+			v.DLQ[len(v.DLQ)-1].Short = busShortData(v.DLQ[len(v.DLQ)-1].Data)
 		}
+	}
+	dead := map[string]int{}
+	v.ReplayOrphan = v.ReplayError != ""
+	for _, d := range v.DLQ {
+		dead[d.Consumer]++
+		if d.ID == v.ReplayID {
+			v.ReplayOrphan = false
+		}
+	}
+	for i := range v.Consumers {
+		v.Consumers[i].Dead = dead[v.Consumers[i].Name]
 	}
 
 	g.render(w, r, status, "bus", pageData{
@@ -583,6 +701,38 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 		Admin: u.Admin,
 		Bus:   &v,
 	})
+}
+
+// busShortID is an event id's first 8 characters: enough to tell rows apart.
+func busShortID(id string) string {
+	if r := []rune(id); len(r) > 8 {
+		return string(r[:8])
+	}
+	return id
+}
+
+// busDLQData is a dead letter's payload as the event rows show theirs.
+func busDLQData(e bus.DLQEntry) string {
+	if d := strings.TrimSpace(string(e.Event.Data)); d != "" {
+		return d
+	}
+	return e.Raw
+}
+
+// humanBusKept is a retention in words for a sentence: "a week", "3 days".
+func humanBusKept(d time.Duration) string {
+	switch days := int(d.Hours() / 24); {
+	case d <= 0:
+		return "until there's no room"
+	case days == 7:
+		return "a week"
+	case days == 1:
+		return "a day"
+	case days > 1 && d%(24*time.Hour) == 0:
+		return fmt.Sprintf("%d days", days)
+	default:
+		return humanBusRetention(d)
+	}
 }
 
 func humanBusBytes(b uint64) string {

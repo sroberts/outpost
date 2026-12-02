@@ -1,66 +1,120 @@
-// Live event tailing on the /bus admin page via Server-Sent Events.
+// Live event tailing on the /bus admin page via Server-Sent Events. Rows are
+// built with textContent only: event data is whatever an app sent.
 (function () {
   "use strict";
   var box = document.getElementById("bus-tail");
   var list = document.getElementById("bus-events");
+  var count = document.getElementById("bus-count");
   if (!box || !list || typeof EventSource === "undefined") {
     return;
   }
   box.parentElement.hidden = false;
   var source = null;
+  var fresh = 0;
+  var SHORT = 240; // matches busDataShort on the server
+
+  function say(text) {
+    if (count) {
+      count.textContent = text;
+    }
+  }
+
+  function pad(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
+
+  // The server's own format, so tailed rows read like the ones it drew.
+  function stamp(d) {
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
+      " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) {
+      n.className = cls;
+    }
+    if (text !== undefined) {
+      n.textContent = text;
+    }
+    return n;
+  }
 
   function renderEvent(rec) {
     var empty = document.getElementById("bus-empty");
     if (empty) {
       empty.remove();
     }
-    var li = document.createElement("li");
-    li.className = "log-line";
+    var ev = rec.event || {};
+    var li = el("li", "log-line");
 
-    var meta = document.createElement("div");
-    meta.className = "log-meta";
-    var t = document.createElement("time");
-    var when = (rec.event && rec.event.time) || rec.published_at || "";
-    t.textContent = when ? new Date(when).toLocaleTimeString() : "";
-    meta.appendChild(t);
-    meta.appendChild(document.createTextNode(" "));
-
-    var subj = document.createElement("span");
-    subj.className = "log-svc";
-    subj.textContent = rec.subject || "";
-    meta.appendChild(subj);
-
-    if (rec.event && rec.event.outpostuser) {
-      meta.appendChild(document.createTextNode(" "));
-      var user = document.createElement("span");
-      user.className = "tag";
-      user.textContent = rec.event.outpostuser;
-      meta.appendChild(user);
+    var meta = el("div", "log-meta");
+    var when = ev.time || rec.published_at || "";
+    var t = el("time");
+    if (when) {
+      var d = new Date(when);
+      if (!isNaN(d)) {
+        t.dateTime = d.toISOString();
+        t.textContent = stamp(d);
+      }
     }
+    meta.appendChild(t);
+    var subj = el("span", "log-svc", rec.subject || "");
+    subj.title = rec.subject || "";
+    meta.appendChild(subj);
     li.appendChild(meta);
 
-    var msg = document.createElement("p");
-    msg.className = "log-msg";
-    var typ = (rec.event && rec.event.type) || "";
-    var id = (rec.event && rec.event.id) || "";
-    msg.textContent = typ + (id ? " · id " + id : "");
-    li.appendChild(msg);
-
-    var fields = document.createElement("p");
-    fields.className = "log-fields";
-    var code = document.createElement("code");
-    if (rec.event && rec.event.data !== undefined) {
-      code.textContent = typeof rec.event.data === "string" ? rec.event.data : JSON.stringify(rec.event.data);
-    } else {
-      code.textContent = rec.raw || "{}";
+    // The same words as the server's rows: the type only when it says more
+    // than the subject does, then who it's for, then its place in the stream.
+    var parts = [];
+    if (ev.type && ev.type !== (rec.subject || "") + ".v1") {
+      parts.push(ev.type);
     }
-    fields.appendChild(code);
-    li.appendChild(fields);
+    if (ev.outpostuser) {
+      parts.push("for " + ev.outpostuser);
+    }
+    if (rec.sequence) {
+      parts.push("#" + rec.sequence);
+    }
+    li.appendChild(el("p", "log-msg", parts.join(" · ")));
+
+    var data;
+    if (ev.data !== undefined) {
+      data = typeof ev.data === "string" ? ev.data : JSON.stringify(ev.data);
+    } else {
+      data = rec.raw || "{}";
+    }
+    var chars = Array.from(data);
+    if (chars.length > SHORT) {
+      var fold = el("details", "log-fields bus-data");
+      fold.appendChild(el("summary", "", chars.slice(0, SHORT).join("") + "…"));
+      fold.appendChild(document.createTextNode(data));
+      li.appendChild(fold);
+    } else {
+      li.appendChild(el("p", "log-fields", data));
+    }
 
     list.insertBefore(li, list.firstChild);
     while (list.children.length > 200) {
       list.removeChild(list.lastChild);
     }
+    fresh++;
+    announce();
+  }
+
+  // A busy bus would have a screen reader read out every event; the count
+  // is announced at most every few seconds instead.
+  var pending = null;
+  function announce() {
+    if (pending) {
+      return;
+    }
+    pending = setTimeout(function () {
+      pending = null;
+      if (source) {
+        say(fresh + (fresh === 1 ? " new event" : " new events") + " since you started watching");
+      }
+    }, 3000);
   }
 
   function start() {
@@ -68,19 +122,39 @@
       return;
     }
     var url = box.getAttribute("data-tail-url") || "/.outpost/api/bus/tail";
+    fresh = 0;
+    say("Watching for new events…");
     source = new EventSource(url);
-    source.addEventListener("cloudevent", function (ev) {
+    source.addEventListener("cloudevent", function (e) {
       try {
-        renderEvent(JSON.parse(ev.data));
-      } catch (_) {}
+        renderEvent(JSON.parse(e.data));
+      } catch (_) {
+        // A frame that isn't an event record is skipped; the next one may be fine.
+      }
     });
+    source.onopen = function () {
+      if (!fresh) {
+        say("Watching for new events…");
+      }
+    };
+    source.onerror = function () {
+      // EventSource reconnects by itself unless the server refused outright.
+      say(source && source.readyState === EventSource.CLOSED
+        ? "Stopped: the bus refused the connection. Reload to try again."
+        : "Lost the connection; reconnecting…");
+    };
   }
 
   function stop() {
+    if (pending) {
+      clearTimeout(pending);
+      pending = null;
+    }
     if (source) {
       source.close();
       source = null;
     }
+    say(fresh ? fresh + (fresh === 1 ? " new event" : " new events") + " while watching" : "");
   }
 
   box.addEventListener("change", function () {
