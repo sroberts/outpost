@@ -65,7 +65,18 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 		_ = m.Nak() // retries until DLQ so operators can inspect malformed events
 		return
 	}
-	seen, err := s.store.hasSeenEvent(ev.ID)
+	app := bus.AppOwner(m.Subject())
+	if app == "" {
+		s.logf("push: bus event %s on %s has no app owner", ev.ID, m.Subject())
+		_ = m.Nak()
+		return
+	}
+	// An id is only unique within its source, and each app picks its own,
+	// so two apps both numbering from 1 must not swallow each other's
+	// notifications. The owner comes from the subject, which only that app
+	// can publish on, not from the event's own source.
+	seenKey := app + "/" + ev.ID
+	seen, err := s.store.hasSeenEvent(seenKey)
 	if err != nil {
 		s.logf("push: check seen event %s: %v", ev.ID, err)
 		_ = m.Nak() // transient sqlite error
@@ -73,13 +84,6 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 	}
 	if seen {
 		_ = m.Ack() // duplicate delivery
-		return
-	}
-
-	app := bus.AppOwner(m.Subject())
-	if app == "" {
-		s.logf("push: bus event %s on %s has no app owner", ev.ID, m.Subject())
-		_ = m.Nak()
 		return
 	}
 
@@ -111,7 +115,7 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 		return
 	}
 
-	if err := s.store.markEventSeen(ev.ID); err != nil {
+	if err := s.store.markEventSeen(seenKey); err != nil {
 		s.logf("push: record seen event %s: %v", ev.ID, err)
 	}
 	_ = m.Ack() // side effect committed

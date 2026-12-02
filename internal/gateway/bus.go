@@ -729,7 +729,9 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				ID:       rec.Event.ID,
 				Data:     busDisplayData(data),
 			}
-			row.Short = busShortData(data)
+			// From the readable form, as the dead letters' is: cut from the
+			// raw JSON, the preview would show \u003c where the whole shows <.
+			row.Short = busShortData(row.Data)
 			if row.Type != row.Subject+".v1" {
 				row.TypeShown = row.Type
 			}

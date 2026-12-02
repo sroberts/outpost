@@ -636,6 +636,18 @@ func ValidateAppName(app string) error {
 // subscribing to outpost.c.d come to the same name; without this the second
 // would take over the first's consumer, and be given creds to pull from it.
 func (s *Service) checkConsumersFreeLocked(ctx context.Context, app string, subs []string) error {
+	// One app's own subjects can collide the same way (outpost.x.c-d.e and
+	// outpost.x-c.d.e, or outpost.x.* and outpost.x.any): both would share
+	// one consumer, its filter left as whichever was written last, so one
+	// subscription would silently get the other's events.
+	mine := make(map[string]string, len(subs))
+	for _, sub := range subs {
+		cname := ConsumerName(app, sub)
+		if other, dup := mine[cname]; dup {
+			return fmt.Errorf("bus: %s can't subscribe to both %s and %s: they share the consumer name %s", app, other, sub, cname)
+		}
+		mine[cname] = sub
+	}
 	for _, sub := range subs {
 		cname := ConsumerName(app, sub)
 		owner, ok, err := s.consumerOwner(ctx, cname)

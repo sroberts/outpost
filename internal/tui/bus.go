@@ -148,6 +148,13 @@ func (m Model) updateBusTailStart(msg busTailStartMsg) (Model, tea.Cmd) {
 		m.noticeIsErr = true
 		return m, nil
 	}
+	// The tail is dialled off the update loop, so the view may have been
+	// left before it connected; enterView already ran, and nothing else
+	// would stop it, so it would hold a daemon connection until quit.
+	if m.view != viewBus {
+		msg.cancel()
+		return m, nil
+	}
 	m = m.stopBusTail()
 	m.bs.tailing = true
 	m.bs.tailSubject = msg.subject
