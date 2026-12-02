@@ -71,10 +71,10 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 		_ = m.Nak()
 		return
 	}
-	// An id is only unique within its source, and each app picks its own,
-	// so two apps both numbering from 1 must not swallow each other's
-	// notifications. The owner comes from the subject, which only that app
-	// can publish on, not from the event's own source.
+	// An event's id is whatever its publisher wrote, so on its own it would
+	// let one app, having seen another's id, spend it first and have the
+	// other's notification dropped as a duplicate. The subject's app is the
+	// one thing NATS vouches for, so ids are only compared within it.
 	seenKey := app + "/" + ev.ID
 	seen, err := s.store.hasSeenEvent(seenKey)
 	if err != nil {

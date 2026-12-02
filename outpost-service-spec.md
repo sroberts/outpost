@@ -1759,12 +1759,13 @@ cc, err := cons.Consume(func(m jetstream.Msg) {
 
 ### 6. Rules for every client
 
-1. **Deduplicate on CloudEvents `id`:** delivery is at-least-once; record processed IDs in your app's own database.
+1. **Deduplicate on CloudEvents `id`, per publishing app:** delivery is at-least-once; record processed IDs in your app's own database, keyed by the app the subject names (`outpost.<app>.…`) as well as the `id`. An `id` is whatever its publisher wrote, so an app that has seen another's could otherwise publish it first and have the real event skipped.
 2. **Filter on `outpostuser`:** users are not isolated at the subject level; never act on another user's objects.
 3. **Ack only after the side effect commits:** crash or error before committing must result in redelivery.
 4. **Ignore unknown versions:** never crash on a `.v2` or unrecognized `type`.
 5. **Publish only under your own prefix:** Outpost enforces `outpost.<app>.>` in NATS credentials. To get the bus at all, an app's name must be letters, digits, `-` or `_` (and not `dlq`), since it becomes a subject token.
-6. **Re-read the credentials file on reconnect:** Outpost mints new credentials when the daemon restarts and when your `[bus]` table changes; the old ones stop working. `nats.UserCredentials(path)` already reads the file each time it connects.
+6. **Trust the subject, not the envelope, for who published:** Outpost enforces only the `<app>` token of the subject. `source`, `type` and `outpostuser` are what the publisher wrote, and an admin's test events (`outpost bus publish`, the Event bus page) can be published on any app's subject. Act on `outpostuser` only as far as you trust the app the subject names to say who it was for.
+7. **Re-read the credentials file on reconnect:** Outpost mints new credentials when the daemon restarts and when your `[bus]` table changes; the old ones stop working. `nats.UserCredentials(path)` already reads the file each time it connects.
 
 ### 7. Testing
 

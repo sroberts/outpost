@@ -225,7 +225,9 @@ func outpostExports() jwt.Exports {
 		// Importing $JS.API.INFO is what stops the server answering an app's
 		// JetStream requests itself with "not enabled for account".
 		{Name: "js-info", Subject: "$JS.API.INFO", Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
-		{Name: "stream-info", Subject: "$JS.API.STREAM.INFO." + StreamEvents, Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
+		// No $JS.API.STREAM.INFO: its subjects_filter lists every subject in
+		// the stream with a count, which would show each app what all the
+		// others publish. An app binds to its consumers by name instead.
 		{Name: "consumer-info", Subject: "$JS.API.CONSUMER.INFO." + StreamEvents + ".*", Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
 		{Name: "consumer-next", Subject: "$JS.API.CONSUMER.MSG.NEXT." + StreamEvents + ".*", Type: jwt.Service, ResponseType: jwt.ResponseTypeStream},
 		{Name: "consumer-ack", Subject: "$JS.ACK." + StreamEvents + ".*.>", Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
@@ -263,7 +265,6 @@ func appImports(outpostPub, app string, subscribes []string) jwt.Imports {
 	imps := jwt.Imports{
 		{Name: "publish", Subject: jwt.Subject("outpost." + app + ".>"), Account: outpostPub, Type: jwt.Service},
 		{Name: "js-info", Subject: "$JS.API.INFO", Account: outpostPub, Type: jwt.Service},
-		{Name: "stream-info", Subject: jwt.Subject("$JS.API.STREAM.INFO." + StreamEvents), Account: outpostPub, Type: jwt.Service},
 	}
 	for _, sub := range subscribes {
 		cname := ConsumerName(app, sub)
@@ -298,11 +299,10 @@ func mintAppCreds(acct *appAccount, app string, subscribes []string) (pubKey str
 	claims := jwt.NewUserClaims(pub)
 	claims.Name = "app-" + app
 
-	// Publish permissions: only under outpost.<app>.>, plus JetStream API
-	// endpoints needed to look up stream info and pull/ack its own consumers.
+	// Publish permissions: only under outpost.<app>.>, plus the JetStream API
+	// endpoints needed to pull and ack its own consumers.
 	claims.Pub.Allow.Add("outpost." + app + ".>")
 	claims.Pub.Allow.Add("$JS.API.INFO")
-	claims.Pub.Allow.Add("$JS.API.STREAM.INFO." + StreamEvents)
 
 	// Subscribe permissions: _INBOX.> for request-reply & pull deliveries, plus
 	// exact declared subjects (no undeclared subscriptions).
