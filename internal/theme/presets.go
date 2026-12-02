@@ -6,7 +6,8 @@ package theme
 // to contrast floors, and keeps each one's focus (the lamp) a different hue
 // from its accent (the line): DESIGN.md's One Lamp rule, which apps inherit
 // along with the colours. A length is always written with its unit, even
-// zero, so an app can calc() with it.
+// zero, so an app can calc() with it. Sizes are in rem, so a viewer who sets
+// a larger default font in their browser gets larger everything.
 
 const (
 	sansStack = `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`
@@ -15,7 +16,8 @@ const (
 
 type preset struct {
 	mode        string    // the mode when the operator doesn't choose one
-	base        Rendition // what both renditions share: fonts and radii
+	density     string    // the density when the operator doesn't choose one
+	base        Rendition // what both renditions share: fonts, radii, the type scale's shape
 	light, dark Rendition
 }
 
@@ -38,8 +40,9 @@ var presets = map[string]preset{
 	// Outpost that never picks a theme looks as it always has; its light
 	// rendition is the same enamel read by day.
 	"night": {
-		mode: ModeDark,
-		base: Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px"},
+		mode:    ModeDark,
+		density: DensityComfortable,
+		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px", "text-ratio": "1.2", "leading": "1.4", "weight-strong": "650"},
 		dark: Rendition{
 			"bg": "#141a21", "surface": "#1a222a", "surface-raised": "#222c36", "rule": "#26313b",
 			"text": "#f3f1e9", "text-press": "#d9d6cc", "text-dim": "#a3abb1", "field-edge": "#6f7c87",
@@ -58,8 +61,9 @@ var presets = map[string]preset{
 	// paper: bright and airy, a calm blue, soft corners, a warm yellow for
 	// focus.
 	"paper": {
-		mode: ModeAuto,
-		base: Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "10px", "radius-pill": "999px"},
+		mode:    ModeAuto,
+		density: DensityComfortable,
+		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "10px", "radius-pill": "999px", "text-ratio": "1.25", "leading": "1.55", "weight-strong": "600"},
 		light: Rendition{
 			"bg": "#ffffff", "surface": "#f6f7f9", "surface-raised": "#eef0f3", "rule": "#e3e6ea",
 			"text": "#1d2127", "text-press": "#3a414b", "text-dim": "#5f6873", "field-edge": "#858d97",
@@ -78,8 +82,9 @@ var presets = map[string]preset{
 	// graphite: dense and cool, a violet accent, tight corners, an amber lamp.
 	// Dark first.
 	"graphite": {
-		mode: ModeDark,
-		base: Rendition{"font-sans": `"Inter", ` + sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "6px"},
+		mode:    ModeDark,
+		density: DensityCompact,
+		base:    Rendition{"font-sans": `"Inter", ` + sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "6px", "text-ratio": "1.15", "leading": "1.4", "weight-strong": "600"},
 		dark: Rendition{
 			"bg": "#0f1012", "surface": "#16171a", "surface-raised": "#1d1e22", "rule": "#26272c",
 			"text": "#e6e6ea", "text-press": "#c4c4cc", "text-dim": "#8d929b", "field-edge": "#676b74",
@@ -98,8 +103,9 @@ var presets = map[string]preset{
 	// ledger: neutral greys, a clear blue, modest corners, an orange lamp;
 	// made for reading lists and diffs all day.
 	"ledger": {
-		mode: ModeAuto,
-		base: Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px"},
+		mode:    ModeAuto,
+		density: DensityCompact,
+		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px", "text-ratio": "1.2", "leading": "1.5", "weight-strong": "600"},
 		light: Rendition{
 			"bg": "#ffffff", "surface": "#f5f7f9", "surface-raised": "#edf0f3", "rule": "#d3d9df",
 			"text": "#1e2227", "text-press": "#3b424a", "text-dim": "#56606b", "field-edge": "#7f8995",
@@ -118,8 +124,9 @@ var presets = map[string]preset{
 	// terminal: monospace everywhere, phosphor on black, square corners. Its
 	// light rendition is green ink on pale paper.
 	"terminal": {
-		mode: ModeDark,
-		base: Rendition{"font-sans": monoStack, "font-mono": monoStack, "radius": "0px", "radius-pill": "0px"},
+		mode:    ModeDark,
+		density: DensityCompact,
+		base:    Rendition{"font-sans": monoStack, "font-mono": monoStack, "radius": "0px", "radius-pill": "0px", "text-ratio": "1.125", "leading": "1.45", "weight-strong": "700"},
 		dark: Rendition{
 			"bg": "#0a0d0a", "surface": "#0f140f", "surface-raised": "#162016", "rule": "#1f2b1f",
 			"text": "#c8f7c5", "text-press": "#a6e3a1", "text-dim": "#7fae7c", "field-edge": "#4f7a4d",

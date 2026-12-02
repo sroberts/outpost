@@ -50,6 +50,9 @@ A fixed, versioned set of CSS custom properties, all `--op-*`:
 --op-danger  --op-danger-plate  --op-on-danger  --op-danger-ink
 --op-ok  --op-warn
 --op-font-sans  --op-font-mono  --op-radius  --op-radius-pill
+--op-text-base  --op-text-sm  --op-text-lg  --op-text-xl  --op-text-2xl
+--op-text-ratio  --op-leading  --op-weight-strong
+--op-space  --op-control-height  --op-density
 ```
 
 The stylesheet also sets `color-scheme` on `:root` in each rendition
@@ -65,7 +68,37 @@ to it, because apps inherit the roles along with the colours:
   yellow one;
 - text, dim text, danger ink and the on- pairs meet AA; the accent, focus
   and field edge reach 3:1 on the ground;
-- lengths carry a unit, `0px` included.
+- lengths carry a unit, `0px` included;
+- at either density, text is at least 12px, body text at least 14px,
+  controls at least 32px (44px when comfortable), and each step of the
+  type scale is larger than the one below it.
+
+## Sizes
+
+Colour and type faces alone left the presets feeling like recolours of
+each other: `graphite` was meant to be dense but couldn't make an app any
+denser. So a theme carries sizes too (#181):
+
+- **A density** sets body text, the spacing unit and control height
+  together. `comfortable` is 16px text, an 8px unit and 44px controls, the
+  portal's own and the touch target; `compact` is 14px, 6px and 32px. Night
+  and paper are comfortable, graphite, ledger and terminal compact.
+  `[theme] density` sets it for every preset, the portal's pick included,
+  since it's about the operator's screens more than the look. The Theme
+  page can pick one too, which wins over the file's as its name and mode
+  do; its first choice leaves the sizes to the file, and so to the preset.
+- **The type scale** is the body size stepped by the preset's ratio:
+  `text-sm` is one step down and `text-lg` to `text-2xl` one to three up,
+  each rounded to a whole pixel and never under 12px. Overriding
+  `text-base` or `text-ratio` moves every step the operator hasn't set.
+  The ratio, the line height and the strong weight are the preset's, so
+  paper's headings rise further (1.25) than terminal's (1.125).
+- **Everything is in `rem`,** so a viewer's own default font size still
+  scales the page, which `px` would override.
+- **The header doesn't carry the density.** Apps already parse
+  `X-Outpost-Theme`, some strictly, so it's in `theme.json` and the
+  `--op-density` token instead, and the spec now says to ignore parameters
+  an app doesn't know, which leaves room to add it later.
 
 Adding a token is backward compatible. Renaming or removing one is a contract
 change. `portal.css` keeps its own names (`--night`, `--beam`, …) as aliases
@@ -101,6 +134,7 @@ The portal serves the same two files at the same paths.
   [theme]
   name = "paper"          # a preset; default "night"
   mode = "auto"           # auto | light | dark
+  density = "compact"     # comfortable | compact; default the preset's
   [theme.light]           # optional overrides, per rendition
   accent = "#3b6fd4"
   [theme.dark]
@@ -114,7 +148,8 @@ The portal serves the same two files at the same paths.
   covers it, so a running daemon with an older theme reads as stale, as with
   the log level. Apps revalidate `theme.css` by ETag, so they pick up the
   change on their next load.
-- The portal's Theme page lets an admin pick a preset and a mode, with a
+- The portal's Theme page lets an admin pick a preset, a mode and a
+  density, with a
   light and dark preview of each (`theme-swatches.css`, generated from the
   presets, since the CSP refuses inline styles). The pick takes effect at
   once: the gateway holds the rendered theme in an atomic pointer and swaps
@@ -125,6 +160,10 @@ The portal serves the same two files at the same paths.
   write). It follows the Internet access page's precedent: the portal's
   choice wins over the hand-written one, and can be forgotten to fall back
   to it. The file's token overrides apply over whichever preset is picked.
+  A pick kept before there was a density has none, which leaves the sizes
+  to the file, so an upgrade changes nothing. The density is a method on
+  its own interface, `DensityChooser`, beside `ThemeChooser`, so a chooser
+  without one still serves and the page only shows the sizes in use.
   A pick that no longer resolves (say, a preset a downgrade lacks) is
   reported at start and set aside, rather than keeping the gateway down.
 

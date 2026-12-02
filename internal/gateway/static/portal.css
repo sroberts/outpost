@@ -1,6 +1,6 @@
 /* The Service Line: the Outpost header made into the working page. Service
    health is drawn as one transit line from the lamp to a station per app.
-   Its colours, fonts and corners come from the Outpost theme
+   Its colours, fonts, corners and sizes come from the Outpost theme
    (/.outpost/theme.css, linked first), which apps share; the names here are
    the Service Line's roles for those tokens, and the fallbacks are the night
    theme, so the page still reads if the theme doesn't load. */
@@ -23,9 +23,50 @@
   --mono: var(--op-font-mono, ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace);
   --radius: var(--op-radius, 6px);
   --pill: var(--op-radius-pill, 999px);
-  --line-w: 6px;
-  --stop: 26px;
-  --gutter: 20px;
+  /* The line and its stations follow the spacing, so at a compact size
+     they shrink with the type instead of outweighing it: 6px and 26px under
+     night. Even pixels keep both centred on the lamp's 44px column. */
+  --line-w: round(down, calc(var(--space) * 0.75), 2px);
+  --stop: round(calc(var(--space) * 3.25), 2px);
+  --gutter: max(1rem, calc(var(--space) * 2.5)); /* a phone's edge keeps 16px at compact */
+  /* Sizes, named for what they are under night, where every one comes out
+     as the pixels the page was drawn at. The theme's scale gives the steps
+     it has; the rest keep their proportion to its body size, and none of
+     the small ones drops under the theme's 12px floor (11px for the
+     uppercase tag, which is set wide). */
+  --t16: var(--op-text-base, 1rem);
+  /* The derived steps are rounded to whole pixels: at a compact size they'd
+     otherwise land a quarter-pixel apart (12.25, 13.125) and render soft,
+     too close to tell apart. Every one is already whole under night. */
+  --t11: round(max(0.6875rem, calc(var(--t16) * 0.6875)), 1px);
+  --t12: round(max(0.75rem, calc(var(--t16) * 0.75)), 1px);
+  --t13: var(--op-text-sm, 0.8125rem);
+  /* 13px at least, so a compact page keeps a step between its captions
+     (--t12, --t13) and the meta and pills set in this one. */
+  --t14: round(max(0.8125rem, calc(var(--t16) * 0.875)), 1px);
+  --t15: round(calc(var(--t16) * 0.9375), 1px);
+  --t17: round(calc(var(--t16) * 1.0625), 1px);
+  --t19: var(--op-text-lg, 1.1875rem);
+  --t21: round(calc(var(--t16) * 1.3125), 1px);
+  --t28: var(--op-text-2xl, 1.75rem);
+  --t32: round(calc(var(--t28) * 8 / 7), 1px);
+  --leading: var(--op-leading, 1.4);
+  --space: var(--op-space, 0.5rem);
+  /* A station row's padding, which the line's ends are measured from. */
+  --row-pad: calc(var(--space) * 1.625);
+  /* A control's height. A compact theme makes them smaller at a desk, but
+     never under the 44px a finger needs on a touch screen. */
+  --control: var(--op-control-height, 2.75rem);
+  /* A field's or a filled button's height: 2px over a pill at a touch size,
+     where the extra reads as weight, and level with the pills at a desk
+     size, so a compact row doesn't hold two heights side by side. */
+  --field: calc(var(--control) + clamp(0px, var(--control) - 2.625rem, 2px));
+  /* The Manage pill, no taller than a button. */
+  --manage: min(2.25rem, var(--field));
+  /* Room kept under the Manage pill for its enlarged target: 6px where
+     controls are touch-sized, none at a desk size, where a pointer doesn't
+     need it and the name would otherwise sit loose above its address. */
+  --manage-reach: clamp(0px, calc((var(--control) - 2rem) / 2), 6px);
   --measure: 40rem;
   --g-update: url("/.outpost/static/glyphs/update.svg");
   --g-add: url("/.outpost/static/glyphs/add.svg");
@@ -42,6 +83,21 @@
   --g-theme: url("/.outpost/static/glyphs/theme.svg");
   scrollbar-color: var(--rule) var(--night);
 }
+@media (pointer: coarse) {
+  :root { --control: max(var(--op-control-height, 2.75rem), 2.75rem); }
+}
+/* Nor does the text shrink under a phone's reading size. A compact theme
+   is set server-wide, for a desk; on a touch screen its spacing and
+   controls tighten as far as a finger allows, but the type keeps the
+   comfortable scale's floor. Night is already at it. */
+@media (pointer: coarse) {
+  :root {
+    --t16: max(var(--op-text-base, 1rem), 1rem);
+    --t13: max(var(--op-text-sm, 0.8125rem), 0.8125rem);
+    --t19: max(var(--op-text-lg, 1.1875rem), 1.1875rem);
+    --t28: max(var(--op-text-2xl, 1.75rem), 1.75rem);
+  }
+}
 *, *::before, *::after { box-sizing: border-box; }
 html { background: var(--night); -webkit-text-size-adjust: 100%; }
 body {
@@ -49,7 +105,7 @@ body {
   min-height: 100vh;
   background: var(--night);
   color: var(--porcelain);
-  font: 16px/1.4 var(--sans);
+  font: var(--t16)/var(--leading) var(--sans);
   caret-color: var(--lamp);
 }
 ::selection { background: var(--lamp); color: var(--night); }
@@ -69,7 +125,7 @@ code, .addr, .tally, .home, .cmd, .foot, pre.output {
   position: absolute; left: var(--gutter); top: -4rem; z-index: 2;
   background: var(--porcelain); color: var(--night); padding: 0.6rem 1rem; border-radius: var(--radius);
   font-weight: 650; text-decoration: none;
-  min-height: 44px; display: inline-flex; align-items: center;
+  min-height: var(--control); display: inline-flex; align-items: center;
 }
 /* Ink on the page's own ground reads in every theme; the lamp rings it, as it
    does anything focused, rather than filling it, since a light theme's lamp is
@@ -84,16 +140,16 @@ code, .addr, .tally, .home, .cmd, .foot, pre.output {
 }
 .home {
   margin-right: auto; min-width: 0; padding: 0.8125rem 0;
-  color: var(--dim); font-size: 13px; text-decoration: none;
+  color: var(--dim); font-size: var(--t13); text-decoration: none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 a.home:hover { color: var(--porcelain); }
 .acct { display: flex; gap: 0.5rem; align-items: center; flex: none; }
 .acct form { margin: 0; }
 .pill {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.95rem;
+  display: inline-flex; align-items: center; min-height: var(--control); padding: 0 0.95rem;
   border: 1px solid var(--rule); border-radius: var(--pill); background: none;
-  color: var(--porcelain); font: inherit; font-size: 14px; text-decoration: none; cursor: pointer;
+  color: var(--porcelain); font: inherit; font-size: var(--t14); text-decoration: none; cursor: pointer;
   white-space: nowrap;
 }
 .pill:hover { border-color: var(--beam); background: none; }
@@ -102,31 +158,31 @@ a.home:hover { color: var(--porcelain); }
 
 /* Pages. */
 .page, .door {
-  max-width: calc(var(--measure) + 2 * var(--gutter)); margin: 0 auto; padding: 1.75rem var(--gutter) 3rem;
+  max-width: calc(var(--measure) + 2 * var(--gutter)); margin: 0 auto; padding: calc(var(--space) * 3.5) var(--gutter) calc(var(--space) * 6);
 }
 .door { max-width: calc(26rem + 2 * var(--gutter)); padding-top: max(2rem, 8vh); }
 h1, h2 { margin: 0; line-height: 1.1; letter-spacing: -0.015em; }
-h1 { font-size: 28px; font-weight: 750; text-wrap: balance; }
-h2 { font-size: 19px; font-weight: 680; }
+h1 { font-size: var(--t28); font-weight: 750; text-wrap: balance; }
+h2 { font-size: var(--t19); font-weight: 680; }
 .lede, .hint, .empty { color: var(--dim); }
 .lede { margin: 0.4rem 0 0; }
 /* Prose keeps a reading measure inside the 40rem column, and doesn't leave
    one word alone on its last line. */
 .lede, .panel > p, .panel > .hint { max-width: 36rem; text-wrap: pretty; }
-.hint { font-size: 13px; font-weight: 400; }
+.hint { font-size: var(--t13); font-weight: 400; }
 .empty { margin: 1.5rem 0 0; }
 
 /* The hub: the lamp, and what this place is called. */
 .hub { display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; align-items: center; }
 .hub > :not(.lamp) { grid-column: 2; }
 .hub.bare { display: block; }
-.hub-name { margin: 0; font-size: 28px; font-weight: 750; line-height: 1.1; letter-spacing: -0.015em; }
+.hub-name { margin: 0; font-size: var(--t28); font-weight: 750; line-height: 1.1; letter-spacing: -0.015em; }
 .lamp {
   grid-row: 1 / span 2; width: 44px; height: 44px; border-radius: 50%;
   background: radial-gradient(circle at 50% 45%, var(--lamp-core) 0 22%, var(--lamp) 60%);
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--lamp) 16%, transparent), 0 0 30px 2px color-mix(in srgb, var(--lamp) 40%, transparent);
 }
-.tally { margin: 0.3rem 0 0; font-size: 12px; color: var(--beam); }
+.tally { margin: 0.3rem 0 0; font-size: var(--t12); color: var(--beam); }
 
 /* The lighthouse from the header, faded into the night at its edges. */
 .plate {
@@ -160,15 +216,15 @@ h2 { font-size: 19px; font-weight: 680; }
 .stop:first-child::before { top: -1.25rem; }
 /* The line stops at the last station that's up; below a down one it runs
    on, broken, to the end of its row. */
-.stop:not(.down, .stopped):last-child::before { bottom: auto; height: calc(13px + var(--stop) / 2); border-radius: 0 0 3px 3px; }
-.stop:not(.down, .stopped):first-child:last-child::before { height: calc(1.25rem + 13px + var(--stop) / 2); }
+.stop:not(.down, .stopped):last-child::before { bottom: auto; height: calc(var(--row-pad) + var(--stop) / 2); border-radius: 0 0 3px 3px; }
+.stop:not(.down, .stopped):first-child:last-child::before { height: calc(1.25rem + var(--row-pad) + var(--stop) / 2); }
 .solo { margin-top: 1rem; }
 .solo .stop::before { top: 0; }
 .stop + .stop .row { border-top: 1px solid var(--rule); }
 .row {
   position: relative;
   display: grid; grid-template-columns: 44px 1fr; column-gap: 14px;
-  min-height: 72px; padding: 13px 0; color: inherit; text-decoration: none;
+  min-height: calc(var(--control) + 28px); padding: var(--row-pad) 0; color: inherit; text-decoration: none;
 }
 /* A running app's name is its link, stretched over the whole row so the row
    stays one tap; the Manage menu sits above it. */
@@ -186,16 +242,16 @@ h2 { font-size: 19px; font-weight: 680; }
 }
 .body { min-width: 0; display: grid; gap: 3px; }
 .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
-.name { font-size: 21px; font-weight: 650; line-height: 1.15; overflow-wrap: anywhere; }
-.meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.15rem 1rem; font-size: 14px; color: var(--dim); }
-.addr { font-size: 12px; color: var(--beam); overflow-wrap: anywhere; }
+.name { font-size: var(--t21); font-weight: 650; line-height: 1.15; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.15rem 1rem; font-size: var(--t14); color: var(--dim); }
+.addr { font-size: var(--t12); color: var(--beam); overflow-wrap: anywhere; }
 /* break-word, not anywhere: an address that doesn't fit beside the
    description drops to its own line whole instead of splitting mid-port. */
 .meta .addr { overflow-wrap: break-word; }
 /* Right-aligned only opposite a description; alone, it stays by the name. */
 .meta .desc + .addr { margin-left: auto; text-align: right; }
 .tag, .state {
-  font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: var(--t11); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase;
   border-radius: 3px; padding: 2px 6px; align-self: center;
 }
 .tag { color: var(--dim); border: 1px solid var(--rule); }
@@ -216,7 +272,7 @@ h2 { font-size: 19px; font-weight: 680; }
 .down .mark { background: var(--night); border-color: var(--down); }
 .down::before { background: repeating-linear-gradient(transparent 0 7px, var(--beam) 7px 14px); }
 .down .state { color: var(--on-down); background: var(--down-plate); }
-.why { font-size: 14px; color: var(--down-ink); }
+.why { font-size: var(--t14); color: var(--down-ink); }
 
 /* Stopped on purpose: the line breaks as it does for a down station, since
    nothing is running there, but with no red: nothing is wrong. */
@@ -227,8 +283,8 @@ h2 { font-size: 19px; font-weight: 680; }
 .quick { margin-top: 0.4rem; position: relative; z-index: 2; justify-items: start; }
 /* The one step back sits in the row as a pill, like everything else there. */
 .quick button.plain {
-  min-height: 44px; padding: 0 0.95rem; border-radius: var(--pill);
-  border-color: var(--field-edge); font-size: 14px; font-weight: 400;
+  min-height: var(--control); padding: 0 0.95rem; border-radius: var(--pill);
+  border-color: var(--field-edge); font-size: var(--t14); font-weight: 400;
 }
 .quick button.plain:hover { border-color: var(--beam); }
 .anyway { color: var(--dim); }
@@ -236,7 +292,7 @@ h2 { font-size: 19px; font-weight: 680; }
    line: why, then how to look, then open anyway. */
 .inspect { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; justify-self: start; }
 .inspect .cmd { margin-top: 4px; }
-.row-logs { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 0.3em; margin-top: 4px; font-size: 14px; }
+.row-logs { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 0.3em; margin-top: 4px; font-size: var(--t14); }
 .row-logs::before {
   content: ""; width: 14px; height: 14px; background: currentColor;
   -webkit-mask: var(--g-lines) center / contain no-repeat; mask: var(--g-lines) center / contain no-repeat;
@@ -246,28 +302,28 @@ h2 { font-size: 19px; font-weight: 680; }
 .busy .state { color: var(--beam); background: none; border: 1px solid var(--beam); }
 /* Under the name, so it doesn't read as the Manage pill's caption. */
 .managed .meta .addr, .busy .meta .addr { margin-left: 0; text-align: left; }
-.confirm .cancel { margin-top: 0.5rem; min-height: 44px; font-size: 14px; }
+.confirm .cancel { margin-top: 0.5rem; min-height: var(--control); font-size: var(--t14); }
 .stop:target .why { color: var(--porcelain); }
 .stop:target .name { text-decoration: underline; text-decoration-color: var(--beam); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .panel > .confirm > .pill.danger { border-color: var(--down-ink); }
-.back { margin: 0 0 0.75rem; font-size: 14px; }
-.back a { display: inline-flex; align-items: center; min-height: 44px; color: var(--beam); }
+.back { margin: 0 0 calc(var(--space) * 1.5); font-size: var(--t14); }
+.back a { display: inline-flex; align-items: center; min-height: var(--control); color: var(--beam); }
 .cmd {
-  justify-self: start; margin-top: 4px; font-size: 12px; color: var(--porcelain);
+  justify-self: start; margin-top: 4px; font-size: var(--t12); color: var(--porcelain);
   background: var(--enamel-hi); border: 1px solid var(--rule); border-radius: 4px; padding: 3px 7px;
   user-select: all;
 }
 .row > .body > a.addr { justify-self: start; margin-top: 2px; padding: 0.35rem 0; min-height: 24px; }
 
 /* The filter, once the line is long. */
-.filter { display: grid; gap: 0.35rem; margin-top: 1.25rem; font-size: 14px; color: var(--dim); }
+.filter { display: grid; gap: 0.35rem; margin-top: 1.25rem; font-size: var(--t14); color: var(--dim); }
 
 /* Panels and forms: sign in, set up, account, messages. */
-.panel { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
-.page .panel { margin-top: 1.5rem; }
+.panel { margin-top: calc(var(--space) * 3.5); padding-top: calc(var(--space) * 3); border-top: 1px solid var(--rule); }
+.page .panel { margin-top: calc(var(--space) * 3); }
 .foot {
   max-width: calc(var(--measure) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 1.5rem;
-  font-size: 12px; color: var(--dim); overflow-wrap: anywhere;
+  font-size: var(--t12); color: var(--dim); overflow-wrap: anywhere;
 }
 /* The app spec, for an admin to hand an assistant: a name, so not mono, and
    as quiet as the build beside it until it's pointed at. Its target reaches
@@ -293,8 +349,8 @@ h2 { font-size: 19px; font-weight: 680; }
   .places ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
 }
 .places a {
-  display: inline-flex; align-items: center; gap: 0.45rem; min-height: 44px;
-  font-size: 14px; color: var(--dim);
+  display: inline-flex; align-items: center; gap: 0.45rem; min-height: var(--control);
+  font-size: var(--t14); color: var(--dim);
 }
 /* Glyphs: one file of each in static/glyphs, drawn as a mask in the colour
    of the text it sits beside. They're named here rather than in the markup
@@ -316,20 +372,23 @@ h2 { font-size: 19px; font-weight: 680; }
 .places a[aria-current="page"] { color: var(--porcelain); font-weight: 600; text-decoration: none; }
 .panel > p { margin: 0.6rem 0 0; }
 .door .hub + .panel { margin-top: 1.5rem; }
-form { display: grid; gap: 1rem; margin-top: 1.1rem; }
-label { display: grid; gap: 0.35rem; font-weight: 550; font-size: 15px; }
+form { display: grid; gap: calc(var(--space) * 2); margin-top: calc(var(--space) * 2.2); }
+label { display: grid; gap: calc(var(--space) * 0.7); font-weight: 550; font-size: var(--t15); }
 input, textarea {
   font: inherit; color: var(--porcelain); background: var(--night);
-  min-height: 46px; padding: 0.6rem 0.75rem;
+  min-height: var(--field); padding: 0.6rem 0.75rem;
   border: 1px solid var(--field-edge); border-radius: var(--radius);
 }
-textarea { font-family: var(--mono); font-size: 14px; resize: vertical; }
+/* A field's padding follows the spacing unit, so a compact field comes out
+   the height of the button beside it; the min-height sets it either way. */
+input { padding-block: calc(var(--space) * 0.75); }
+textarea { font-family: var(--mono); font-size: var(--t14); resize: vertical; }
 input:hover, textarea:hover { border-color: var(--beam); }
 input:focus-visible, textarea:focus-visible { outline-offset: 1px; border-color: var(--lamp); }
 input[aria-invalid="true"] { border-color: var(--down-ink); }
 button, .button {
   display: inline-flex; align-items: center; justify-content: center;
-  min-height: 46px; padding: 0 1.1rem; border: 0; border-radius: var(--radius);
+  min-height: var(--field); padding: 0 1.1rem; border: 0; border-radius: var(--radius);
   background: var(--porcelain); color: var(--night);
   font: inherit; font-weight: 680; text-decoration: none; cursor: pointer;
 }
@@ -349,20 +408,20 @@ button.ghost:hover { background: color-mix(in srgb, var(--down) 12%, transparent
 .devices { list-style: none; margin: 1rem 0 0; padding: 0; }
 .device {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 0.5rem 1rem; padding: 0.85rem 0;
+  gap: 0.5rem 1rem; padding: calc(var(--space) * 1.7) 0;
 }
 .device + .device { border-top: 1px solid var(--rule); }
 .device .body { flex: 1 1 16rem; }
 .device form { margin: 0; }
-.device-name { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
-.device-meta { margin: 0; font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
-.device-meta .addr { font-size: 13px; }
-.device-here { margin: 0; font-size: 14px; color: var(--beam); }
-button.small { padding: 0 0.95rem; font-size: 14px; }
+.device-name { font-size: var(--t16); font-weight: 650; overflow-wrap: anywhere; }
+.device-meta { margin: 0; font-size: var(--t14); color: var(--dim); overflow-wrap: anywhere; }
+.device-meta .addr { font-size: var(--t13); }
+.device-here { margin: 0; font-size: var(--t14); color: var(--beam); }
+button.small { padding: 0 0.95rem; font-size: var(--t14); }
 /* A row's own control is a row pill, as everywhere else; red is kept for
    the confirms that reach every device at once. */
 .device button.small {
-  min-height: 44px; border-radius: var(--pill); font-weight: 400;
+  min-height: var(--control); border-radius: var(--pill); font-weight: 400;
   background: none; color: var(--porcelain); border: 1px solid var(--field-edge);
 }
 .device button.small:hover { background: none; border-color: var(--beam); }
@@ -372,7 +431,7 @@ button.small { padding: 0 0.95rem; font-size: 14px; }
 /* Security keys. A key's Remove sits at the row's end like a sign-in's
    Sign out, and opens beneath it across the row. */
 #keys > .hint { margin-top: 0.5rem; }
-#keys h3 { margin: 1.5rem 0 0; font-size: 17px; font-weight: 650; }
+#keys h3 { margin: 1.5rem 0 0; font-size: var(--t17); font-weight: 650; }
 #keys > .confirm { margin-top: 0.75rem; }
 /* The key list is closed by the same hairline that parts its rows, so the
    way to add another reads as after the list, not as its last row. */
@@ -407,12 +466,12 @@ form[data-keys="create"] > .hint { margin: 0; }
   list-style: none; margin: 1rem 0 0; padding: 0;
   display: grid; grid-template-columns: repeat(2, max-content); gap: 0.5rem 2.5rem;
 }
-.codes code { font-size: 17px; letter-spacing: 0.04em; color: var(--porcelain); user-select: all; }
+.codes code { font-size: var(--t17); letter-spacing: 0.04em; color: var(--porcelain); user-select: all; }
 /* Copy and Print come with the script that runs them; the codes above
    read and select the same without. */
 .codes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 1.25rem; }
 .codes-actions[hidden], .codes-actions [hidden] { display: none; }
-.codes-actions button { min-height: 44px; }
+.codes-actions button { min-height: var(--control); }
 .codes-actions .hint { margin: 0; color: var(--beam); }
 .code-input { font-family: var(--mono); letter-spacing: 0.04em; }
 .key-fallback { margin-top: 1.25rem; }
@@ -425,8 +484,8 @@ form[data-keys="create"] > .hint { margin: 0; }
 }
 
 @media (min-width: 42rem) {
-  :root { --gutter: 28px; }
-  h1 { font-size: 32px; }
+  :root { --gutter: calc(var(--space) * 3.5); }
+  h1 { font-size: var(--t32); }
   .page { padding-top: 2.25rem; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -441,15 +500,15 @@ form[data-keys="create"] > .hint { margin: 0; }
 .updates p { margin: 0.35rem 0 0; }
 .updates form { margin-top: 0.5rem; justify-self: start; }
 .updates li > button { justify-self: start; margin-top: 0.5rem; }
-.output { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.output { font-size: var(--t13); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Outpost's own update: a sentence for how it ended, and the helper's whole
    output behind it, since that is a machine's account, read only when the
    sentence isn't enough. */
-.updates .outcome { font-size: 16px; }
+.updates .outcome { font-size: var(--t16); }
 .updates details.log { margin-top: 0.25rem; }
 .updates details.log summary {
-  display: inline-flex; align-items: center; min-height: 44px;
-  color: var(--dim); font-size: 14px; cursor: pointer;
+  display: inline-flex; align-items: center; min-height: var(--control);
+  color: var(--dim); font-size: var(--t14); cursor: pointer;
   text-decoration: underline; text-decoration-color: var(--beam);
   text-underline-offset: 3px;
 }
@@ -457,12 +516,12 @@ form[data-keys="create"] > .hint { margin: 0; }
 .updates details.log[open] summary { color: var(--porcelain); }
 .updates pre.output {
   margin: 0.25rem 0 0; padding: 0 0 0 0.85rem; border-left: 1px solid var(--rule);
-  font-size: 12px; line-height: 1.55; color: var(--dim);
+  font-size: var(--t12); line-height: 1.55; color: var(--dim);
 }
 /* Adding an app: the CLI's own account of what it would do, or did. */
 .adding pre.output {
   margin: 0.75rem 0 0; padding: 0 0 0 0.85rem; border-left: 1px solid var(--rule);
-  font-size: 12px; line-height: 1.55; color: var(--dim);
+  font-size: var(--t12); line-height: 1.55; color: var(--dim);
 }
 .adding pre.error.output { color: var(--down-ink); }
 .adding pre.notice.output { color: var(--porcelain); }
@@ -475,8 +534,8 @@ form[data-keys="create"] > .hint { margin: 0; }
 .up-status .hint { font-weight: 400; }
 .up-sum .recheck { margin: 0; }
 button.quiet-btn {
-  min-height: 44px; padding: 0 0.95rem; border: 1px solid var(--field-edge); border-radius: var(--pill);
-  background: none; color: var(--dim); font-size: 14px; font-weight: 400;
+  min-height: var(--control); padding: 0 0.95rem; border: 1px solid var(--field-edge); border-radius: var(--pill);
+  background: none; color: var(--dim); font-size: var(--t14); font-weight: 400;
 }
 button.quiet-btn:hover { background: none; color: var(--porcelain); border-color: var(--beam); }
 .up-all { margin-top: 0.75rem; }
@@ -484,26 +543,26 @@ button.quiet-btn:hover { background: none; color: var(--porcelain); border-color
 .up-all > p { margin: 0.6rem 0 0; max-width: 34rem; }
 /* A check that didn't get an answer isn't an app that's down: said
    plainly, at the size of the line it's about. */
-.check-err { margin: 0.35rem 0 0; font-size: 14px; color: var(--down-ink); }
+.check-err { margin: 0.35rem 0 0; font-size: var(--t14); color: var(--down-ink); }
 /* What needs nothing, a line each. */
-.up-group { margin: 1.75rem 0 0; font-size: 15px; font-weight: 600; color: var(--dim); letter-spacing: 0; }
+.up-group { margin: 1.75rem 0 0; font-size: var(--t15); font-weight: 600; color: var(--dim); letter-spacing: 0; }
 .up-current { list-style: none; margin: 0.4rem 0 0; padding: 0; }
 .up-current li {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.75rem;
   padding: 0.55rem 0; border-top: 1px solid var(--rule);
 }
-.up-current .name { font-size: 16px; font-weight: 600; }
+.up-current .name { font-size: var(--t16); font-weight: 600; }
 .up-current .addr { color: var(--dim); }
 .up-current .hint { flex-basis: 100%; }
 .up-current details.log { flex-basis: 100%; margin: 0; }
 .up-current details.log summary {
   display: inline-flex; align-items: center; min-height: 32px;
-  color: var(--dim); font-size: 13px; cursor: pointer;
+  color: var(--dim); font-size: var(--t13); cursor: pointer;
   text-decoration: underline; text-decoration-color: var(--beam); text-underline-offset: 3px;
 }
 .up-current pre.output {
   margin: 0.25rem 0 0; padding: 0 0 0 0.85rem; border-left: 1px solid var(--rule);
-  font-size: 12px; line-height: 1.55; color: var(--dim);
+  font-size: var(--t12); line-height: 1.55; color: var(--dim);
 }
 .byhand + .cmd { display: inline-block; max-width: 100%; margin-top: 0.4rem; overflow-wrap: anywhere; }
 button.plain { background: none; color: var(--porcelain); border: 1px solid var(--field-edge); }
@@ -518,15 +577,16 @@ button.plain:hover { background: none; border-color: var(--beam); }
    opening it moves nothing above; the actions open as a strip at the foot
    of the row, under a rule like everything else on the line. */
 /* The name line makes room for it, across and down: the pill sits level with
-   the name, and what's beneath starts below the pill's whole target, so a tap
-   on the address can't land on Manage and descriptions keep the full width. */
-.managed .top { padding-right: 8rem; min-height: 34px; }
+   the name, and what's beneath starts below the pill (below its whole target
+   where controls are touch-sized), so a tap on the address can't land on
+   Manage and descriptions keep the full width. */
+.managed .top { padding-right: 8rem; min-height: calc(var(--manage) - var(--space) + var(--manage-reach)); }
 .acts:not([open]) { margin-top: -3px; } /* the pill is out of flow; no gap for it */
 .acts > summary, .confirm > summary { list-style: none; }
 .acts > summary::-webkit-details-marker, .confirm > summary::-webkit-details-marker { display: none; }
 .acts > summary {
-  position: absolute; top: 5px; right: 0; z-index: 2;
-  min-height: 36px; padding: 0 0.8rem; gap: 0.5rem;
+  position: absolute; top: calc(var(--row-pad) - var(--space)); right: 0; z-index: 2;
+  min-height: var(--manage); padding: 0 0.8rem; gap: 0.5rem; /* no taller than a button */
   color: var(--dim); border-color: var(--field-edge);
 }
 /* The pill looks small, but a near miss still lands on it, not on the
@@ -553,18 +613,18 @@ button.plain:hover { background: none; border-color: var(--beam); }
 .act-list .pill:hover { border-color: var(--beam); }
 .act-list form { margin: 0; }
 .act-list .icon, .quick .icon { margin-right: 0.4rem; }
-.act-list button { min-height: 44px; font-size: 14px; }
+.act-list button { min-height: var(--control); font-size: var(--t14); }
 .confirm[open] { flex-basis: 100%; }
 .confirm[open] > summary { border-color: var(--beam); }
 .confirm > summary { cursor: pointer; }
 .panel > .confirm { margin-top: 0.75rem; }
-.confirm p { margin: 0.6rem 0 0; font-size: 14px; color: var(--dim); }
+.confirm p { margin: 0.6rem 0 0; font-size: var(--t14); color: var(--dim); }
 .confirm form { margin-top: 0.6rem; justify-items: start; }
-.confirm .hint { margin-top: 0.5rem; font-size: 13px; }
+.confirm .hint { margin-top: 0.5rem; font-size: var(--t13); }
 /* An error inside a confirmation is still an error, not its quiet prose. */
 .confirm p.error { color: var(--down-ink); font-weight: 550; }
 .pill.danger { color: var(--down-ink); }
-.act-note { margin: 0.25rem 0 0; font-size: 14px; color: var(--porcelain); }
+.act-note { margin: 0.25rem 0 0; font-size: var(--t14); color: var(--porcelain); }
 .act-note.failed { color: var(--down-ink); overflow-wrap: anywhere; }
 .act-note:focus { outline: none; }
 /* The row's focus ring stops short of the Manage pill: on a managed row it
@@ -586,7 +646,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
    no frame or grid, only a baseline. The graphs share one clock, a day
    wide, so an app with less history is empty on the left rather than
    stretched, and that empty stretch is drawn broken: not measured yet. */
-.usage { margin: 0; font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.usage { margin: 0; font-size: var(--t14); color: var(--dim); font-variant-numeric: tabular-nums; }
 .figs { display: inline-flex; flex-wrap: wrap; gap: 0 0.9rem; }
 .fig { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 /* The hidden attribute does nothing for an svg, which would take up its
@@ -605,7 +665,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
 .stats > summary {
   position: relative; z-index: 2; /* above the row's stretched link */
   display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem;
-  min-height: 44px; margin: -8px 0 -13px;
+  min-height: var(--control); margin: -8px 0 calc(var(--row-pad) * -1);
   list-style: none; cursor: pointer;
 }
 .stats > summary::-webkit-details-marker { display: none; }
@@ -617,8 +677,8 @@ button.plain:hover { background: none; border-color: var(--beam); }
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
   transform: rotate(45deg); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.when { margin: 0 0 0.6rem; font-size: 13px; color: var(--dim); }
-.tile-note { display: block; margin-top: 0.15rem; font-size: 12px; color: var(--dim); }
+.when { margin: 0 0 0.6rem; font-size: var(--t13); color: var(--dim); }
+.tile-note { display: block; margin-top: 0.15rem; font-size: var(--t12); color: var(--dim); }
 .stats > summary:hover, .stats[open] > summary { color: var(--porcelain); }
 .stats[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
 .stats-panel {
@@ -631,7 +691,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 28px; margin: 0;
 }
 .tile { position: relative; min-width: 0; }
-.tile dt { padding-left: 20px; font-size: 13px; font-weight: 550; color: var(--porcelain); }
+.tile dt { padding-left: 20px; font-size: var(--t13); font-weight: 550; color: var(--porcelain); }
 /* A dl's dt can't hold it alone for a reader, so it sits in the dd and is
    placed beside the heading. */
 .tile svg.icon { position: absolute; top: 3px; left: 0; width: 14px; height: 14px; margin: 0; color: var(--dim); }
@@ -649,7 +709,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
    the graph is stretched, where a circle would turn oval. */
 .dot { stroke: var(--beam); stroke-width: 5px; stroke-linecap: round; }
 .dot.out { stroke: var(--porcelain); }
-.tile-val { display: block; font-size: 13px; line-height: 1.45; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-val { display: block; font-size: var(--t13); line-height: 1.45; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The network key: a stroke of each line's colour before its figure, so
    the words say which is which and the colour only agrees. */
 .key { white-space: nowrap; }
@@ -671,10 +731,10 @@ button.plain:hover { background: none; border-color: var(--beam); }
 .rows > li { display: grid; gap: 3px; padding: 1rem 0; scroll-margin-top: 1rem; }
 .rows > li + li { border-top: 1px solid var(--rule); }
 .rows .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
-.rows .name { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.rows .name { font-size: var(--t17); font-weight: 650; overflow-wrap: anywhere; }
 /* A sentence, not the station's description-and-address row: the paths in
    a public row would otherwise be thrown apart. */
-.rows .meta { display: block; margin: 0; font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
+.rows .meta { display: block; margin: 0; font-size: var(--t14); color: var(--dim); overflow-wrap: anywhere; }
 .rows .meta.why { color: var(--down-ink); }
 /* Where the internet reaches an app, each whole and copyable in one tap. */
 .rows .urls { list-style: none; margin: 0.35rem 0 0; padding: 0; display: grid; gap: 4px; justify-items: start; }
@@ -684,23 +744,23 @@ button.plain:hover { background: none; border-color: var(--beam); }
 .rows .pick { border-bottom: 0; padding-bottom: 0; }
 .rows .error { margin-top: 0.4rem; }
 .row-acts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; margin-top: 0.6rem; }
-.row-acts .pill { border-color: var(--field-edge); min-height: 44px; font-size: 14px; }
+.row-acts .pill { border-color: var(--field-edge); min-height: var(--control); font-size: var(--t14); }
 .row-acts .pill:hover { border-color: var(--beam); }
 .row-acts form { max-width: 34rem; }
 /* A confirmation's fields take the column, up to a readable width. */
 .row-acts .confirm form > label, .row-acts .confirm form > input, .row-acts .confirm form > textarea { width: 100%; }
 /* A label set apart from its field, so the hint beneath can describe it
    without becoming part of its name, keeps the label's own spacing. */
-form > label[for] + input, form > label[for] + textarea { margin-top: -0.65rem; }
+form > label[for] + input, form > label[for] + textarea { margin-top: calc(var(--space) * -1.3); }
 form > .hint.field-hint { margin: -0.65rem 0 0; }
 .rows h2.name { margin: 0; letter-spacing: 0; line-height: 1.2; }
 .public .tally { margin: 0.75rem 0 0; }
 .rows .meta.why a { color: inherit; text-decoration-color: currentColor; font-weight: 550; }
 #add { scroll-margin-top: 1rem; }
 fieldset.apps, fieldset.models { display: grid; gap: 0; margin: 0; padding: 0; border: 0; min-width: 0; }
-fieldset.apps legend, fieldset.models legend { padding: 0; margin-bottom: 0.25rem; font-weight: 550; font-size: 15px; }
+fieldset.apps legend, fieldset.models legend { padding: 0; margin-bottom: 0.25rem; font-weight: 550; font-size: var(--t15); }
 label.check {
-  display: flex; align-items: center; gap: 0.65rem; min-height: 44px;
+  display: flex; align-items: center; gap: 0.65rem; min-height: var(--control);
   font-weight: 400; cursor: pointer;
 }
 label.check input {
@@ -725,11 +785,11 @@ label.check input {
 .top > .smark { align-self: center; }
 .ai .kind, .mail .kind { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--rule); scroll-margin-top: 1rem; }
 .ai .model, .mail .model { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; margin: 0.5rem 0 0; }
-.ai .model code, .mail .model code { font-size: 17px; overflow-wrap: anywhere; }
+.ai .model code, .mail .model code { font-size: var(--t17); overflow-wrap: anywhere; }
 /* Who serves it, beside the model: a name, not a state, so not uppercase. */
-.ai .model .tag, .mail .model .tag { font-size: 12px; font-weight: 550; letter-spacing: 0; text-transform: none; }
+.ai .model .tag, .mail .model .tag { font-size: var(--t12); font-weight: 550; letter-spacing: 0; text-transform: none; }
 .ai .meta, .mail .meta { display: block; margin: 0.35rem 0 0; }
-.ai .kind > .error, .mail .kind > .error { margin-top: 0.5rem; font-size: 14px; font-weight: 400; }
+.ai .kind > .error, .mail .kind > .error { margin-top: 0.5rem; font-size: var(--t14); font-weight: 400; }
 .ai .kind > .error a, .mail .kind > .error a { font-weight: 550; }
 .ai .error a, .mail .error a { color: inherit; text-decoration-color: currentColor; }
 /* Every control in the row is a pill, the same height, on one centre line. */
@@ -746,8 +806,8 @@ label.check input {
    line pointing at where its key goes. */
 .ai .source, .ai .source-off { border-top: 1px solid var(--rule); }
 .ai .source > summary {
-  display: flex; align-items: center; gap: 0.5rem; min-height: 44px;
-  font-size: 15px; font-weight: 600; list-style: none; cursor: pointer;
+  display: flex; align-items: center; gap: 0.5rem; min-height: var(--control);
+  font-size: var(--t15); font-weight: 600; list-style: none; cursor: pointer;
 }
 .ai .source > summary::-webkit-details-marker { display: none; }
 .ai .source > summary .hint { font-weight: 400; }
@@ -760,10 +820,10 @@ label.check input {
 .ai .source > form { margin: 0.25rem 0 1rem; justify-items: start; }
 .ai .source > .hint { margin: 0 0 0.5rem; }
 .ai .source-off {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; min-height: 44px; margin: 0;
-  font-size: 15px; font-weight: 600;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; min-height: var(--control); margin: 0;
+  font-size: var(--t15); font-weight: 600;
 }
-.ai .source-off a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 400; color: var(--beam); }
+.ai .source-off a { display: inline-flex; align-items: center; min-height: var(--control); font-size: var(--t14); font-weight: 400; color: var(--beam); }
 .ai label.check > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; overflow-wrap: anywhere; }
 .ai .confirm form, .mail .confirm form { max-width: 34rem; }
 .ai .confirm form > label, .mail .confirm form > label { width: 100%; }
@@ -773,39 +833,39 @@ label.check input {
 .ai .device { align-items: flex-start; scroll-margin-top: 1rem; }
 .ai .device .body { flex: 1 1 12rem; gap: 2px; }
 .ai .device .top { margin: 0; }
-.ai .device-meta .addr { color: var(--dim); font-size: 12px; }
-.ai .device-meta code { font-size: 12px; }
+.ai .device-meta .addr { color: var(--dim); font-size: var(--t12); }
+.ai .device-meta code { font-size: var(--t12); }
 /* "secret openai-api-key" wraps as one, never with its name on the next line. */
 .whole { white-space: nowrap; }
-.ai .device .notice, .ai .device .error { margin-top: 0.4rem; font-size: 14px; }
+.ai .device .notice, .ai .device .error { margin-top: 0.4rem; font-size: var(--t14); }
 .ai .device > .confirm:not([open]) { margin-top: 0.15rem; }
 .ai .device .pill { border-color: var(--field-edge); }
 .ai .device .pill:hover, .ai .device .confirm[open] > .pill { border-color: var(--beam); }
 /* The provider a chosen model is waiting on says so, and is marked when a
    model's "add its key" link lands on it. */
-.ai .device-why { margin: 0.2rem 0 0; font-size: 14px; color: var(--down-ink); }
+.ai .device-why { margin: 0.2rem 0 0; font-size: var(--t14); color: var(--down-ink); }
 .ai .device:has(> .confirm:target) .device-name { text-decoration: underline; text-decoration-color: var(--beam); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .ai .panel > .hint { margin: 0.4rem 0 0; }
 /* How apps call these: reference, read once, so it stays folded. */
-.ref > summary { display: flex; align-items: center; min-height: 44px; list-style: none; cursor: pointer; }
+.ref > summary { display: flex; align-items: center; min-height: var(--control); list-style: none; cursor: pointer; }
 .ref > summary::-webkit-details-marker { display: none; }
 /* A folded section keeps a real heading, outside its summary so readers
    list it; it's laid over the summary's line, which carries what's folded
    in a few words and the chevron at the end. A tap on the heading falls
    through to the summary. */
 .fold { position: relative; }
-.fold > h2 { position: absolute; top: 0.5rem; left: 0; line-height: 44px; pointer-events: none; }
+.fold > h2 { position: absolute; top: 0.5rem; left: 0; line-height: var(--control); pointer-events: none; }
 .fold .ref > summary { justify-content: flex-end; }
 .fold .ref > summary::after { margin-left: 0.6rem; }
-.ref > summary .count { font-size: 14px; color: var(--dim); text-align: right; }
+.ref > summary .count { font-size: var(--t14); color: var(--dim); text-align: right; }
 /* Folded sections are a heading line each, so they sit closer together. */
 .page .panel.fold { margin-top: 1rem; padding-top: 0.5rem; }
 .ref[open] { padding-bottom: 0.5rem; }
 .ref > .hint { margin: 0.6rem 0 0; }
 /* Reference read once, in the hint's voice wherever it's folded. */
-.ref .set-list p { margin: 0; font-size: 14px; color: var(--dim); }
+.ref .set-list p { margin: 0; font-size: var(--t14); color: var(--dim); }
 .ai .calls { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
-.ai .calls li { display: grid; gap: 2px; font-size: 14px; color: var(--dim); }
+.ai .calls li { display: grid; gap: 2px; font-size: var(--t14); color: var(--dim); }
 .ai .calls .cmd { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   .ai .source > summary::after, .ref > summary::after { transition: none; }
@@ -822,17 +882,17 @@ label.check input {
 .act-list + .app-set { margin-top: 0.75rem; }
 .setting { border-bottom: 1px solid var(--rule); }
 .setting > summary {
-  display: flex; align-items: center; gap: 0.5rem; min-height: 44px;
+  display: flex; align-items: center; gap: 0.5rem; min-height: var(--control);
   list-style: none; cursor: pointer;
 }
 .setting > summary::-webkit-details-marker { display: none; }
-.setting > summary .set-name { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 15px; font-weight: 600; }
+.setting > summary .set-name { display: inline-flex; align-items: center; gap: 0.5rem; font-size: var(--t15); font-weight: 600; }
 /* An app's own setting carries its admin page's glyph from the foot. */
 .setting[id^="set-public-"] .set-name::before { --glyph: var(--g-globe); }
 .setting[id^="set-secrets-"] .set-name::before { --glyph: var(--g-key); }
 .setting[id^="set-ai-"] .set-name::before { --glyph: var(--g-spark); }
 .setting[id^="set-mail-"] .set-name::before { --glyph: var(--g-mail); }
-.setting > summary .count { margin-left: auto; font-size: 14px; color: var(--dim); text-align: right; }
+.setting > summary .count { margin-left: auto; font-size: var(--t14); color: var(--dim); text-align: right; }
 .setting > summary .count.why { color: var(--down-ink); }
 .setting > summary::after {
   content: ""; flex: none; width: 6px; height: 6px; margin: -3px 0.25rem 0 0.6rem;
@@ -843,21 +903,21 @@ label.check input {
 .setting > summary:hover .set-name, .setting[open] > summary .set-name { color: var(--porcelain); }
 .set-body { display: grid; gap: 0.4rem; padding: 0.15rem 0 1rem; }
 .set-body > p { margin: 0; }
-.set-body .meta { display: block; font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
+.set-body .meta { display: block; font-size: var(--t14); color: var(--dim); overflow-wrap: anywhere; }
 .set-body .meta.why { color: var(--down-ink); }
 .set-body > form { margin-top: 0.6rem; justify-items: start; max-width: 34rem; }
 .set-body > form > label, .set-body > form > input, .set-body > form > textarea { width: 100%; }
 .set-body > form.undo { margin-top: 0.25rem; }
-.set-body .error, .set-body .notice { margin: 0 0 0.25rem; font-size: 14px; }
+.set-body .error, .set-body .notice { margin: 0 0 0.25rem; font-size: var(--t14); }
 .set-body .urls { list-style: none; margin: 0.15rem 0 0; padding: 0; display: grid; gap: 4px; justify-items: start; }
 .set-body .urls .cmd { display: inline-block; max-width: 100%; margin-top: 0; overflow-wrap: anywhere; }
-.set-sub { margin: 0.75rem 0 0; font-size: 14px; font-weight: 550; color: var(--porcelain); }
+.set-sub { margin: 0.75rem 0 0; font-size: var(--t14); font-weight: 550; color: var(--porcelain); }
 .set-sub a { color: var(--beam); }
 .set-list, .set-shared { list-style: none; margin: 0; padding: 0; }
 .set-list > li { display: grid; gap: 2px; padding: 0.6rem 0; }
 .set-list > li + li { border-top: 1px solid var(--rule); }
 .set-item { margin: 0; }
-.set-item code { font-size: 14px; overflow-wrap: anywhere; }
+.set-item code { font-size: var(--t14); overflow-wrap: anywhere; }
 /* Mail: an address and its note on lines of their own, and a feed link that
    wraps rather than pushing the panel sideways, selected whole in one tap. */
 .mail-routes .set-item + .hint { margin: 0.15rem 0 0; }
@@ -866,9 +926,9 @@ label.check input {
 /* The hint sits under its checkbox's words, not under its 44px target. */
 .set-body > form > label.check + .field-hint { margin-top: -1rem; }
 .set-list .row-acts { margin-top: 0.4rem; }
-.set-shared { display: grid; gap: 0.25rem; margin-top: 0.3rem; font-size: 14px; }
+.set-shared { display: grid; gap: 0.25rem; margin-top: 0.3rem; font-size: var(--t14); }
 .set-shared li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.4rem; min-height: 28px; }
-.set-shared code { font-size: 13px; }
+.set-shared code { font-size: var(--t13); }
 .set-shared a.hint { display: inline-flex; align-items: center; min-height: 28px; color: var(--dim); text-decoration-color: var(--rule); }
 .set-body > .set-add { justify-self: start; margin-top: 0.5rem; }
 .set-body > .set-add[open] { justify-self: stretch; }
@@ -888,13 +948,13 @@ label.check input {
 .mail-apps { list-style: none; margin: 0.5rem 0 0; padding: 0; }
 .mail-apps li + li { border-top: 1px solid var(--rule); }
 .mail-apps a {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; min-height: 44px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; min-height: var(--control);
   color: var(--porcelain); text-decoration: none;
 }
 .mail-apps a:hover .mail-app { text-decoration-thickness: 2px; }
 /* Underlined at rest: on a phone there is no hover to say these open. */
 .mail-apps .mail-app { font-weight: 550; text-decoration: underline; text-decoration-color: var(--beam); text-underline-offset: 3px; }
-.mail-apps .tag { font-size: 12px; font-weight: 550; letter-spacing: 0; text-transform: none; }
+.mail-apps .tag { font-size: var(--t12); font-weight: 550; letter-spacing: 0; text-transform: none; }
 
 /* Logs: two filters and Show on one row, the rest folded beneath, so the
    lines start in the first screen; then the lines, monospaced, each
@@ -906,7 +966,7 @@ label.check input {
 }
 .log-filter select {
   font: inherit; color: var(--porcelain); background: var(--night);
-  min-height: 46px; padding: 0.6rem 0.75rem;
+  min-height: var(--field); padding: calc(var(--space) * 0.75) 0.75rem;
   border: 1px solid var(--field-edge); border-radius: var(--radius);
 }
 .log-filter select:hover { border-color: var(--beam); }
@@ -915,8 +975,8 @@ label.check input {
 /* Spanning the row, the folded filters mustn't widen Show's column. */
 .log-more { grid-column: 1 / -1; margin-top: -0.25rem; width: 0; min-width: 100%; }
 .log-more > summary {
-  display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px;
-  font-size: 14px; color: var(--dim); list-style: none; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--control);
+  font-size: var(--t14); color: var(--dim); list-style: none; cursor: pointer;
 }
 .log-more > summary::-webkit-details-marker { display: none; }
 .log-more > summary::after {
@@ -933,7 +993,7 @@ label.check input {
    a time field needs a row of its own to show its whole date there. */
 .log-filter.sourced .log-source { grid-column: 1 / -1; }
 .log-more-fields .log-time { grid-column: 1 / -1; }
-.log-follow { grid-column: 1 / -1; margin-top: -0.5rem; font-size: 14px; }
+.log-follow { grid-column: 1 / -1; margin-top: -0.5rem; font-size: var(--t14); }
 .log-follow[hidden] { display: none; }
 /* A request's id is a way to every line it left, reached like the small
    links below. */
@@ -955,18 +1015,18 @@ label.check input {
 .log-foot a[href="#filters"]::before { --glyph: var(--g-filter); }
 .log-lines { list-style: none; margin: 0.6rem 0 0; padding: 0; }
 .log-line { padding: 0.4rem 0; border-top: 1px solid var(--rule); }
-.log-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; font-size: 12px; color: var(--dim); }
+.log-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; font-size: var(--t12); color: var(--dim); }
 .log-meta time, .log-stream { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .log-svc { color: var(--porcelain); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .log-msg, .log-fields {
   margin: 0.15rem 0 0; font-family: var(--mono);
-  font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: var(--t13); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.log-fields { color: var(--dim); font-size: 12px; }
+.log-fields { color: var(--dim); font-size: var(--t12); }
 /* A level is a word beside the line, not a status: no capitals, and only
    an error spends red, on its tag. A warning is louder than info by ink
    and outline alone, since amber is the lamp's. */
-.log-meta .tag.lv { font-size: 12px; font-weight: 550; letter-spacing: 0; text-transform: none; padding: 0 5px; line-height: 1.45; }
+.log-meta .tag.lv { font-size: var(--t12); font-weight: 550; letter-spacing: 0; text-transform: none; padding: 0 5px; line-height: 1.45; }
 .lv-warn .tag.lv { color: var(--porcelain); border-color: var(--field-edge); }
 .lv-error .tag.lv { color: var(--down-ink); border-color: color-mix(in srgb, var(--down-ink) 60%, transparent); }
 .log-stream { color: var(--dim); }
@@ -1003,7 +1063,7 @@ label.check input {
 /* Notifications on the account page: which of its states shows is the
    script's to choose, so nothing in it may override [hidden]. */
 #notify [hidden] { display: none !important; }
-#notify h3 { margin: 1.5rem 0 0.5rem; font-size: 15px; font-weight: 550; }
+#notify h3 { margin: 1.5rem 0 0.5rem; font-size: var(--t15); font-weight: 550; }
 #notify .devices + form { margin-top: 0.75rem; }
 #notify fieldset.apps + button { margin-top: 0.75rem; }
 
@@ -1013,26 +1073,37 @@ label.check input {
    line in the accent with the focus colour as its lamp, and ink. */
 .places a[href="/theme"] { --glyph: var(--g-theme); }
 .theme-page fieldset.models { margin-top: 0.5rem; }
-.theme-page label.check { align-items: center; padding: 0.35rem 0; }
+.theme-page label.check { align-items: center; padding: calc(var(--space) * 0.7) 0; }
 .theme-text { display: grid; gap: 0.1rem; min-width: 0; }
-.theme-name { font-weight: 650; font-size: 17px; }
-.theme-text .meta { font-size: 14px; color: var(--dim); font-weight: 400; }
+.theme-name { font-weight: 650; font-size: var(--t17); }
+.theme-text .meta { display: block; font-size: var(--t14); color: var(--dim); font-weight: 400; } /* the density reads on in the sentence */
 .sw-pair { flex: none; display: flex; gap: 4px; }
+/* Drawn in --sw-u, a pixel under night, so a compact size shrinks the
+   swatch with its row instead of leaving the theme list taller than the
+   others. */
 .sw {
-  position: relative; width: 52px; height: 40px; overflow: hidden;
+  --sw-u: calc(var(--space) / 8);
+  position: relative; width: round(calc(var(--sw-u) * 52), 1px); height: round(calc(var(--sw-u) * 40), 1px); overflow: hidden;
   background: var(--sw-bg); border: 1px solid var(--sw-rule);
   border-radius: min(var(--sw-radius), 8px);
 }
 .sw-line {
-  position: absolute; left: 9px; top: 7px; bottom: 0; width: 4px;
+  position: absolute; left: round(calc(var(--sw-u) * 9), 1px); top: round(calc(var(--sw-u) * 7), 1px); bottom: 0; width: round(calc(var(--sw-u) * 4), 1px);
   background: var(--sw-accent);
 }
 .sw-line::before {
-  content: ""; position: absolute; left: -3px; top: -3px; width: 10px; height: 10px;
+  content: ""; position: absolute; left: -3px; top: -3px; width: calc(100% + 6px); aspect-ratio: 1;
   border-radius: 50%; background: var(--sw-focus);
 }
 .sw-aa {
-  position: absolute; left: 20px; top: 9px; color: var(--sw-text);
-  font: 650 15px/1 var(--sw-font-sans);
+  position: absolute; left: round(calc(var(--sw-u) * 20), 1px); top: round(calc(var(--sw-u) * 9), 1px); color: var(--sw-text);
+  font: 650 max(12px, round(calc(var(--sw-u) * 15), 1px))/1 var(--sw-font-sans);
 }
 .theme-page .panel form { margin-top: 0.75rem; }
+
+/* A field under 16px makes iOS Safari zoom the page in when it's focused,
+   so on a touch screen none is smaller. Last, and as specific as the
+   portal's own field rules, so it wins over every one of them. */
+@media (pointer: coarse) {
+  :root input, :root textarea, :root select { font-size: max(1rem, 1em); }
+}
