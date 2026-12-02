@@ -52,6 +52,8 @@ func (m Model) body(w, h int) []string {
 		return m.tokensBody(w, h)
 	case m.view == viewMail:
 		return m.mailBody(w, h)
+	case m.view == viewBus:
+		return m.busBody(w, h)
 	case m.view == viewLogs:
 		return full(m.logViewTitle(), m.logViewLines(h-2), "")
 	case m.view == viewUsers:

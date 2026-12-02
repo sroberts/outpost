@@ -1595,3 +1595,156 @@ the viewer doesn't have falls back down its list.
 `mode` is `auto` (follow the viewer's device), `light` or `dark`. A native
 or terminal client following its own platform's appearance takes the
 rendition that matches when the mode is `auto`, and the named one otherwise.
+
+---
+
+## 19. Using the event bus
+
+Outpost embeds a NATS server with JetStream so apps can publish and react to
+durable app-to-app events without running an extra broker. Events use the
+CloudEvents 1.0 JSON structured envelope, retain for 7 days, and move to a
+dead-letter stream (`outpost.dlq.<app>`) after 5 failed deliveries.
+
+### 1. Declare in the manifest
+
+Declare the events your app publishes (relative to `outpost.<app>.`) and the
+full subjects it subscribes to in `services/<app>.toml`:
+
+```toml
+[bus]
+publishes = [
+  "workout.moved",
+  "workout.created",
+]
+subscribes = [
+  "outpost.span.proposal.accepted",
+  "outpost.span.block.moved",
+]
+```
+
+Outpost validates these declarations on `outpost apply`, provisions one durable
+pull consumer per subscription on stream `OUTPOST`, and mints a NATS
+credentials file granting exactly those rights. Undeclared subscriptions and
+dynamic consumers are rejected by the broker.
+
+### 2. Get connection details
+
+Outpost injects three environment variables into every managed app when the
+bus is running:
+
+```text
+OUTPOST_BUS_URL=nats://127.0.0.1:47904
+OUTPOST_BUS_CREDS=/path/to/creds/<app>.creds
+OUTPOST_APP=<app>
+```
+
+Keep the credentials path private and do not log its contents. When
+`OUTPOST_BUS_URL` is unset, carry on without the event bus.
+
+### 3. Event envelope and subjects
+
+Subjects follow `outpost.<app>.<object>.<action>` (for example
+`outpost.domestique.workout.moved`). Payloads use CloudEvents 1.0 in JSON
+structured mode:
+
+| Field | Use |
+| --- | --- |
+| `specversion` | `"1.0"` |
+| `id` | Unique event ID; consumers deduplicate on it |
+| `source` | Publishing app, for example `outpost/domestique` |
+| `type` | `outpost.<app>.<object>.<action>.<version>`, for example `outpost.domestique.workout.moved.v1` |
+| `time` | RFC 3339 timestamp |
+| `subject` | Object ID the event concerns |
+| `datacontenttype` | `application/json` |
+| `data` | Event payload |
+| `outpostuser` | Extension: Outpost user who owns the event; consumers filter on it |
+
+Schema versions live in the `type` suffix (`.v1`, `.v2`). Breaking changes
+require a new version; publishers emit both versions during migration.
+
+### 4. Publish
+
+```go
+nc, err := nats.Connect(
+    os.Getenv("OUTPOST_BUS_URL"),
+    nats.UserCredentials(os.Getenv("OUTPOST_BUS_CREDS")),
+)
+js, err := jetstream.New(nc)
+
+ev := map[string]any{
+    "specversion":     "1.0",
+    "id":              uuid.NewString(),
+    "source":          "outpost/" + os.Getenv("OUTPOST_APP"),
+    "type":            "outpost.domestique.workout.moved.v1",
+    "time":            time.Now().UTC().Format(time.RFC3339),
+    "subject":         workoutID,
+    "datacontenttype": "application/json",
+    "outpostuser":     userID,
+    "data":            payload,
+}
+body, _ := json.Marshal(ev)
+_, err = js.Publish(ctx, "outpost.domestique.workout.moved", body, jetstream.WithMsgID(ev["id"].(string)))
+```
+
+To send a push notification through the shared notification service (§17) over
+the bus, publish a CloudEvent under `outpost.<app>.notification.created` with
+`outpostuser` set to the recipient username (or `data.to` for multiple users)
+and `data` matching §17's notification JSON (`title`, `body`, `path`, `tag`,
+`urgency`, etc.).
+
+### 5. Subscribe
+
+For each subject in `[bus].subscribes`, Outpost provisions a durable pull
+consumer named `<app>-<subject-without-outpost-prefix>` (with `.` replaced by
+`-`, `*` by `any`, and `>` by `all`). For example, `span` subscribing to
+`outpost.domestique.workout.moved` binds to consumer
+`span-domestique-workout-moved`:
+
+```go
+cons, err := js.Consumer(ctx, "OUTPOST", "span-domestique-workout-moved")
+cc, err := cons.Consume(func(m jetstream.Msg) {
+    var e struct {
+        ID          string          `json:"id"`
+        Type        string          `json:"type"`
+        OutpostUser string          `json:"outpostuser"`
+        Data        json.RawMessage `json:"data"`
+    }
+    if err := json.Unmarshal(m.Data(), &e); err != nil {
+        _ = m.Nak()
+        return
+    }
+    if seen(e.ID) {
+        _ = m.Ack()
+        return
+    }
+    if err := handle(e); err != nil {
+        _ = m.Nak()
+        return
+    }
+    markSeen(e.ID)
+    _ = m.Ack()
+})
+```
+
+### 6. Rules for every client
+
+1. **Deduplicate on CloudEvents `id`:** delivery is at-least-once; record processed IDs in your app's own database.
+2. **Filter on `outpostuser`:** users are not isolated at the subject level; never act on another user's objects.
+3. **Ack only after the side effect commits:** crash or error before committing must result in redelivery.
+4. **Ignore unknown versions:** never crash on a `.v2` or unrecognized `type`.
+5. **Publish only under your own prefix:** Outpost enforces `outpost.<app>.>` in NATS credentials.
+
+### 7. Testing
+
+Go apps can use `github.com/sroberts/outpost/pkg/bustest` to run publish and
+subscribe tests against an in-process JetStream bus with real credentials and
+DLQ routing, without a running Outpost daemon:
+
+```go
+b := bustest.Start(t,
+    bustest.App{Name: "domestique", Publishes: []string{"workout.moved"}},
+    bustest.App{Name: "span", Subscribes: []string{"outpost.domestique.workout.moved"}},
+)
+_, domJS := b.Connect(t, "domestique")
+_, spanJS := b.Connect(t, "span")
+```

@@ -78,7 +78,7 @@ type rpcResponse struct {
 func (g *Gateway) serveOwnMCP(rw http.ResponseWriter, r *http.Request) {
 	w := &jsonErrors{ResponseWriter: rw}
 	apiHeaders(w.Header())
-	if g.logs == nil {
+	if g.logs == nil && g.bus == nil {
 		removeAccessTokens(r.Header)
 		http.Error(w, "not found", http.StatusNotFound)
 		return
@@ -197,7 +197,11 @@ func (g *Gateway) ownMCPCall(ctx context.Context, a logsAccess, req rpcRequest) 
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": ownMCPTools()}, nil
+		tools := ownMCPTools()
+		if g.bus != nil {
+			tools = append(tools, ownMCPBusTools()...)
+		}
+		return map[string]any{"tools": tools}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -217,6 +221,9 @@ func (g *Gateway) ownMCPCall(ctx context.Context, a logsAccess, req rpcRequest) 
 			return g.toolReadLogs(ctx, a, args, false)
 		case "recent_errors":
 			return g.toolReadLogs(ctx, a, args, true)
+		}
+		if res, rpcErr, handled := g.ownMCPBusCall(ctx, a, p.Name, args); handled {
+			return res, rpcErr
 		}
 		return nil, &rpcError{rpcInvalidParams, "unknown tool: " + p.Name}
 	}

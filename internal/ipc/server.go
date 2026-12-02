@@ -35,6 +35,7 @@ type Server struct {
 	secrets  *secrets.Store
 	ai       gateway.AIModels
 	mail     gateway.Mail
+	bus      BusService
 	exposure gateway.Exposure
 	gateway  GatewayStatus
 	stats    StatsSource
@@ -174,6 +175,10 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 		s.watch(ctx, conn)
 		return
 	}
+	if req.Command == CmdBusTail {
+		s.busTail(ctx, conn, req)
+		return
+	}
 
 	// Now that the command is known, give it its own budget. A flat bound
 	// cancelled a backup of a large storage directory partway through and
@@ -295,6 +300,9 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 
 	case CmdExposureSet, CmdExposureReset, CmdExposureMCP, CmdExposureMCPReset:
 		return s.dispatchExposure(ctx, req)
+
+	case CmdBusStreams, CmdBusEvents, CmdBusConsumers, CmdBusDLQList, CmdBusDLQReplay, CmdBusPublish:
+		return s.dispatchBus(ctx, req)
 
 	case CmdGatewayStatus:
 		if s.gateway == nil {

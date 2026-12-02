@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS mutes (
     service  TEXT NOT NULL,
     PRIMARY KEY (username, service)
 );
+CREATE TABLE IF NOT EXISTS seen_events (
+    id      TEXT PRIMARY KEY,
+    seen_at INTEGER NOT NULL
+);
 `
 
 // Subscription is one device's subscription, as a browser made it. Keys are
@@ -272,4 +276,25 @@ func (s *store) setMuted(username, service string, muted bool) error {
 		_, err = s.db.Exec(`DELETE FROM mutes WHERE username = ? AND service = ?`, username, service)
 	}
 	return err
+}
+
+// hasSeenEvent reports whether a CloudEvents id was already delivered.
+func (s *store) hasSeenEvent(id string) (bool, error) {
+	var found int
+	err := s.db.QueryRow(`SELECT 1 FROM seen_events WHERE id = ?`, id).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// markEventSeen records a CloudEvents id and prunes entries older than 14 days.
+func (s *store) markEventSeen(id string) error {
+	now := s.now().Unix()
+	if _, err := s.db.Exec(`INSERT OR IGNORE INTO seen_events (id, seen_at) VALUES (?, ?)`, id, now); err != nil {
+		return err
+	}
+	cutoff := s.now().Add(-14 * 24 * time.Hour).Unix()
+	_, _ = s.db.Exec(`DELETE FROM seen_events WHERE seen_at < ?`, cutoff) // best-effort retention cleanup
+	return nil
 }

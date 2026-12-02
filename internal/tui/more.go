@@ -39,6 +39,8 @@ func (m Model) enterCmd() tea.Cmd {
 		return m.fetchTokens()
 	case viewMail:
 		return m.fetchMail()
+	case viewBus:
+		return m.fetchBus()
 	}
 	return nil
 }
@@ -47,7 +49,7 @@ func (m Model) enterCmd() tea.Cmd {
 // logs view keeps its own, faster, clock.
 func (m Model) refreshMore() tea.Cmd {
 	switch m.view {
-	case viewOverview, viewSecrets, viewTokens, viewMail:
+	case viewOverview, viewSecrets, viewTokens, viewMail, viewBus:
 		return m.enterCmd()
 	}
 	return nil
@@ -64,6 +66,14 @@ func (m Model) updateMore(msg tea.Msg) (Model, tea.Cmd, bool) {
 		return m.updateOverview(msg), nil, true
 	case mailMsg:
 		return m.updateMail(msg), nil, true
+	case busMsg:
+		return m.updateBus(msg), nil, true
+	case busTailStartMsg:
+		next, cmd := m.updateBusTailStart(msg)
+		return next, cmd, true
+	case busTailEventMsg:
+		next, cmd := m.updateBusTailEvent(msg)
+		return next, cmd, true
 	case secretsMsg:
 		m.mg.secrets, m.mg.secretsErr = msg.list, msg.err
 		if m.mg.secrets == nil && msg.err == nil {
@@ -128,6 +138,8 @@ func (m Model) handleMoreKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 		return m.handleManageKey(msg)
 	case viewMail:
 		return m.handleMailKey(msg)
+	case viewBus:
+		return m.handleBusKey(msg)
 	case viewUsers:
 		id := map[string]string{"a": "user-add", "p": "user-passwd", "g": "user-groups", "A": "user-admin",
 			"t": "user-tailnet", "X": "user-rm", "n": "token-create"}[k]
@@ -187,6 +199,8 @@ func (m Model) moreHelp(key func(k, what string) string, sep string) string {
 		return join(key("n", "set"), key("b", "give"), key("u", "take"), key("d", "delete"), key("tab", "views"), key(":", "commands"), key("q", "quit"))
 	case viewMail:
 		return m.mailHelp(key, sep)
+	case viewBus:
+		return m.busHelp(key, sep)
 	case viewTokens:
 		return join(key("n", "create"), key("d", "revoke"), key("tab", "views"), key(":", "commands"), key("q", "quit"))
 	}

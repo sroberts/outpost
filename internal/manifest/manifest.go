@@ -65,6 +65,10 @@ type Service struct {
 	// tailnet login belongs to an Outpost user allowed this app; see tcp.go.
 	TCP map[string]int `toml:"tcp"`
 
+	// Bus declares the event bus subjects this service publishes and subscribes
+	// to; Outpost mints per-app NATS credentials granting exactly those rights.
+	Bus Bus `toml:"bus"`
+
 	// root is the Outpost home that a relative storage path resolves against.
 	// Unexported so TOML cannot set it: it comes from where the manifest was
 	// loaded, never from the manifest's own contents.
@@ -195,6 +199,7 @@ func (s *Service) validateWith(opts Options) []error {
 	errs = append(errs, s.validateMCPFunnel(opts)...)
 	errs = append(errs, s.validateCatalog()...)
 	errs = append(errs, s.validateTCP(opts)...)
+	errs = append(errs, s.validateBus()...)
 
 	return errs
 }

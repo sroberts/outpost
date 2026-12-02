@@ -19,6 +19,7 @@ import (
 	"github.com/sroberts/outpost/internal/applog"
 	"github.com/sroberts/outpost/internal/auth"
 	"github.com/sroberts/outpost/internal/backup"
+	"github.com/sroberts/outpost/internal/bus"
 	"github.com/sroberts/outpost/internal/gateway"
 	"github.com/sroberts/outpost/internal/mail"
 	"github.com/sroberts/outpost/internal/supervisor"
@@ -100,6 +101,14 @@ const (
 	CmdExposureReset    = "exposure.reset"
 	CmdExposureMCP      = "exposure.mcp"
 	CmdExposureMCPReset = "exposure.mcp-reset"
+
+	CmdBusStreams   = "bus.streams"
+	CmdBusEvents    = "bus.events"
+	CmdBusTail      = "bus.tail"
+	CmdBusConsumers = "bus.consumers"
+	CmdBusDLQList   = "bus.dlq.list"
+	CmdBusDLQReplay = "bus.dlq.replay"
+	CmdBusPublish   = "bus.publish"
 )
 
 // Timeouts. Most commands are near-instant queries against the supervisor's
@@ -154,6 +163,8 @@ type Request struct {
 	Mail *MailRequest `json:"mail,omitempty"`
 	// Exposure carries the exposure.* commands' arguments.
 	Exposure *ExposureRequest `json:"exposure,omitempty"`
+	// Bus carries the bus.* commands' arguments.
+	Bus *BusRequest `json:"bus,omitempty"`
 }
 
 // UserRequest is the argument to a user.* command. Password is in clear: it
@@ -290,6 +301,14 @@ type Response struct {
 	// Mail is mail.status's result; MailRoute the address mail.alias-add made.
 	Mail      *MailOverview `json:"mail,omitempty"`
 	MailRoute *mail.Route   `json:"mail_route,omitempty"`
+	// Bus fields carry bus.* results.
+	BusOverview  *bus.Overview      `json:"bus_overview,omitempty"`
+	BusEvents    []bus.EventRecord  `json:"bus_events,omitempty"`
+	BusEvent     *bus.EventRecord   `json:"bus_event,omitempty"`
+	BusConsumers []bus.ConsumerInfo `json:"bus_consumers,omitempty"`
+	BusDLQ       []bus.DLQEntry     `json:"bus_dlq,omitempty"`
+	BusReplay    *bus.ReplayResult  `json:"bus_replay,omitempty"`
+	BusPublish   *bus.PublishResult `json:"bus_publish,omitempty"`
 }
 
 // errorResponse builds a failure reply.

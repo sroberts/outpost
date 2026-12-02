@@ -36,9 +36,10 @@ const (
 	viewTokens
 	viewLogs
 	viewMail
+	viewBus
 )
 
-var viewNames = []string{"Services", "Users", "Gateway", "AI", "Overview", "Secrets", "Tokens", "Logs", "Mail"}
+var viewNames = []string{"Services", "Users", "Gateway", "AI", "Overview", "Secrets", "Tokens", "Logs", "Mail", "Bus"}
 
 // views are the views this client can show, in tab order. Each beyond the
 // first three needs the part of the API it draws on, so a client without it
@@ -64,6 +65,9 @@ func (m Model) views() []view {
 	}
 	if _, ok := m.mailOps(); ok {
 		v = append(v, viewMail)
+	}
+	if _, ok := m.busOps(); ok {
+		v = append(v, viewBus)
 	}
 	return v
 }

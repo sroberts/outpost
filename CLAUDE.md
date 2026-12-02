@@ -70,7 +70,8 @@ own child process) · `backup` (tar.gz) · `autostart` (launchd/systemd units) �
 `auth` (users, argon2id hashes, sessions, signing keys in `auth.db`; no HTTP) ·
 `gateway` (the login front door: host routing, the reverse proxy, sessions over
 HTTP, the admin's update page, which runs `outpost update`'s own code through
-the `Updates` interface) · `config` · `tsdetect` (asks the system `tailscale` CLI whether Tailscale
+the `Updates` interface) · `bus` (embedded NATS/JetStream event bus, CloudEvents
+1.0, per-app JWT creds, durable consumers, DLQ router; `pkg/bustest` for apps) · `config` · `tsdetect` (asks the system `tailscale` CLI whether Tailscale
 is running; never links Tailscale's client library) · `tui` · `version` (the
 build identity `make build` stamps).
 

@@ -1,0 +1,112 @@
+package push
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/sroberts/outpost/internal/bus"
+)
+
+type testBusGate struct{}
+
+func (testBusGate) MayReceive(string, string) bool          { return true }
+func (testBusGate) SignIns(string) (map[string]bool, error) { return map[string]bool{"s1": true}, nil }
+func (testBusGate) Navigate(service, path string) string {
+	return "https://portal.example/.outpost/push/open?app=" + service + "&path=" + path
+}
+
+func TestPush_BusSubscriberDeliversAndDedupes(t *testing.T) {
+	var hits atomic.Int32
+	ps := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer ps.Close()
+
+	svc, err := Open(Options{
+		Path:    filepath.Join(t.TempDir(), "push.db"),
+		Listen:  "127.0.0.1:47903",
+		Subject: "mailto:ops@example.com",
+		Logf:    t.Logf,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	svc.allow = func(*url.URL) (string, bool) { return "test", true }
+	svc.SetGate(testBusGate{})
+
+	// Generate a valid P-256 subscription keypair for testing.
+	k, err := newVAPIDKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p256 := k.public()
+	auth := base64.RawURLEncoding.EncodeToString(make([]byte, 16))
+	if err := svc.Subscribe("alice", "s1", ps.URL+"/sub/1", p256, auth, "test-agent"); err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := bus.Open(bus.Options{
+		DataDir: t.TempDir(),
+		Listen:  "127.0.0.1:0",
+		AckWait: 2 * time.Second,
+		Logf:    t.Logf,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.Run(ctx)
+	go func() { _ = svc.RunBus(ctx, b) }()
+
+	// Wait briefly for the subscriber to bind.
+	time.Sleep(100 * time.Millisecond)
+
+	// Publish a notification event on the bus.
+	ev := bus.Event{
+		SpecVersion:     "1.0",
+		ID:              "notif-evt-1",
+		Source:          "outpost/domestique",
+		Type:            "outpost.domestique.notification.created.v1",
+		Time:            time.Now().UTC(),
+		DataContentType: "application/json",
+		OutpostUser:     "alice",
+		Data:            json.RawMessage(`{"title":"Workout moved","body":"Moved to Tuesday","path":"/workouts/1"}`),
+	}
+	raw, err := json.Marshal(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Publish twice with different Nats-Msg-Ids to prove consumer-side CloudEvents id dedupe!
+	if _, err := b.JetStream().Publish(ctx, "outpost.domestique.notification.created", raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.JetStream().Publish(ctx, "outpost.domestique.notification.created", raw); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		if hits.Load() >= 1 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	// Allow a short window to verify the duplicate is NOT delivered a second time.
+	time.Sleep(250 * time.Millisecond)
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("push service received %d deliveries, want exactly 1 (deduped)", got)
+	}
+}

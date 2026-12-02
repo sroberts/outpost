@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sroberts/outpost/internal/ai"
+	"github.com/sroberts/outpost/internal/bus"
 	"github.com/sroberts/outpost/internal/config"
 	"github.com/sroberts/outpost/internal/mail"
 	"github.com/sroberts/outpost/internal/push"
@@ -28,6 +29,7 @@ type withAI struct {
 	ai      *ai.Service
 	mail    *mail.Service // nil leaves mail out
 	push    *push.Service // nil leaves notifications out
+	bus     *bus.Service  // nil leaves event bus out
 }
 
 func (w withAI) Resolve(service string) (map[string]string, string) {
@@ -54,6 +56,13 @@ func (w withAI) Resolve(service string) (map[string]string, string) {
 			out[k] = v
 		}
 		rev += "|" + pushRev
+	}
+	if w.bus != nil {
+		busVars, busRev := w.bus.Resolve(service)
+		for k, v := range busVars {
+			out[k] = v
+		}
+		rev += "|" + busRev
 	}
 	return out, rev
 }

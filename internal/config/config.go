@@ -32,6 +32,9 @@ type Config struct {
 	// Push is how notifications reach people's devices. Left out of
 	// Fingerprint's JSON in the same way as AI.
 	Push Push `toml:"push" json:"-"`
+	// Bus is the embedded NATS/JetStream event bus. Left out of Fingerprint's
+	// JSON in the same way as AI.
+	Bus Bus `toml:"bus" json:"-"`
 	// Log is how the daemon writes its own log. Left out of Fingerprint's
 	// JSON in the same way as AI.
 	Log Log `toml:"log" json:"-"`
@@ -119,6 +122,9 @@ func (c Config) Validate() error {
 	if err := c.Push.validate(); err != nil {
 		return fmt.Errorf("push: %w", err)
 	}
+	if err := c.Bus.validate(); err != nil {
+		return fmt.Errorf("bus: %w", err)
+	}
 	if err := c.Log.validate(); err != nil {
 		return fmt.Errorf("log: %w", err)
 	}
@@ -189,6 +195,7 @@ func (c Config) Render() string {
 	b.WriteString("\n")
 	c.Mail.render(&b)
 	c.Push.render(&b)
+	c.Bus.render(&b)
 	c.Theme.render(&b)
 	return b.String()
 }
@@ -241,6 +248,13 @@ func (c Config) Fingerprint() string {
 			return "" // can't happen: Push is plain data
 		}
 		body = append(append(body, "push"...), more...)
+	}
+	if c.Bus != (Bus{}) {
+		more, err := json.Marshal(c.Bus)
+		if err != nil {
+			return "" // can't happen: Bus is plain data
+		}
+		body = append(append(body, "bus"...), more...)
 	}
 	// The gateway resolves the theme when it starts, so a daemon running
 	// with another one is stale.

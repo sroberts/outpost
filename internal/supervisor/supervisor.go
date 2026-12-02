@@ -89,6 +89,10 @@ type Options struct {
 	// Exposure, when set, is what the portal has set about each service's
 	// funnel and public_paths, which wins over the manifest's.
 	Exposure Exposure
+	// OnApply, when set, runs after manifests are successfully loaded and
+	// validated (both on Apply and on reload), so subsystems such as the event
+	// bus can reconcile per-app credentials and consumers.
+	OnApply func(ctx context.Context, services []*manifest.Service) error
 	// Now is injectable so tests can control backoff without sleeping.
 	Now func() time.Time
 	// Logf receives operator-facing progress lines; defaults to discarding.
@@ -139,6 +143,7 @@ type Supervisor struct {
 	manifestOpts manifest.Options
 	secrets      Secrets
 	exposure     Exposure
+	onApply      func(ctx context.Context, services []*manifest.Service) error
 	// fromManifest is, for each service the portal overrides, what its
 	// manifest says instead. Reconcile-loop goroutine only.
 	fromManifest map[string]manifestExposure
@@ -252,6 +257,7 @@ func New(opts Options) (*Supervisor, error) {
 		manifestOpts:        opts.ManifestOptions,
 		secrets:             opts.Secrets,
 		exposure:            opts.Exposure,
+		onApply:             opts.OnApply,
 		fromManifest:        map[string]manifestExposure{},
 		Interval:            opts.Interval,
 		healthFailThreshold: opts.HealthFailThreshold,
@@ -316,6 +322,11 @@ func (s *Supervisor) applyLocked(ctx context.Context) error {
 	s.desired = next
 	s.fromManifest = fromManifest
 	s.fromManifestMCP = fromManifestMCP
+	if s.onApply != nil {
+		if err := s.onApply(ctx, s.servicesLocked()); err != nil {
+			s.lg("err", err).Warnf("outpost: apply hook: %v", err)
+		}
+	}
 	if fp, err := s.manifestFingerprint(); err == nil {
 		s.fingerprint = fp
 	}
@@ -1126,6 +1137,12 @@ func execFingerprint(svc *manifest.Service) string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		fmt.Fprintf(h, "env=%s=%s\x00", k, svc.Env[k])
+	}
+	for _, p := range svc.Bus.Publishes {
+		fmt.Fprintf(h, "bus_pub=%s\x00", p)
+	}
+	for _, sub := range svc.Bus.Subscribes {
+		fmt.Fprintf(h, "bus_sub=%s\x00", sub)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }

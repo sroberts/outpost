@@ -1,0 +1,103 @@
+{{define "body"}}
+{{template "rail" .}}
+<main class="page logs">
+<p class="back"><a href="{{.Home}}">Back to apps</a></p>
+<h1>Event Bus</h1>
+{{with .Bus}}
+<p class="lede">Embedded NATS JetStream bus at <code class="whole">{{.URL}}</code> ({{if .Running}}running{{else}}stopped{{end}}). API endpoints live under <code class="whole">/.outpost/api/bus/</code>.</p>
+{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+{{if .FormError}}<p class="error" role="alert">{{.FormError}}</p>{{end}}
+
+<section>
+<h2>Streams</h2>
+{{if .Streams}}
+<table>
+<thead><tr><th>Stream</th><th>Messages</th><th>Size</th><th>Consumers</th><th>Retention</th><th>Subjects</th></tr></thead>
+<tbody>
+{{range .Streams}}<tr><td><code>{{.Name}}</code></td><td>{{.Messages}}</td><td>{{.Bytes}}</td><td>{{.Consumers}}</td><td>{{.Retention}}</td><td><code>{{.Subjects}}</code></td></tr>
+{{end}}</tbody>
+</table>
+{{else}}<p class="empty">No streams.</p>{{end}}
+</section>
+
+<section>
+<h2>Consumers and lag</h2>
+{{if .Consumers}}
+<table>
+<thead><tr><th>Consumer</th><th>App</th><th>Filter</th><th>Delivered</th><th>Pending (lag)</th><th>Ack pending</th><th>Redelivered</th></tr></thead>
+<tbody>
+{{range .Consumers}}<tr><td><code>{{.Name}}</code></td><td>{{.App}}</td><td><code>{{.Filter}}</code></td><td>{{.Delivered}}</td><td>{{.Pending}}</td><td>{{.AckPending}}</td><td>{{.Redelivered}}</td></tr>
+{{end}}</tbody>
+</table>
+{{else}}<p class="empty">No durable consumers declared yet.</p>{{end}}
+</section>
+
+<section>
+<h2>Browse and tail events</h2>
+<form method="get" action="/bus" class="log-filter">
+<label for="bus-subject">Subject
+<input id="bus-subject" name="subject" type="text" placeholder="outpost.>" value="{{.Subject}}" autocomplete="off" spellcheck="false">
+</label>
+<label for="bus-user">User
+<input id="bus-user" name="user" type="text" placeholder="outpostuser" value="{{.User}}" autocomplete="off" spellcheck="false">
+</label>
+<label for="bus-type">Type
+<input id="bus-type" name="type" type="text" placeholder="outpost.app.obj.act.v1" value="{{.Type}}" autocomplete="off" spellcheck="false">
+</label>
+<label for="bus-q">Containing
+<input id="bus-q" name="q" type="search" value="{{.Contains}}" autocomplete="off" spellcheck="false">
+</label>
+<label for="bus-limit">Limit
+<input id="bus-limit" name="limit" type="number" min="1" max="500" value="{{.Limit}}">
+</label>
+<button type="submit"><span>Search</span></button>
+<label class="check" hidden><input type="checkbox" id="bus-tail" name="tail" value="1" data-tail-url="{{.TailURL}}"{{if .Tail}} checked{{end}}> Tail live events</label>
+</form>
+<ol id="bus-events" class="log-lines">
+{{range .Events}}<li class="log-line">
+<div class="log-meta"><time>{{.When}}</time> <span class="log-svc">{{.Subject}}</span>{{if .User}} <span class="tag">{{.User}}</span>{{end}} <code>#{{.Sequence}}</code></div>
+<p class="log-msg"><code>{{.Type}}</code> · id <code>{{.ID}}</code></p>
+<p class="log-fields"><code>{{.Data}}</code></p>
+</li>
+{{else}}<li class="empty" id="bus-empty">No matching events.</li>{{end}}
+</ol>
+</section>
+
+<section>
+<h2>Dead letters</h2>
+{{if .DLQ}}
+<table>
+<thead><tr><th>App</th><th>Consumer</th><th>Original subject</th><th>Deliveries</th><th>Failed</th><th>Event ID</th><th></th></tr></thead>
+<tbody>
+{{range .DLQ}}<tr><td>{{.App}}</td><td><code>{{.Consumer}}</code></td><td><code>{{.OriginalSubject}}</code></td><td>{{.Deliveries}}</td><td>{{.FailedAt}}</td><td><code>{{.EventID}}</code></td><td><form method="post" action="/bus"><input type="hidden" name="action" value="replay"><input type="hidden" name="id" value="{{.ID}}"><button type="submit"><span>Replay</span></button></form></td></tr>
+{{end}}</tbody>
+</table>
+{{else}}<p class="empty">No dead letters.</p>{{end}}
+</section>
+
+<section>
+<h2>Publish test event</h2>
+<form method="post" action="/bus">
+<input type="hidden" name="action" value="publish">
+<label for="pub-subject">Subject
+<input id="pub-subject" name="pub_subject" type="text" required placeholder="outpost.domestique.workout.moved" value="{{.PubSubject}}" autocomplete="off" spellcheck="false">
+</label>
+<label for="pub-user">Outpost user (optional)
+<input id="pub-user" name="pub_user" type="text" placeholder="alice" value="{{.PubUser}}" autocomplete="off" spellcheck="false">
+</label>
+<label for="pub-type">Type (optional, default &lt;subject&gt;.v1)
+<input id="pub-type" name="pub_type" type="text" value="{{.PubType}}" autocomplete="off" spellcheck="false">
+</label>
+<label for="pub-subject-id">Object ID (optional)
+<input id="pub-subject-id" name="pub_subject_id" type="text" value="{{.PubSubjectID}}" autocomplete="off" spellcheck="false">
+</label>
+<label for="pub-data">Data (JSON)
+<textarea id="pub-data" name="pub_data" rows="3" spellcheck="false">{{.PubData}}</textarea>
+</label>
+<button type="submit"><span>Publish</span></button>
+</form>
+</section>
+{{end}}
+</main>
+{{if .Bus}}<script src="{{.BusJS}}" defer></script>{{end}}
+{{end}}

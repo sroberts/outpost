@@ -402,6 +402,7 @@ start_grace_seconds = 30
 | `mcp_path` | — | Where the service serves MCP (Streamable HTTP). Lets MCP clients with an access token reach it at `https://<portal>/mcp/<name>`; see [MCP clients](#mcp-clients) |
 | `mcp_funnel` | `false` | `true` answers `mcp_path`, and nothing else of the app, from the internet through Tailscale Funnel, for access tokens made with `--internet` for this app. Needs the gateway, a `tailscale_name` and an `mcp_path`. An app's Internet access setting in the portal overrides it; see [Claude's connectors](#claudes-connectors-an-mcp-endpoint-from-the-internet) |
 | `tcp` | — | Tailnet port to loopback port, for protocols that aren't HTTP, such as SSH. Needs a `tailscale_name`; not 80 or 443, and never the service's own `port`; see [Raw TCP forwards](#raw-tcp-forwards) |
+| `[bus]` | — | Event bus declarations (`publishes` relative to `outpost.<app>.`, `subscribes` full `outpost.*` subjects). Outpost mints per-app NATS credentials and durable consumers; see [Event bus](#event-bus) |
 
 `outpost apply` validates the whole set and fails loudly rather than
 half-applying. It checks for duplicate names, ports and Tailscale names,
@@ -566,6 +567,18 @@ outpost expose <service> --mcp on|off|reset
 
 The daemon holds an exposure setting to the manifest's own rules and applies
 it before answering, so a refusal is said at once.
+
+And the embedded event bus:
+
+```
+outpost bus streams              list JetStream streams and bus status
+outpost bus events [subject]     browse and search CloudEvents (--user, --type, --contains, --since, --limit)
+outpost bus tail [subject]       tail live events (default outpost.>)
+outpost bus consumers [stream]   inspect durable consumers and lag
+outpost bus dlq list [--app A]   view dead-lettered events
+outpost bus dlq replay <id>      replay a dead letter back onto the bus
+outpost bus publish <subject>    publish a test CloudEvent (--user, --type, --data)
+```
 
 Passwords are typed at a prompt with no echo, never on the command line, and
 cross only the owner-only control socket. Removing, disabling or demoting the
@@ -1085,8 +1098,11 @@ OUTPOST_PUSH_TOKEN=opush_…        # each app its own
 ```
 
 and sends with `POST $OUTPOST_PUSH_URL/v1/send`, naming users, not devices.
+Apps can also publish CloudEvents under `outpost.<app>.notification.created`
+on the [event bus](#event-bus), which the push service subscribes to with
+deduplication on CloudEvents `id`.
 Only users who can open the app receive its notifications, and an app may send
-300 an hour. `outpost-service-spec.md` §17 has the app's side.
+300 an hour. `outpost-service-spec.md` §17 and §19 have the app's side.
 
 **Setting it up.** Nothing to do when `public_url` is https: push services are
 given it as the contact for this server. With an http portal, give them an
@@ -1101,6 +1117,43 @@ contact = "mailto:you@example.com"
 
 `push.db` holds the key every subscription was made against. Keep it in your
 backups: if it's lost, everyone has to turn notifications on again.
+
+## Event bus
+
+Outpost embeds a NATS server with JetStream so managed apps can exchange
+durable CloudEvents 1.0 messages without running an external broker. Streams
+retain events for 7 days, each declared subscription gets a durable consumer,
+and messages that fail delivery 5 times move to `outpost.dlq.<app>` for
+inspection and replay.
+
+Every app is started with:
+
+```
+OUTPOST_BUS_URL=nats://127.0.0.1:47904
+OUTPOST_BUS_CREDS=~/.outpost/bus/creds/<app>.creds
+OUTPOST_APP=<app>
+```
+
+Each app's `.creds` file lets it publish only under `outpost.<app>.>` and
+consume only from the subjects declared under `[bus]` in its manifest;
+undeclared subscriptions and dynamic consumers are rejected by the broker.
+
+Configure defaults in `~/.outpost/config.toml` if needed:
+
+```toml
+[bus]
+# listen = "127.0.0.1:47904"
+# retention_days = 7
+# max_deliver = 5
+```
+
+Every bus capability — listing streams, browsing/searching events, live
+tailing, inspecting consumers and lag, viewing/replaying dead letters, and
+publishing test events — is available with full parity across the HTTP API
+(`/.outpost/api/bus/*`), CLI (`outpost bus ...`), MCP (`/.outpost/mcp`),
+TUI (`Bus` tab and command palette), and Web UI (`/bus`). Go apps can test
+against an in-process bus via `github.com/sroberts/outpost/pkg/bustest`.
+See `outpost-service-spec.md` §19 and `docs/design/bus.md`.
 
 ## Themes
 
@@ -1613,6 +1666,8 @@ Everything lives under `~/.outpost` (or `$OUTPOST_HOME`, or `--home`):
                            manifests' (0600)
   ai.db                    AI models and their apps chosen on the portal,
                            and the key apps' AI tokens come from (0600)
+  bus/                     embedded NATS/JetStream store, NKey seeds
+                           (keys.json, 0600), and per-app creds/ (0600)
   config.toml              global settings, mode 0600 (optional)
   outpost.sock             control socket, mode 0600
   outpost.pid              running daemon's PID

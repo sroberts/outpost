@@ -58,7 +58,7 @@ const (
 // portal that take an admin's access token. They are answered before the
 // portal refuses tokens.
 func isOwnAPIPath(p string) bool {
-	return p == logsAPIPath || p == ownMCPPath
+	return p == logsAPIPath || p == ownMCPPath || isBusAPIPath(p)
 }
 
 // logsRequest is which lines a page, API or MCP caller asked for.
