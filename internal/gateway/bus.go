@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -456,6 +457,48 @@ type busDLQRow struct {
 	Short           string
 }
 
+// busIDToken is what an event id shown back in a notice may look like.
+var busIDToken = regexp.MustCompile(`^[A-Za-z0-9_-]{1,36}$`)
+
+// busDisplayData is an event's JSON as people read it: Go's encoder writes
+// <, > and & as \u003c, \u003e and \u0026, which is safe but unreadable,
+// and the page escapes for HTML on output anyway. A backslash that is
+// itself escaped (\\u003c) is left alone.
+func busDisplayData(data string) string {
+	if !strings.Contains(data, `\u00`) {
+		return data
+	}
+	var b strings.Builder
+	for i := 0; i < len(data); i++ {
+		if data[i] == '\\' && i+1 < len(data) {
+			if data[i+1] == 'u' && i+6 <= len(data) {
+				switch data[i+2 : i+6] {
+				case "003c", "003C":
+					b.WriteByte('<')
+					i += 5
+					continue
+				case "003e", "003E":
+					b.WriteByte('>')
+					i += 5
+					continue
+				case "0026":
+					b.WriteByte('&')
+					i += 5
+					continue
+				}
+			}
+			// Any other escape, \\ included, is copied whole so its second
+			// character isn't read as the start of another.
+			b.WriteByte(data[i])
+			b.WriteByte(data[i+1])
+			i++
+			continue
+		}
+		b.WriteByte(data[i])
+	}
+	return b.String()
+}
+
 // busShortData is data cut to busDataShort characters, or "" when it fits.
 func busShortData(data string) string {
 	if r := []rune(data); len(r) > busDataShort {
@@ -482,6 +525,17 @@ func (g *Gateway) busPage(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Query().Get("done") {
 	case "replayed":
 		v.Notice = "Replayed dead-letter event back to the bus."
+		// The redirect names what was replayed; only a real subject and an
+		// id-shaped token are repeated, so a crafted link can't put words
+		// of its own in the notice.
+		q := r.URL.Query()
+		if subj := q.Get("replayed"); bus.ValidateSubject(subj) == nil {
+			v.Notice = "Replayed " + subj
+			if ev := q.Get("replayed_event"); busIDToken.MatchString(ev) {
+				v.Notice += " (event " + ev + ")"
+			}
+			v.Notice += " to every app subscribed to it."
+		}
 	case "published":
 		v.Notice = "Published test event to the bus."
 	}
@@ -499,7 +553,7 @@ func (g *Gateway) busSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
 	if err := r.ParseForm(); err != nil {
-		g.message(w, r, http.StatusBadRequest, "That didn't go through", "The form couldn't be read. Try again.", busPagePath, "Back to Event Bus")
+		g.message(w, r, http.StatusBadRequest, "That didn't go through", "The form couldn't be read. Try again.", busPagePath, "Back to Event bus")
 		return
 	}
 
@@ -509,7 +563,8 @@ func (g *Gateway) busSubmit(w http.ResponseWriter, r *http.Request) {
 	switch r.PostForm.Get("action") {
 	case "replay":
 		id := strings.TrimSpace(r.PostForm.Get("id"))
-		if _, err := g.bus.DLQReplay(ctx, id); err != nil {
+		res, err := g.bus.DLQReplay(ctx, id)
+		if err != nil {
 			msg := err.Error()
 			if strings.Contains(msg, "not found") {
 				msg = "That dead letter is gone: it may already have been replayed."
@@ -517,7 +572,10 @@ func (g *Gateway) busSubmit(w http.ResponseWriter, r *http.Request) {
 			g.renderBus(w, r, u, http.StatusBadRequest, busView{ReplayError: msg, ReplayID: id})
 			return
 		}
-		http.Redirect(w, r, busPagePath+"?done=replayed", http.StatusSeeOther)
+		// Not "subject": that's the events filter, and a replay shouldn't
+		// quietly narrow the list.
+		done := url.Values{"done": {"replayed"}, "replayed": {res.Subject}, "replayed_event": {busShortID(res.EventID)}}
+		http.Redirect(w, r, busPagePath+"?"+done.Encode()+"#dead", http.StatusSeeOther)
 	case "publish":
 		req := bus.PublishRequest{
 			Subject:   strings.TrimSpace(r.PostForm.Get("pub_subject")),
@@ -669,7 +727,7 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				User:     rec.Event.OutpostUser,
 				Type:     rec.Event.Type,
 				ID:       rec.Event.ID,
-				Data:     data,
+				Data:     busDisplayData(data),
 			}
 			row.Short = busShortData(data)
 			if row.Type != row.Subject+".v1" {
@@ -690,7 +748,7 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				FailedAt:        e.FailedAt.Local().Format("2006-01-02 15:04:05"),
 				EventID:         e.Event.ID,
 				EventShort:      busShortID(e.Event.ID),
-				Data:            busDLQData(e),
+				Data:            busDisplayData(busDLQData(e)),
 			})
 			v.DLQ[len(v.DLQ)-1].Short = busShortData(v.DLQ[len(v.DLQ)-1].Data)
 		}
@@ -710,7 +768,7 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 	}
 
 	g.render(w, r, status, "bus", pageData{
-		Title: "Event Bus",
+		Title: "Event bus",
 		Who:   displayName(u),
 		Admin: u.Admin,
 		Bus:   &v,

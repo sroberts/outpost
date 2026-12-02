@@ -127,7 +127,7 @@ Drive it in Chrome with a CDP virtual authenticator (`WebAuthn.addVirtualAuthent
 5. Walk home, account, logs and an app's page under night (comfortable) and graphite (compact). Expected: no clipped or overlapping text, no horizontal scroll at 390px, every text at least 12px (11px for the uppercase tag).
 ## 19. Event bus (admin)
 Precondition: the bus is on (the default) and at least one `fakeservice` app declares `[bus] subscribes`. Check at 1280px and 390px.
-1. Admin's places nav. Expected: an "Event Bus" link; `/bus` marks it current.
+1. Admin's places nav. Expected: an "Event bus" link; `/bus` marks it current.
 2. `/bus`. Expected: a summary line (running, subscriptions, waiting, dead letters), then Dead letters, Subscriptions (one durable per declared subscription, with waiting and being-handled counts), Events, and folded "Send a test event" and Storage (`OUTPOST`, `OUTPOST_DLQ` with counts).
 3. Publish a test event to `outpost.<app>.thing.happened` with data `{"n":1}`. Expected: redirect with "Published test event to the bus."; the event is listed under Events with its subject, `#seq` and data (the type shows only when it isn't the default `<subject>.v1`).
 4. Publish with data `not json`. Expected: an inline error; the form keeps what was typed; nothing is published.
@@ -136,5 +136,5 @@ Precondition: the bus is on (the default) and at least one `fakeservice` app dec
 7. Tick "Tail live events" and publish another event (CLI: `outpost bus publish …`). Expected: it appears at the top without a reload.
 8. Publish an event whose data holds `<img src=x onerror=alert(1)>`. Expected: shown as text in Events and in the live tail; no script runs.
 9. Dead letters with an entry (a consumer that never acks past max_deliver). Expected: listed with subject, app, tries, time, short event id and payload; the owning subscription is marked with a link to them; Replay… opens a confirm, and replaying redirects with "Replayed dead-letter event back to the bus."
-10. Non-admin (bob) opens `/bus` and POSTs to it. Expected: refused; no "Event Bus" in his nav. `/.outpost/api/bus/streams` with bob's cookie: refused.
+10. Non-admin (bob) opens `/bus` and POSTs to it. Expected: refused; no "Event bus" in his nav. `/.outpost/api/bus/streams` with bob's cookie: refused.
 11. A cross-origin POST to `/bus`. Expected: refused.

@@ -93,8 +93,27 @@
     meta.appendChild(subj);
     li.appendChild(meta);
 
-    // The same words as the server's rows: the type only when it says more
-    // than the subject does, then who it's for, then its place in the stream.
+    // The same order as the server's rows: the payload is the message, and
+    // what it is, who it's for and its place in the stream go beneath.
+    var data;
+    if (ev.data !== undefined) {
+      data = typeof ev.data === "string" ? ev.data : JSON.stringify(ev.data);
+    } else {
+      data = rec.raw || "{}";
+    }
+    var chars = Array.from(data);
+    if (chars.length > SHORT) {
+      var fold = el("details", "log-msg bus-data");
+      var sum = el("summary");
+      sum.appendChild(el("span", "bus-preview", chars.slice(0, SHORT).join("") + "…"));
+      sum.appendChild(el("span", "bus-less", "Less"));
+      fold.appendChild(sum);
+      fold.appendChild(document.createTextNode(data));
+      li.appendChild(fold);
+    } else {
+      li.appendChild(el("p", "log-msg", data));
+    }
+
     var parts = [];
     if (ev.type && ev.type !== (rec.subject || "") + ".v1") {
       parts.push(ev.type);
@@ -105,25 +124,8 @@
     if (rec.sequence) {
       parts.push("#" + rec.sequence);
     }
-    li.appendChild(el("p", "log-msg", parts.join(" · ")));
-
-    var data;
-    if (ev.data !== undefined) {
-      data = typeof ev.data === "string" ? ev.data : JSON.stringify(ev.data);
-    } else {
-      data = rec.raw || "{}";
-    }
-    var chars = Array.from(data);
-    if (chars.length > SHORT) {
-      var fold = el("details", "log-fields bus-data");
-      var sum = el("summary");
-      sum.appendChild(el("span", "bus-preview", chars.slice(0, SHORT).join("") + "…"));
-      sum.appendChild(el("span", "bus-less", "Less"));
-      fold.appendChild(sum);
-      fold.appendChild(document.createTextNode(data));
-      li.appendChild(fold);
-    } else {
-      li.appendChild(el("p", "log-fields", data));
+    if (parts.length) {
+      li.appendChild(el("p", "log-fields", parts.join(" · ")));
     }
 
     list.insertBefore(li, list.firstChild);

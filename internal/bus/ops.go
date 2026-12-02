@@ -280,6 +280,25 @@ func (s *Service) Tail(ctx context.Context, subject string, fn func(EventRecord)
 		return err
 	}
 
+	// Read from the stream when it can, so each record carries its stream
+	// sequence and publish time like the ones Events returns; an ordered
+	// consumer is ephemeral and the server drops it once the tail ends.
+	if s.js != nil {
+		// From the moment Tail was asked, not from when the consumer exists,
+		// so nothing published in between is missed.
+		from := time.Now()
+		cons, err := s.js.OrderedConsumer(ctx, StreamEvents, jetstream.OrderedConsumerConfig{
+			FilterSubjects:    []string{subject},
+			DeliverPolicy:     jetstream.DeliverByStartTimePolicy,
+			OptStartTime:      &from,
+			InactiveThreshold: 30 * time.Second,
+		})
+		if err == nil {
+			return tailOrdered(ctx, cons, fn)
+		}
+		s.logf("bus: tail %s from the stream: %v; following live messages without sequence numbers", subject, err)
+	}
+
 	ch := make(chan *nats.Msg, 128)
 	sub, err := s.nc.ChanSubscribe(subject, ch)
 	if err != nil {
@@ -304,6 +323,42 @@ func (s *Service) Tail(ctx context.Context, subject string, fn func(EventRecord)
 			if err := fn(rec); err != nil {
 				return err
 			}
+		}
+	}
+}
+
+// tailOrdered hands fn each new message from cons until ctx ends or fn
+// fails.
+func tailOrdered(ctx context.Context, cons jetstream.Consumer, fn func(EventRecord) error) error {
+	it, err := cons.Messages()
+	if err != nil {
+		return fmt.Errorf("bus: tail: %w", err)
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		// Next blocks; stopping the iterator is what ends it on cancel.
+		select {
+		case <-ctx.Done():
+		case <-done:
+		}
+		it.Stop()
+	}()
+	for {
+		m, err := it.Next()
+		if err != nil {
+			if ctx.Err() != nil || errors.Is(err, jetstream.ErrMsgIteratorClosed) {
+				return nil
+			}
+			return fmt.Errorf("bus: tail: %w", err)
+		}
+		var seq uint64
+		at := time.Now().UTC()
+		if md, err := m.Metadata(); err == nil {
+			seq, at = md.Sequence.Stream, md.Timestamp.UTC()
+		}
+		if err := fn(decodeEventRecord(StreamEvents, seq, m.Subject(), at, m.Data())); err != nil {
+			return err
 		}
 	}
 }

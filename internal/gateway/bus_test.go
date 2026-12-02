@@ -289,7 +289,7 @@ func TestGateway_BusWebPage(t *testing.T) {
 		t.Fatalf("admin /bus status = %d", resp.StatusCode)
 	}
 	html := string(body)
-	for _, want := range []string{"Event Bus", "OUTPOST", "span-domestique-workout-moved", "outpost.domestique.workout.moved", "dlq-1"} {
+	for _, want := range []string{"Event bus", "OUTPOST", "span-domestique-workout-moved", "outpost.domestique.workout.moved", "dlq-1"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("/bus HTML missing %q", want)
 		}

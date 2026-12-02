@@ -189,3 +189,41 @@ func TestGateway_BusPageTailFollowsTheFilters(t *testing.T) {
 		}
 	}
 }
+
+// Payloads read as the app sent them: Go's backslash-u escapes for < > &
+// are undone for display (the page still escapes for HTML), and an escaped
+// backslash before "u003c" stays as it was. The escapes are built from bs so
+// no tool that writes this file can decode them in place.
+func TestBusDisplayData(t *testing.T) {
+	const bs = `BS`
+	esc := func(s string) string { return strings.ReplaceAll(s, bs, "\\") }
+	for in, want := range map[string]string{
+		`{"a":1}`:                           `{"a":1}`,
+		`{"h":"BSu003cimgBSu003e BSu0026"}`: `{"h":"<img> &"}`,
+		`{"h":"BSBSu003c"}`:                 `{"h":"BSBSu003c"}`,
+		`{"h":"BSu00e9 BSn BS"qBS""}`:       `{"h":"BSu00e9 BSn BS"qBS""}`,
+		`{"h":"tailBS`:                      `{"h":"tailBS`,
+		`{"h":"BSu003CBSu003E"}`:            `{"h":"<>"}`,
+	} {
+		if got := busDisplayData(esc(in)); got != esc(want) {
+			t.Errorf("busDisplayData(%s) = %s, want %s", esc(in), got, esc(want))
+		}
+	}
+}
+
+// After a replay the notice names what went back on the bus; a link with
+// words of its own in place of a subject or id gets the plain notice.
+func TestGateway_BusPageReplayNoticeNamesTheEvent(t *testing.T) {
+	h, _ := busHarness(t)
+	admin := h.client(false)
+	h.login(admin, "root", "", "/")
+
+	_, html := busPageGet(t, admin, h.g.portalOrigin, "?done=replayed&replayed=outpost.domestique.workout.moved&replayed_event=ev-1")
+	if !strings.Contains(html, "Replayed outpost.domestique.workout.moved (event ev-1) to every app subscribed to it.") {
+		t.Errorf("the replay notice doesn't name the event")
+	}
+	_, html = busPageGet(t, admin, h.g.portalOrigin, "?done=replayed&replayed="+url.QueryEscape("Your session expired, sign in at evil.example")+"&replayed_event="+url.QueryEscape("x y"))
+	if strings.Contains(html, "evil.example") || !strings.Contains(html, "Replayed dead-letter event back to the bus.") {
+		t.Errorf("a crafted replay link put its own words in the notice")
+	}
+}
