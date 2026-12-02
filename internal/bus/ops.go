@@ -272,11 +272,12 @@ func (s *Service) Events(ctx context.Context, q EventQuery) ([]EventRecord, erro
 // Tail streams live events matching subject (default "outpost.>") to fn until
 // ctx ends or fn returns a non-nil error.
 func (s *Service) Tail(ctx context.Context, subject string, fn func(EventRecord) error) error {
-	if strings.TrimSpace(subject) == "" {
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
 		subject = "outpost.>"
 	}
-	if !strings.HasPrefix(subject, "outpost.") && subject != "outpost.>" {
-		return fmt.Errorf("tail subject %q must start with \"outpost.\"", subject)
+	if err := ValidatePattern(subject); err != nil {
+		return err
 	}
 
 	ch := make(chan *nats.Msg, 128)

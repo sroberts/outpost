@@ -384,3 +384,65 @@ func TestBus_OverviewEventsAndTail(t *testing.T) {
 		t.Fatalf("unexpected filtered events: %+v", evs)
 	}
 }
+
+// A removed app's durable consumers go with it, an internal consumer stays
+// even when an app shares its owner's name, and one app's failure doesn't
+// stop the others being provisioned.
+func TestBus_SyncAppsPrunesRemovedAppConsumers(t *testing.T) {
+	ctx := context.Background()
+	b := openTestBus(t)
+
+	if _, err := b.EnsureInternalConsumer(ctx, "push", "outpost-push-notifications", "outpost.*.notification.>"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SyncApps(ctx, []AppDecl{
+		{Name: "span", Subscribes: []string{"outpost.domestique.workout.moved"}},
+		{Name: "push", Subscribes: []string{"outpost.span.proposal.created"}},
+	}); err != nil {
+		t.Fatalf("SyncApps: %v", err)
+	}
+	names := func() map[string]bool {
+		t.Helper()
+		cons, err := b.Consumers(ctx, StreamEvents)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, c := range cons {
+			out[c.Name] = true
+		}
+		return out
+	}
+	got := names()
+	for _, want := range []string{"span-domestique-workout-moved", "push-span-proposal-created", "outpost-push-notifications"} {
+		if !got[want] {
+			t.Fatalf("consumer %s missing after first sync: %v", want, got)
+		}
+	}
+
+	// span is removed; push (the app) keeps its subscription.
+	if err := b.SyncApps(ctx, []AppDecl{
+		{Name: "push", Subscribes: []string{"outpost.span.proposal.created"}},
+	}); err != nil {
+		t.Fatalf("SyncApps: %v", err)
+	}
+	got = names()
+	if got["span-domestique-workout-moved"] {
+		t.Fatalf("removed app's consumer survived: %v", got)
+	}
+	if !got["outpost-push-notifications"] || !got["push-span-proposal-created"] {
+		t.Fatalf("a still-wanted consumer was pruned: %v", got)
+	}
+	if _, ok := b.CredsPath("span"); ok {
+		t.Fatal("removed app still has credentials")
+	}
+}
+
+func TestValidateSubject_FitsTheStream(t *testing.T) {
+	if err := ValidateSubject("outpost.a.b.c.d.e"); err != nil {
+		t.Fatalf("6-token subject refused: %v", err)
+	}
+	if err := ValidateSubject("outpost.a.b.c.d.e.f"); err == nil {
+		t.Fatal("7-token subject accepted, but the OUTPOST stream would not store it")
+	}
+}

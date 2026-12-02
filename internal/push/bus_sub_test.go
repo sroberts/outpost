@@ -110,3 +110,103 @@ func TestPush_BusSubscriberDeliversAndDedupes(t *testing.T) {
 		t.Fatalf("push service received %d deliveries, want exactly 1 (deduped)", got)
 	}
 }
+
+// A notification consumed before the gateway has set the gate must wait and
+// be redelivered, not burn through every delivery attempt at once and land
+// in the dead-letter queue.
+func TestPush_BusSubscriberDefersUntilGateIsSet(t *testing.T) {
+	old := busRetryDelay
+	busRetryDelay = 200 * time.Millisecond
+	t.Cleanup(func() { busRetryDelay = old })
+
+	var hits atomic.Int32
+	ps := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer ps.Close()
+
+	svc, err := Open(Options{
+		Path:    filepath.Join(t.TempDir(), "push.db"),
+		Listen:  "127.0.0.1:47903",
+		Subject: "mailto:ops@example.com",
+		Logf:    t.Logf,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	svc.allow = func(*url.URL) (string, bool) { return "test", true }
+
+	k, err := newVAPIDKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := base64.RawURLEncoding.EncodeToString(make([]byte, 16))
+	if err := svc.Subscribe("alice", "s1", ps.URL+"/sub/1", k.public(), auth, "test-agent"); err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := bus.Open(bus.Options{
+		DataDir:    t.TempDir(),
+		Listen:     "127.0.0.1:0",
+		AckWait:    2 * time.Second,
+		MaxDeliver: 5,
+		Logf:       t.Logf,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.Run(ctx)
+	busDone := make(chan struct{})
+	go func() {
+		defer close(busDone)
+		_ = svc.RunBus(ctx, b)
+	}()
+
+	ev := bus.Event{
+		SpecVersion: "1.0",
+		ID:          "notif-before-gate",
+		Source:      "outpost/domestique",
+		Type:        "outpost.domestique.notification.created.v1",
+		OutpostUser: "alice",
+		Data:        json.RawMessage(`{"title":"Early","body":"Before the gateway"}`),
+	}
+	raw, err := json.Marshal(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.JetStream().Publish(ctx, "outpost.domestique.notification.created", raw); err != nil {
+		t.Fatal(err)
+	}
+
+	// Long enough for five immediate naks, short of five delayed ones.
+	time.Sleep(500 * time.Millisecond)
+	svc.SetGate(testBusGate{})
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && hits.Load() == 0 {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("push service received %d deliveries, want 1 once the gate was set", hits.Load())
+	}
+	dlq, err := b.DLQList(ctx, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dlq) != 0 {
+		t.Fatalf("notification was dead-lettered: %+v", dlq)
+	}
+
+	cancel()
+	select {
+	case <-busDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("RunBus did not return after its context ended")
+	}
+}

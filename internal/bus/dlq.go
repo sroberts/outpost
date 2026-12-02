@@ -258,6 +258,11 @@ func (s *Service) DLQReplay(ctx context.Context, id string) (ReplayResult, error
 	if entry.OriginalSubject == "" {
 		return ReplayResult{}, fmt.Errorf("dead letter %q has no original subject", id)
 	}
+	// The daemon's own connection may publish anywhere, so what it replays
+	// to is held to an app event subject whatever the entry's header says.
+	if err := ValidateSubject(entry.OriginalSubject); err != nil {
+		return ReplayResult{}, fmt.Errorf("dead letter %q: %w", id, err)
+	}
 
 	msg := nats.NewMsg(entry.OriginalSubject)
 	msg.Data = matched.Data

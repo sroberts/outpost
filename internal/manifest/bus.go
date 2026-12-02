@@ -41,6 +41,17 @@ func (s *Service) BusSubscribeSubjects() []string {
 func (s *Service) validateBus() []error {
 	var errs []error
 
+	// The name becomes the token in outpost.<name>.>, so a dot or wildcard
+	// in it would reach into another app's subjects. Only a service that
+	// asks for the bus is held to it; the bus leaves any other such name out.
+	if len(s.Bus.Publishes) > 0 || len(s.Bus.Subscribes) > 0 {
+		if s.Name == "dlq" {
+			errs = append(errs, fmt.Errorf("bus: name %q is reserved for the dead-letter queue; rename the service", s.Name))
+		} else if !validBusAppName(s.Name) {
+			errs = append(errs, fmt.Errorf("bus: name %q can't be a subject token; use only letters, digits, '-' or '_'", s.Name))
+		}
+	}
+
 	seenPub := make(map[string]bool, len(s.Bus.Publishes))
 	for _, p := range s.Bus.Publishes {
 		if err := validateBusPublish(p); err != nil {
@@ -82,6 +93,10 @@ func validateBusPublish(entry string) error {
 	if len(tokens) < 2 {
 		return fmt.Errorf("want <object>.<action>, like workout.moved")
 	}
+	// outpost.<app>. plus these must fit the event stream's 6-token subjects.
+	if len(tokens) > 4 {
+		return fmt.Errorf("at most 4 tokens after outpost.<app>. (the event stream stores no longer subjects)")
+	}
 	for _, tok := range tokens {
 		if !validBusToken(tok) {
 			return fmt.Errorf("token %q must use only lowercase letters, digits, '-' or '_' (no wildcards)", tok)
@@ -118,6 +133,19 @@ func validateBusSubscribe(sub string) error {
 		}
 	}
 	return nil
+}
+
+func validBusAppName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_'
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func validBusToken(tok string) bool {

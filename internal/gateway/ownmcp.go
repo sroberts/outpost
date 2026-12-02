@@ -215,6 +215,13 @@ func (g *Gateway) ownMCPCall(ctx context.Context, a logsAccess, req rpcRequest) 
 			args = json.RawMessage("{}")
 		}
 		switch p.Name {
+		case "read_logs", "recent_errors":
+			// The server is up for the bus alone when there are no logs.
+			if g.logs == nil {
+				return nil, &rpcError{rpcInvalidParams, "unknown tool: " + p.Name}
+			}
+		}
+		switch p.Name {
 		case "list_services":
 			return g.toolListServices(ctx, a), nil
 		case "read_logs":

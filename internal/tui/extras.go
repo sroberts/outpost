@@ -74,6 +74,11 @@ func (m Model) views() []view {
 
 // enterView switches to v and fetches what it shows.
 func (m Model) enterView(v view) (Model, tea.Cmd) {
+	// A live tail is for the Bus view; left running behind another it would
+	// hold a daemon connection open for nothing.
+	if v != viewBus && m.bs.tailing {
+		m = m.stopBusTail()
+	}
 	m.view = v
 	m.confirm, m.notice = "", ""
 	switch v {

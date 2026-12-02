@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
 
@@ -17,6 +18,17 @@ const (
 	BusSubject  = "outpost.*.notification.>"
 	BusConsumer = "outpost-push-notifications"
 )
+
+// busStopWait bounds how long RunBus waits for an in-flight delivery on the
+// way out.
+const busStopWait = 5 * time.Second
+
+// busRetryDelay is how long a notification that can't be sent yet (the
+// gateway isn't up, or the app is over its hourly limit) waits before it is
+// redelivered. An immediate nak would spend every delivery attempt within
+// milliseconds and dead-letter it, as happened to a backlog consumed before
+// the gateway had started.
+var busRetryDelay = time.Minute
 
 // RunBus subscribes the push service to notification events on b until ctx
 // ends. Delivery is at-least-once and deduplicated on CloudEvents id in push.db.
@@ -34,8 +46,15 @@ func (s *Service) RunBus(ctx context.Context, b *bus.Service) error {
 	if err != nil {
 		return err
 	}
-	defer cc.Stop()
 	<-ctx.Done()
+	// Stop alone doesn't wait for a handler already running, and push.db is
+	// closed once this returns, so wait for consuming to finish, but not
+	// forever on a broker that has gone away.
+	cc.Stop()
+	select {
+	case <-cc.Closed():
+	case <-time.After(busStopWait):
+	}
 	return nil
 }
 
@@ -71,6 +90,12 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 		return
 	}
 	to := req.To
+	if len(to) > maxRecipients {
+		// The same bound POST /v1/send holds an app to.
+		s.logf("push: bus event %s from %s names %d recipients, more than %d", ev.ID, app, len(to), maxRecipients)
+		_ = m.Nak() // like other bad data: retried until it dead-letters, where an operator can see it
+		return
+	}
 	if len(to) == 0 && ev.OutpostUser != "" {
 		to = []string{ev.OutpostUser}
 	}
@@ -78,9 +103,10 @@ func (s *Service) handleBusMsg(m jetstream.Msg) {
 	if _, err := s.Send(app, to, req.Notification); err != nil {
 		if errors.Is(err, ErrNotReady) || errors.Is(err, ErrLimit) {
 			s.logf("push: bus event %s from %s deferred: %v", ev.ID, app, err)
-		} else {
-			s.logf("push: bus event %s from %s failed: %v", ev.ID, app, err)
+			_ = m.NakWithDelay(busRetryDelay) // redelivered later; a failed nak is redelivered after AckWait anyway
+			return
 		}
+		s.logf("push: bus event %s from %s failed: %v", ev.ID, app, err)
 		_ = m.Nak()
 		return
 	}

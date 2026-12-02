@@ -153,15 +153,13 @@ func (s *Server) busTail(ctx context.Context, conn net.Conn, req Request) {
 		return s.writeFrame(conn, resp)
 	}
 
-	// Subscribe first? Tail validates subject immediately before blocking; to
-	// avoid sending "ready" on an invalid subject we validate here first.
-	if subject != "" && subject != "outpost.>" && len(subject) >= 8 && subject[:8] != "outpost." {
-		_ = sendFrame(errorResponse(fmt.Errorf("tail subject %q must start with \"outpost.\"", subject)))
-		return
-	}
-	if subject != "" && len(subject) < 8 {
-		_ = sendFrame(errorResponse(fmt.Errorf("tail subject %q must start with \"outpost.\"", subject)))
-		return
+	// Checked before "ready", so a bad subject is an answer, not a stream
+	// that ends at once.
+	if subject != "" {
+		if err := bus.ValidatePattern(subject); err != nil {
+			_ = sendFrame(errorResponse(err))
+			return
+		}
 	}
 
 	if err := sendFrame(Response{OK: true, Message: busTailReady}); err != nil {

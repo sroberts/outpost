@@ -86,3 +86,14 @@ func TestBus_ValidationErrors(t *testing.T) {
 		})
 	}
 }
+
+// A declared publish has to fit the OUTPOST stream's 6-token subjects, or
+// every publish of it would be refused at runtime.
+func TestBus_PublishFitsTheStream(t *testing.T) {
+	if err := validateBusPublish("a.b.c.d"); err != nil {
+		t.Fatalf("4-token publish refused: %v", err)
+	}
+	if err := validateBusPublish("a.b.c.d.e"); err == nil {
+		t.Fatal("5-token publish accepted, making a 7-token subject the stream won't store")
+	}
+}

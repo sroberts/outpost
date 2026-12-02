@@ -49,6 +49,16 @@ const DefaultAckWait = 30 * time.Second
 // DefaultDuplicateWindow is the JetStream publisher-side deduplication window.
 const DefaultDuplicateWindow = 2 * time.Minute
 
+// Stream size caps. Retention alone bounds the streams by age, not size, and
+// the account's JetStream quota is unlimited, so without these one app
+// publishing in a loop could fill the disk Outpost and every app share.
+// Past a cap the oldest events go first, as they would by age.
+const (
+	maxEventsBytes = 1 << 30   // OUTPOST
+	maxDLQBytes    = 256 << 20 // OUTPOST_DLQ
+	maxEventSize   = 1 << 20   // one event, the broker's own default payload cap
+)
+
 // AppDecl declares an app's bus subscriptions for credential minting and
 // durable consumer provisioning.
 type AppDecl struct {
@@ -100,6 +110,7 @@ type Service struct {
 
 	mu       sync.Mutex
 	apps     map[string]*appState
+	accounts map[string]*appAccount
 	dlqSub   *nats.Subscription
 	dlqStop  context.CancelFunc
 	dlqWg    sync.WaitGroup
@@ -220,6 +231,7 @@ func Open(opts Options) (*Service, error) {
 		nc:         nc,
 		js:         js,
 		apps:       make(map[string]*appState),
+		accounts:   make(map[string]*appAccount),
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -232,7 +244,61 @@ func Open(opts Options) (*Service, error) {
 		_ = s.Close()
 		return nil, fmt.Errorf("bus: start dlq router: %w", err)
 	}
+	s.remintFromDisk(ctx)
 	return s, nil
+}
+
+// remintFromDisk gives every app that had creds before this start new ones
+// with the same subscriptions, straight away. App accounts don't outlive the
+// daemon, so the old files no longer authenticate, and an app still running
+// from before would otherwise be refused each time it reconnected until the
+// first apply got round to it; nats.go gives up after the same refusal twice.
+// SyncApps then holds each to its manifest as usual.
+func (s *Service) remintFromDisk(ctx context.Context) {
+	entries, err := os.ReadDir(s.credsDir)
+	if err != nil {
+		s.logf("bus: read creds dir: %v", err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range entries {
+		app, ok := strings.CutSuffix(e.Name(), ".creds")
+		if !ok || e.IsDir() || ValidateAppName(app) != nil {
+			continue
+		}
+		subs, err := credsSubscribes(filepath.Join(s.credsDir, e.Name()))
+		if err != nil {
+			s.logf("bus: read old creds for %s: %v", app, err)
+			continue
+		}
+		if err := s.ensureAppLocked(ctx, app, subs); err != nil {
+			s.logf("bus: remint creds for %s: %v", app, err)
+		}
+	}
+}
+
+// credsSubscribes is the declared subscriptions a .creds file was minted for.
+func credsSubscribes(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	token, err := jwt.ParseDecoratedJWT(data)
+	if err != nil {
+		return nil, err
+	}
+	claims, err := jwt.DecodeUserClaims(token)
+	if err != nil {
+		return nil, err
+	}
+	var subs []string
+	for _, sub := range claims.Sub.Allow {
+		if sub != "_INBOX.>" && ValidatePattern(sub) == nil {
+			subs = append(subs, sub)
+		}
+	}
+	return subs, nil
 }
 
 func (s *Service) ensureStreams(ctx context.Context) error {
@@ -250,6 +316,9 @@ func (s *Service) ensureStreams(ctx context.Context) error {
 		Storage:    jetstream.FileStorage,
 		Retention:  jetstream.LimitsPolicy,
 		MaxAge:     s.retention,
+		MaxBytes:   maxEventsBytes,
+		MaxMsgSize: maxEventSize,
+		Discard:    jetstream.DiscardOld,
 		Duplicates: DefaultDuplicateWindow,
 	}
 	if _, err := s.js.CreateOrUpdateStream(ctx, eventsCfg); err != nil {
@@ -263,6 +332,8 @@ func (s *Service) ensureStreams(ctx context.Context) error {
 		Storage:     jetstream.FileStorage,
 		Retention:   jetstream.LimitsPolicy,
 		MaxAge:      s.retention,
+		MaxBytes:    maxDLQBytes,
+		Discard:     jetstream.DiscardOld,
 	}
 	if _, err := s.js.CreateOrUpdateStream(ctx, dlqCfg); err != nil {
 		return fmt.Errorf("stream %s: %w", StreamDLQ, err)
@@ -322,6 +393,9 @@ func (s *Service) SyncApps(ctx context.Context, decls []AppDecl) error {
 		return errors.New("bus: service is closed")
 	}
 
+	// One app that can't be provisioned mustn't stop the rest, and above all
+	// mustn't stop removed apps below from losing their credentials.
+	var errs []error
 	active := make(map[string]bool, len(decls))
 	for _, d := range decls {
 		if d.Name == "" {
@@ -329,7 +403,7 @@ func (s *Service) SyncApps(ctx context.Context, decls []AppDecl) error {
 		}
 		active[d.Name] = true
 		if err := s.ensureAppLocked(ctx, d.Name, d.Subscribes); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
 
@@ -338,13 +412,31 @@ func (s *Service) SyncApps(ctx context.Context, decls []AppDecl) error {
 		if active[name] {
 			continue
 		}
-		if err := s.revokePubKeyLocked(st.pubKey); err != nil {
+		if err := s.revokeAppLocked(name, st.pubKey); err != nil {
 			s.logf("bus: revoke removed app %s: %v", name, err)
 		}
 		_ = os.Remove(st.credsPath) // best effort cleanup
 		delete(s.apps, name)
 	}
-	return nil
+
+	// Delete durable consumers owned by apps that are no longer declared,
+	// including ones left from before a daemon restart, so they don't sit
+	// on the stream accumulating lag forever. Internal consumers (push) are
+	// not apps and are left alone.
+	if stream, err := s.js.Stream(ctx, StreamEvents); err == nil {
+		for ci := range stream.ListConsumers(ctx).Info() {
+			owner, _ := parseConsumerDescription(ci.Config.Description)
+			if owner == "" || active[owner] || isInternalConsumer(ci.Config.Description) {
+				continue
+			}
+			if err := s.js.DeleteConsumer(ctx, StreamEvents, ci.Name); err != nil && !errors.Is(err, jetstream.ErrConsumerNotFound) {
+				s.logf("bus: delete consumer %s of removed app %s: %v", ci.Name, owner, err)
+			}
+		}
+	} else {
+		errs = append(errs, fmt.Errorf("prune consumers: %w", err))
+	}
+	return errors.Join(errs...)
 }
 
 // EnsureApp ensures credentials and durable consumers exist for a single app.
@@ -391,10 +483,15 @@ func (s *Service) Resolve(service string) (map[string]string, string) {
 // for an internal Outpost component (such as the shared push notification
 // service), returning the consumer handle.
 func (s *Service) EnsureInternalConsumer(ctx context.Context, owner, consumerName, filterSubject string) (jetstream.Consumer, error) {
+	if current, ok, err := s.consumerOwner(ctx, consumerName); err != nil {
+		return nil, err
+	} else if ok && current != owner {
+		return nil, fmt.Errorf("bus: consumer %s already belongs to %q", consumerName, current)
+	}
 	return s.js.CreateOrUpdateConsumer(ctx, StreamEvents, jetstream.ConsumerConfig{
 		Name:          consumerName,
 		Durable:       consumerName,
-		Description:   consumerDescription(owner, filterSubject),
+		Description:   internalConsumerDescription(owner, filterSubject),
 		FilterSubject: filterSubject,
 		AckPolicy:     jetstream.AckExplicitPolicy,
 		MaxDeliver:    s.maxDeliver,
@@ -404,8 +501,22 @@ func (s *Service) EnsureInternalConsumer(ctx context.Context, owner, consumerNam
 }
 
 func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []string) error {
+	if err := ValidateAppName(app); err != nil {
+		return err
+	}
 	sorted := append([]string(nil), subscribes...)
 	sort.Strings(sorted)
+	if err := s.checkConsumersFreeLocked(ctx, app, sorted); err != nil {
+		// What it held before is no longer what its manifest says.
+		if prev := s.apps[app]; prev != nil {
+			if rerr := s.revokeAppLocked(app, prev.pubKey); rerr != nil {
+				s.logf("bus: revoke %s: %v", app, rerr)
+			}
+			_ = os.Remove(prev.credsPath) // best effort: revoked already
+			delete(s.apps, app)
+		}
+		return err
+	}
 	rev := permRevision(s.url, app, sorted)
 	credsPath := filepath.Join(s.credsDir, app+".creds")
 
@@ -418,17 +529,27 @@ func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []
 	}
 
 	if needMint {
-		pub, creds, err := s.auth.mintAppCreds(app, sorted)
+		acct := s.accounts[app]
+		if acct == nil {
+			var err error
+			if acct, err = newAppAccount(app); err != nil {
+				return fmt.Errorf("create account for %s: %w", app, err)
+			}
+			s.accounts[app] = acct
+		}
+		acct.claims.Imports = appImports(s.auth.acctPub, app, sorted)
+		if prev != nil && prev.pubKey != "" {
+			acct.claims.RevokeAt(prev.pubKey, time.Now().UTC())
+		}
+		if err := s.publishAccountLocked(acct); err != nil {
+			return fmt.Errorf("update account for %s: %w", app, err)
+		}
+		pub, creds, err := mintAppCreds(acct, app, sorted)
 		if err != nil {
 			return err
 		}
 		if err := writeFileAtomic(credsPath, creds, 0o600); err != nil {
 			return fmt.Errorf("write creds for %s: %w", app, err)
-		}
-		if prev != nil && prev.pubKey != "" {
-			if err := s.revokePubKeyLocked(prev.pubKey); err != nil {
-				s.logf("bus: revoke old key for %s: %v", app, err)
-			}
 		}
 		s.apps[app] = &appState{
 			pubKey:     pub,
@@ -478,7 +599,7 @@ func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []
 	if err == nil {
 		for ci := range stream.ListConsumers(ctx).Info() {
 			owner, _ := parseConsumerDescription(ci.Config.Description)
-			if owner == app && !desiredConsumers[ci.Name] {
+			if owner == app && !desiredConsumers[ci.Name] && !isInternalConsumer(ci.Config.Description) {
 				if err := s.js.DeleteConsumer(ctx, StreamEvents, ci.Name); err != nil && !errors.Is(err, jetstream.ErrConsumerNotFound) {
 					s.logf("bus: prune consumer %s: %v", ci.Name, err)
 				}
@@ -488,19 +609,91 @@ func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []
 	return nil
 }
 
-func (s *Service) revokePubKeyLocked(pubKey string) error {
-	if pubKey == "" {
+// ValidateAppName reports whether app can be given a place on the bus. Its
+// name becomes a subject token in outpost.<app>.> and a file name under
+// creds/, so a dot, a wildcard or a path separator in it would reach into
+// another app's subjects or out of that directory; and outpost.dlq.* is the
+// dead-letter queue's.
+func ValidateAppName(app string) error {
+	if app == "" {
+		return errors.New("bus: app name is required")
+	}
+	if app == "dlq" {
+		return fmt.Errorf("bus: app name %q is reserved for the dead-letter queue", app)
+	}
+	for _, r := range app {
+		ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_'
+		if !ok {
+			return fmt.Errorf("bus: app name %q can't be a subject token: use only letters, digits, '-' or '_'", app)
+		}
+	}
+	return nil
+}
+
+// checkConsumersFreeLocked refuses a subscription whose consumer name is
+// already another owner's. ConsumerName joins tokens with '-', which names
+// may contain too, so app "a" subscribing to outpost.b.c.d and app "a-b"
+// subscribing to outpost.c.d come to the same name; without this the second
+// would take over the first's consumer, and be given creds to pull from it.
+func (s *Service) checkConsumersFreeLocked(ctx context.Context, app string, subs []string) error {
+	for _, sub := range subs {
+		cname := ConsumerName(app, sub)
+		owner, ok, err := s.consumerOwner(ctx, cname)
+		if err != nil {
+			return fmt.Errorf("bus: check consumer %s for %s: %w", cname, app, err)
+		}
+		if ok && owner != app {
+			return fmt.Errorf("bus: %s can't subscribe to %s: its consumer name %s already belongs to %q", app, sub, cname, owner)
+		}
+	}
+	return nil
+}
+
+// consumerOwner is who a consumer on OUTPOST was made for, if it exists.
+func (s *Service) consumerOwner(ctx context.Context, cname string) (string, bool, error) {
+	c, err := s.js.Consumer(ctx, StreamEvents, cname)
+	if errors.Is(err, jetstream.ErrConsumerNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	owner, _ := parseConsumerDescription(c.CachedInfo().Config.Description)
+	return owner, true, nil
+}
+
+// revokeAppLocked revokes app's current user and takes away every import
+// its account had, so nothing it was given still works.
+func (s *Service) revokeAppLocked(app, pubKey string) error {
+	acct := s.accounts[app]
+	if acct == nil {
 		return nil
 	}
-	newJWT, err := s.auth.revokeUser(pubKey)
+	acct.claims.Imports = nil
+	if pubKey != "" {
+		acct.claims.RevokeAt(pubKey, time.Now().UTC())
+	}
+	return s.publishAccountLocked(acct)
+}
+
+// publishAccountLocked signs acct's claims and hands them to the server, which
+// applies changed imports and revocations to connections already open.
+func (s *Service) publishAccountLocked(acct *appAccount) error {
+	encoded, err := acct.claims.Encode(s.auth.opKP)
 	if err != nil {
 		return err
 	}
-	if err := s.resolver.Store(s.auth.acctPub, newJWT); err != nil {
+	if err := s.resolver.Store(acct.pub, encoded); err != nil {
 		return err
 	}
-	if acct, err := s.ns.LookupAccount(s.auth.acctPub); err == nil {
-		s.ns.UpdateAccountClaims(acct, s.auth.acctClaims)
+	// LookupAccount registers an account it hasn't seen from the resolver,
+	// already current; one it has needs the new claims applied.
+	if a, err := s.ns.LookupAccount(acct.pub); err == nil {
+		claims, err := jwt.DecodeAccountClaims(encoded)
+		if err != nil {
+			return err
+		}
+		s.ns.UpdateAccountClaims(a, claims)
 	}
 	return nil
 }

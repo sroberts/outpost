@@ -1732,7 +1732,8 @@ cc, err := cons.Consume(func(m jetstream.Msg) {
 2. **Filter on `outpostuser`:** users are not isolated at the subject level; never act on another user's objects.
 3. **Ack only after the side effect commits:** crash or error before committing must result in redelivery.
 4. **Ignore unknown versions:** never crash on a `.v2` or unrecognized `type`.
-5. **Publish only under your own prefix:** Outpost enforces `outpost.<app>.>` in NATS credentials.
+5. **Publish only under your own prefix:** Outpost enforces `outpost.<app>.>` in NATS credentials. To get the bus at all, an app's name must be letters, digits, `-` or `_` (and not `dlq`), since it becomes a subject token.
+6. **Re-read the credentials file on reconnect:** Outpost mints new credentials when the daemon restarts and when your `[bus]` table changes; the old ones stop working. `nats.UserCredentials(path)` already reads the file each time it connects.
 
 ### 7. Testing
 

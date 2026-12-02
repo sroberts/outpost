@@ -18,18 +18,36 @@ run. The app-facing contract is in `outpost-service-spec.md` §19.
     retention and a 2-minute JetStream publish deduplication window.
   - `OUTPOST_DLQ` captures `outpost.dlq.*` (`outpost.dlq.<app>`), with 7-day
     retention.
-- **Per-app NATS credentials:** Outpost generates an Operator and Account
-  keypair once in `~/.outpost/bus/keys.json` (`0600`) and mints a signed NATS
-  User JWT + NKey `.creds` file per app in `~/.outpost/bus/creds/<app>.creds`
-  (`0600`).
-  - Publish is restricted to `outpost.<app>.>` plus the JetStream API subjects
-    needed to pull/ack that app's own durable consumers.
-  - Subscribe is restricted to `_INBOX.>` and the exact subjects declared in
-    `[bus] subscribes` in `services/<app>.toml`. Dynamic consumer creation
-    (`$JS.API.CONSUMER.CREATE.>`) and `outpost.dlq.>` are explicitly denied.
+- **Per-app NATS accounts and credentials:** Outpost generates an Operator
+  and the `OUTPOST` account (which holds JetStream) once in
+  `~/.outpost/bus/keys.json` (`0600`). Each app gets an account of its own,
+  created in memory at daemon start, and a signed NATS User JWT + NKey
+  `.creds` file in `~/.outpost/bus/creds/<app>.creds` (`0600`).
+  - The app's account reaches the `OUTPOST` account only through imports
+    Outpost signs: a service import of `outpost.<app>.>` (so publishes get
+    their PubAck), stream imports of its declared subjects, and service
+    imports of its own consumers' `CONSUMER.INFO`, `MSG.NEXT` and `$JS.ACK`
+    subjects. Separate accounts are what make this hold: in a shared account
+    a client can name any subject as a request's reply, and JetStream's answer
+    (a PubAck, or a pulled event the app wrote itself) would be stored as an
+    event on another app's subject or in the DLQ; and every app could read
+    every other app's `_INBOX` replies.
+  - User permissions say the same again: publish only `outpost.<app>.>` plus
+    those JetStream subjects; subscribe only `_INBOX.>` and the declared
+    subjects. `outpost.dlq.>` is denied both ways, as are
+    `$JS.API.CONSUMER.CREATE.>` and `$JS.API.STREAM.CREATE.>`.
+  - An app's name becomes a subject token, so it must be letters, digits,
+    `-` or `_`, and not `dlq`; a name that isn't gets no bus. A subscription
+    whose consumer name is already another owner's is refused.
   - When a service's `[bus]` manifest changes, `SyncApps` revokes the old user
-    key in the account JWT, mints fresh `.creds`, updates durable consumers,
-    and bumps the app's env revision so the supervisor restarts it cleanly.
+    in the app's account, replaces its imports, mints fresh `.creds`, updates
+    durable consumers, and bumps the app's env revision so the supervisor
+    restarts it cleanly. A removed app's user is revoked and its imports
+    dropped. Because app accounts aren't persisted, a daemon restart leaves
+    every earlier `.creds` file invalid.
+- **Size caps:** `OUTPOST` is capped at 1 GiB and `OUTPOST_DLQ` at 256 MiB
+  (oldest discarded first), and one event at 1 MiB, so a runaway publisher
+  can't fill the disk.
 
 ## Delivery, deduplication, and DLQ
 

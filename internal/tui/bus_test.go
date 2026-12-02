@@ -105,3 +105,61 @@ func TestTUI_BusViewRendersAndTails(t *testing.T) {
 		t.Fatal("expected tailing to stop after pressing t again")
 	}
 }
+
+// busRetailClient gives every tail its own channel, as the daemon does.
+type busRetailClient struct {
+	*busFakeClient
+	tails []chan bus.EventRecord
+}
+
+func (c *busRetailClient) BusTail(context.Context, string) (<-chan bus.EventRecord, error) {
+	ch := make(chan bus.EventRecord, 2)
+	c.tails = append(c.tails, ch)
+	return ch, nil
+}
+
+// Replacing a tail closes the old one, and its close arriving afterwards must
+// not stop the new one.
+func TestTUI_BusOldTailCloseKeepsNewTail(t *testing.T) {
+	c := &busRetailClient{busFakeClient: newBusFakeClient()}
+	m := New(c, nil)
+	m.width, m.height = 120, 36
+	m, _ = m.enterView(viewBus)
+
+	m, first := m.updateBusTailStart(m.startBusTail("outpost.a.>")().(busTailStartMsg))
+	m, _ = m.updateBusTailStart(m.startBusTail("outpost.b.>")().(busTailStartMsg))
+	if !m.bs.tailing || m.bs.tailSubject != "outpost.b.>" {
+		t.Fatalf("second tail not running: %+v", m.bs)
+	}
+	close(c.tails[0]) // what cancelling the first tail's connection does
+	m, _ = m.updateBusTailEvent(first().(busTailEventMsg))
+	if !m.bs.tailing || m.bs.tailSubject != "outpost.b.>" {
+		t.Fatal("the first tail's close stopped the second tail")
+	}
+}
+
+// Leaving the Bus view ends its live tail.
+func TestTUI_BusTailStopsOnLeavingView(t *testing.T) {
+	c := &busRetailClient{busFakeClient: newBusFakeClient()}
+	m := New(c, nil)
+	m.width, m.height = 120, 36
+	m, _ = m.enterView(viewBus)
+	m, _ = m.updateBusTailStart(m.startBusTail("")().(busTailStartMsg))
+	if !m.bs.tailing {
+		t.Fatal("tail didn't start")
+	}
+	m, _ = m.enterView(viewServices)
+	if m.bs.tailing || m.bs.tailCancel != nil {
+		t.Fatal("tail still running after leaving the Bus view")
+	}
+}
+
+// On a short terminal the Bus view keeps to the rows it is given.
+func TestTUI_BusBodyFitsShortTerminal(t *testing.T) {
+	m := New(newBusFakeClient(), nil)
+	for h := 3; h <= 20; h++ {
+		if got := len(m.busBody(100, h)); got > h {
+			t.Errorf("busBody(100, %d) drew %d rows", h, got)
+		}
+	}
+}

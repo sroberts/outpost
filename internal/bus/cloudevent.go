@@ -180,6 +180,9 @@ func NewEvent(app, object, action, version, user, subjectID string, data any) (E
 	}, nil
 }
 
+// MaxSubjectTokens is the longest event subject the OUTPOST stream stores.
+const MaxSubjectTokens = 6
+
 // ValidateSubject checks that subject is a valid concrete Outpost event subject
 // (outpost.<app>.<object>.<action>[...]) and not in the reserved DLQ namespace.
 func ValidateSubject(subject string) error {
@@ -190,12 +193,35 @@ func ValidateSubject(subject string) error {
 	if len(tokens) < 4 || tokens[0] != "outpost" {
 		return fmt.Errorf("subject %q: want outpost.<app>.<object>.<action>", subject)
 	}
+	// The OUTPOST stream only captures 4-6 token subjects (see ensureStreams),
+	// so anything longer would be refused by JetStream with no stream to hold it.
+	if len(tokens) > MaxSubjectTokens {
+		return fmt.Errorf("subject %q: at most %d tokens (outpost.<app>.<object>.<action> plus two more)", subject, MaxSubjectTokens)
+	}
 	if tokens[1] == "dlq" {
 		return fmt.Errorf("subject %q: outpost.dlq.* is reserved for dead letters", subject)
 	}
 	for _, tok := range tokens {
 		if tok == "" || strings.ContainsAny(tok, " \t\r\n*>") {
 			return fmt.Errorf("subject %q: invalid token %q", subject, tok)
+		}
+	}
+	return nil
+}
+
+// ValidatePattern checks a subject filter an operator asked to watch, such as
+// outpost.> or outpost.*.notification.>: it has to stay under outpost., with
+// whole tokens, '*' and a trailing '>' only.
+func ValidatePattern(pattern string) error {
+	tokens := strings.Split(pattern, ".")
+	if len(tokens) < 2 || tokens[0] != "outpost" {
+		return fmt.Errorf("subject %q must start with \"outpost.\"", pattern)
+	}
+	for i, tok := range tokens {
+		switch {
+		case tok == ">" && i == len(tokens)-1, tok == "*":
+		case tok == "" || strings.ContainsAny(tok, " \t\r\n*>"):
+			return fmt.Errorf("subject %q: invalid token %q", pattern, tok)
 		}
 	}
 	return nil

@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nkeys"
@@ -34,7 +34,6 @@ type authMaterial struct {
 	sysJWT     string
 	acctKP     nkeys.KeyPair
 	acctPub    string
-	acctClaims *jwt.AccountClaims
 	acctJWT    string
 	adminKP    nkeys.KeyPair
 	adminJWT   string
@@ -170,6 +169,7 @@ func buildAuthMaterial(raw busKeys) (*authMaterial, error) {
 		Consumer:      jwt.NoLimit,
 		MaxAckPending: jwt.NoLimit,
 	}
+	acctClaims.Exports = outpostExports()
 	acctJWT, err := acctClaims.Encode(opKP)
 	if err != nil {
 		return nil, fmt.Errorf("encode outpost account jwt: %w", err)
@@ -198,7 +198,6 @@ func buildAuthMaterial(raw busKeys) (*authMaterial, error) {
 		sysJWT:     sysJWT,
 		acctKP:     acctKP,
 		acctPub:    acctPub,
-		acctClaims: acctClaims,
 		acctJWT:    acctJWT,
 		adminKP:    adminKP,
 		adminJWT:   adminJWT,
@@ -207,10 +206,82 @@ func buildAuthMaterial(raw busKeys) (*authMaterial, error) {
 	}, nil
 }
 
-// mintAppCreds mints a fresh NKey user and signed User JWT granting app
+// outpostExports is what the Outpost account, which holds JetStream and the
+// streams, offers the per-app accounts. Each app lives in an account of its
+// own and reaches the bus only through imports Outpost signs for it, because
+// within one account nothing stops a client from naming any subject as a
+// request's reply: JetStream's own answers (a PubAck, or a pulled event the
+// app wrote itself) then land on that subject, and the stream stores them as
+// another app's event. Across accounts a reply goes back into the requester's
+// account, where only its own imports lead anywhere. Separate accounts also
+// keep each app's _INBOX replies out of every other app's sight.
+func outpostExports() jwt.Exports {
+	return jwt.Exports{
+		// An app's publishes under outpost.<app>.> arrive as service requests,
+		// so JetStream's PubAck comes back as the response.
+		{Name: "events", Subject: "outpost.>", Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
+		// Live delivery of declared subjects to core subscriptions.
+		{Name: "live", Subject: "outpost.>", Type: jwt.Stream},
+		// Importing $JS.API.INFO is what stops the server answering an app's
+		// JetStream requests itself with "not enabled for account".
+		{Name: "js-info", Subject: "$JS.API.INFO", Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
+		{Name: "stream-info", Subject: "$JS.API.STREAM.INFO." + StreamEvents, Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
+		{Name: "consumer-info", Subject: "$JS.API.CONSUMER.INFO." + StreamEvents + ".*", Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
+		{Name: "consumer-next", Subject: "$JS.API.CONSUMER.MSG.NEXT." + StreamEvents + ".*", Type: jwt.Service, ResponseType: jwt.ResponseTypeStream},
+		{Name: "consumer-ack", Subject: "$JS.ACK." + StreamEvents + ".*.>", Type: jwt.Service, ResponseType: jwt.ResponseTypeSingleton},
+	}
+}
+
+// appAccount is an app's own NATS account. Its keys live only in memory, so
+// a daemon restart leaves every earlier .creds file signed by an account the
+// server no longer knows: nothing minted before survives a restart, whatever
+// revocations were lost with it.
+type appAccount struct {
+	kp     nkeys.KeyPair
+	pub    string
+	claims *jwt.AccountClaims
+}
+
+func newAppAccount(app string) (*appAccount, error) {
+	kp, err := nkeys.CreateAccount()
+	if err != nil {
+		return nil, err
+	}
+	pub, err := kp.PublicKey()
+	if err != nil {
+		return nil, err
+	}
+	claims := jwt.NewAccountClaims(pub)
+	claims.Name = "app-" + app
+	return &appAccount{kp: kp, pub: pub, claims: claims}, nil
+}
+
+// appImports is everything app's account may reach in the Outpost account:
+// publishing under its own prefix, the declared subjects live, and its own
+// durable consumers. Nothing else in the Outpost account is visible to it.
+func appImports(outpostPub, app string, subscribes []string) jwt.Imports {
+	imps := jwt.Imports{
+		{Name: "publish", Subject: jwt.Subject("outpost." + app + ".>"), Account: outpostPub, Type: jwt.Service},
+		{Name: "js-info", Subject: "$JS.API.INFO", Account: outpostPub, Type: jwt.Service},
+		{Name: "stream-info", Subject: jwt.Subject("$JS.API.STREAM.INFO." + StreamEvents), Account: outpostPub, Type: jwt.Service},
+	}
+	for _, sub := range subscribes {
+		cname := ConsumerName(app, sub)
+		imps = append(imps,
+			&jwt.Import{Name: "live " + sub, Subject: jwt.Subject(sub), Account: outpostPub, Type: jwt.Stream},
+			&jwt.Import{Name: "info " + cname, Subject: jwt.Subject("$JS.API.CONSUMER.INFO." + StreamEvents + "." + cname), Account: outpostPub, Type: jwt.Service},
+			&jwt.Import{Name: "next " + cname, Subject: jwt.Subject("$JS.API.CONSUMER.MSG.NEXT." + StreamEvents + "." + cname), Account: outpostPub, Type: jwt.Service},
+			&jwt.Import{Name: "ack " + cname, Subject: jwt.Subject("$JS.ACK." + StreamEvents + "." + cname + ".>"), Account: outpostPub, Type: jwt.Service},
+		)
+	}
+	return imps
+}
+
+// mintAppCreds mints a fresh NKey user, signed by app's own account, granting
 // permission to publish under outpost.<app>.> and consume strictly from its
-// declared subscriptions and durable consumers.
-func (a *authMaterial) mintAppCreds(app string, subscribes []string) (pubKey string, creds []byte, err error) {
+// declared subscriptions and durable consumers. The account's imports are
+// the real boundary; these permissions say the same again at the user.
+func mintAppCreds(acct *appAccount, app string, subscribes []string) (pubKey string, creds []byte, err error) {
 	kp, err := nkeys.CreateUser()
 	if err != nil {
 		return "", nil, err
@@ -244,12 +315,15 @@ func (a *authMaterial) mintAppCreds(app string, subscribes []string) (pubKey str
 		claims.Sub.Allow.Add(sub)
 	}
 
-	// Never allow apps to publish to the DLQ or create dynamic consumers.
+	// Never allow apps to publish to or read the DLQ, or create consumers
+	// or streams. A declared wildcard such as outpost.*.> would otherwise
+	// take in outpost.dlq.<other app>.
 	claims.Pub.Deny.Add("outpost.dlq.>")
+	claims.Sub.Deny.Add("outpost.dlq.>")
 	claims.Pub.Deny.Add("$JS.API.CONSUMER.CREATE.>")
 	claims.Pub.Deny.Add("$JS.API.STREAM.CREATE.>")
 
-	userJWT, err := claims.Encode(a.acctKP)
+	userJWT, err := claims.Encode(acct.kp)
 	if err != nil {
 		return "", nil, fmt.Errorf("encode user jwt for %s: %w", app, err)
 	}
@@ -258,21 +332,6 @@ func (a *authMaterial) mintAppCreds(app string, subscribes []string) (pubKey str
 		return "", nil, fmt.Errorf("format creds for %s: %w", app, err)
 	}
 	return pub, formatted, nil
-}
-
-// revokeUser adds pubKey to the account's revocation list and re-signs the
-// account JWT.
-func (a *authMaterial) revokeUser(pubKey string) (string, error) {
-	if pubKey == "" {
-		return a.acctJWT, nil
-	}
-	a.acctClaims.RevokeAt(pubKey, time.Now().UTC())
-	encoded, err := a.acctClaims.Encode(a.opKP)
-	if err != nil {
-		return "", err
-	}
-	a.acctJWT = encoded
-	return encoded, nil
 }
 
 // permRevision computes a stable hash of an app's bus URL and sorted subscriptions.
@@ -327,6 +386,17 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 // JetStream consumer's Description field so DLQ routing survives restarts.
 func consumerDescription(app, filterSubject string) string {
 	return "app=" + app + " subject=" + filterSubject
+}
+
+// internalConsumerDescription is consumerDescription for a consumer an Outpost
+// component owns rather than an app. The marker keeps app reconciliation from
+// pruning it, even if an app shares the component's name.
+func internalConsumerDescription(owner, filterSubject string) string {
+	return consumerDescription(owner, filterSubject) + " internal=1"
+}
+
+func isInternalConsumer(desc string) bool {
+	return slices.Contains(strings.Fields(desc), "internal=1")
 }
 
 func parseConsumerDescription(desc string) (app, filterSubject string) {

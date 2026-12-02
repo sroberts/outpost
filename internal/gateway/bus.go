@@ -218,8 +218,8 @@ func (g *Gateway) serveBusTailAPI(rw http.ResponseWriter, r *http.Request) {
 	if subject == "" {
 		subject = "outpost.>"
 	}
-	if !strings.HasPrefix(subject, "outpost.") {
-		http.Error(w, "subject must start with \"outpost.\"", http.StatusBadRequest)
+	if err := bus.ValidatePattern(subject); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	limit := 0

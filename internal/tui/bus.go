@@ -58,6 +58,7 @@ type busTailStartMsg struct {
 }
 
 type busTailEventMsg struct {
+	ch   <-chan bus.EventRecord // the tail it came from, so a stopped one's last message is told apart
 	rec  bus.EventRecord
 	open bool
 }
@@ -112,7 +113,7 @@ func (m Model) startBusTail(subject string) tea.Cmd {
 func nextBusTail(ch <-chan bus.EventRecord) tea.Cmd {
 	return func() tea.Msg {
 		rec, open := <-ch
-		return busTailEventMsg{rec: rec, open: open}
+		return busTailEventMsg{ch: ch, rec: rec, open: open}
 	}
 }
 
@@ -158,6 +159,11 @@ func (m Model) updateBusTailStart(msg busTailStartMsg) (Model, tea.Cmd) {
 }
 
 func (m Model) updateBusTailEvent(msg busTailEventMsg) (Model, tea.Cmd) {
+	// A tail that was stopped, or replaced by another, still delivers its
+	// close (and maybe an event already read); neither may touch the current one.
+	if msg.ch != m.bs.tailCh {
+		return m, nil
+	}
 	if !msg.open || !m.bs.tailing || m.bs.tailCh == nil {
 		m = m.stopBusTail()
 		return m, nil
@@ -317,14 +323,19 @@ func (m Model) busDLQPane() []string {
 }
 
 func (m Model) busBody(w, h int) []string {
-	topH := min(max(h/3, 6), 10)
-	bottomH := max(h-topH, 4)
+	topH := min(max(h/3, 6), 10, h)
+	bottomH := h - topH
 
 	ws := split(w, 2)
 	top := beside(
 		box("event bus · streams", m.narrowed(ws[0]).busStreamsPane(), ws[0], topH, false, ""),
 		box("consumers & lag", m.narrowed(ws[1]).busConsumersPane(), ws[1], topH, false, countNote(len(m.bs.consumers), "consumer")),
 	)
+	// Too short for the lower panes: drawing them anyway would run past the
+	// body and push the header off the screen.
+	if bottomH < 4 {
+		return top
+	}
 
 	evTitle := "events"
 	if m.bs.tailing {
