@@ -150,6 +150,12 @@ func (s *Service) Consumers(ctx context.Context, streamName string) ([]ConsumerI
 	lister := stream.ListConsumers(ctx)
 	var out []ConsumerInfo
 	for ci := range lister.Info() {
+		// Every consumer Outpost keeps for an app or for itself is durable;
+		// one without a durable name is a live tail's ephemeral reader, gone
+		// shortly after it stops, and isn't a subscription.
+		if ci.Config.Durable == "" {
+			continue
+		}
 		app, filter := parseConsumerDescription(ci.Config.Description)
 		if filter == "" {
 			filter = ci.Config.FilterSubject
