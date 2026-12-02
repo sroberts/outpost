@@ -1757,6 +1757,13 @@ cc, err := cons.Consume(func(m jetstream.Msg) {
 })
 ```
 
+`Nak` asks for the event again later; after the last try it becomes a dead
+letter. When an event can never succeed, refuse it outright with
+`m.TermWithReason("why")`: it goes to the dead letters at once, and the
+reason is shown there to the operator deciding whether to replay it. A bare
+`m.Term()` drops the event without a trace, so keep it for events you mean
+to discard.
+
 ### 6. Rules for every client
 
 1. **Deduplicate on CloudEvents `id`, per publishing app:** delivery is at-least-once; record processed IDs in your app's own database, keyed by the app the subject names (`outpost.<app>.…`) as well as the `id`. An `id` is whatever its publisher wrote, so an app that has seen another's could otherwise publish it first and have the real event skipped.
