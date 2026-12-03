@@ -1145,7 +1145,12 @@ Configure defaults in `~/.outpost/config.toml` if needed:
 # listen = "127.0.0.1:47904"
 # retention_days = 7
 # max_deliver = 5
+# max_events_mb = 1024      # disk for stored events; the oldest go first past it
+# max_dead_letter_mb = 256  # the same for dead letters
+# max_event_kb = 1024       # the largest one event may be (up to 8192)
 ```
+
+A changed cap takes effect at the next daemon restart.
 
 Every bus capability — listing streams, browsing/searching events, live
 tailing, inspecting consumers and lag, viewing/replaying dead letters, and

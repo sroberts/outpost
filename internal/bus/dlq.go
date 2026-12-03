@@ -142,7 +142,9 @@ func (s *Service) handleMaxDeliver(ctx context.Context, adv maxDeliverAdvisory) 
 	}
 }
 
-// DLQList returns dead-letter entries, optionally filtered to one app, newest first.
+// DLQList returns dead-letter entries, optionally filtered to one app, newest
+// first. If it runs out of time first it returns what it found with a
+// *PartialError.
 func (s *Service) DLQList(ctx context.Context, app string, limit int) ([]DLQEntry, error) {
 	if limit <= 0 {
 		limit = 50
@@ -168,9 +170,13 @@ func (s *Service) DLQList(ctx context.Context, app string, limit int) ([]DLQEntr
 	}
 
 	entries := make([]DLQEntry, 0, min(limit, int(info.State.Msgs)))
+	stop := scanUntil(ctx)
 	for seq := info.State.LastSeq; seq >= info.State.FirstSeq && len(entries) < limit; seq-- {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		if scanNow().After(stop) {
+			return entries, &PartialError{Stream: StreamDLQ, Through: seq + 1}
 		}
 		raw, err := stream.GetMsg(ctx, seq)
 		if err != nil {
@@ -216,19 +222,19 @@ func (s *Service) DLQReplay(ctx context.Context, id string) (ReplayResult, error
 	var matched *jetstream.RawStreamMsg
 	var entry DLQEntry
 
-	// Try direct sequence lookup first if id is numeric.
-	if seqNum, err := strconv.ParseUint(id, 10, 64); err == nil && seqNum > 0 {
-		if raw, err := stream.GetMsg(ctx, seqNum); err == nil {
-			matched = raw
-			entry = decodeDLQEntry(raw)
-		}
-	}
-
-	// Otherwise scan OUTPOST_DLQ newest-first for a matching DLQ ID or event ID.
-	if matched == nil && info.State.Msgs > 0 && info.State.LastSeq > 0 {
+	// Scan OUTPOST_DLQ newest-first for a matching DLQ ID or event ID. This
+	// comes first: an app may number its events, and "12" naming its event
+	// mustn't replay whatever sits at sequence 12.
+	var searched *PartialError
+	if info.State.Msgs > 0 && info.State.LastSeq > 0 {
+		stop := scanUntil(ctx)
 		for seq := info.State.LastSeq; seq >= info.State.FirstSeq; seq-- {
 			if ctx.Err() != nil {
 				return ReplayResult{}, ctx.Err()
+			}
+			if scanNow().After(stop) {
+				searched = &PartialError{Stream: StreamDLQ, Through: seq + 1}
+				break
 			}
 			raw, err := stream.GetMsg(ctx, seq)
 			if err != nil {
@@ -252,6 +258,17 @@ func (s *Service) DLQReplay(ctx context.Context, id string) (ReplayResult, error
 		}
 	}
 
+	// Only then the dead letter's sequence on OUTPOST_DLQ.
+	if seqNum, err := strconv.ParseUint(id, 10, 64); matched == nil && err == nil && seqNum > 0 {
+		if raw, err := stream.GetMsg(ctx, seqNum); err == nil {
+			matched = raw
+			entry = decodeDLQEntry(raw)
+		}
+	}
+
+	if matched == nil && searched != nil {
+		return ReplayResult{}, fmt.Errorf("dead letter %q not found: %w", id, searched)
+	}
 	if matched == nil {
 		return ReplayResult{}, fmt.Errorf("dead letter %q not found", id)
 	}

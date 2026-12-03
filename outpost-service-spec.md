@@ -1717,6 +1717,11 @@ body, _ := json.Marshal(ev)
 _, err = js.Publish(ctx, "outpost.domestique.workout.moved", body, jetstream.WithMsgID(ev["id"].(string)))
 ```
 
+Keep each event small. One event, envelope included, may be at most 1 MiB
+unless the operator changes `[bus] max_event_kb`, and a larger publish fails
+with an error rather than being stored. Put a reference to bulky data in the
+event, not the data itself.
+
 To send a push notification through the shared notification service (§17) over
 the bus, publish a CloudEvent under `outpost.<app>.notification.created` with
 `outpostuser` set to the recipient username (or `data.to` for multiple users)

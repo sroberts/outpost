@@ -185,8 +185,43 @@ func (s *Service) Consumers(ctx context.Context, streamName string) ([]ConsumerI
 	return out, nil
 }
 
+// scanBudget is how long one browse may read for. Events and dead letters
+// are read one at a time, newest first, so a filter that rarely matches on
+// a full stream could otherwise read until its caller gave up and show
+// nothing at all.
+const scanBudget = 5 * time.Second
+
+// scanNow is the clock browses are timed by; tests replace it.
+var scanNow = time.Now
+
+// PartialError comes with the results of a browse that ran out of time
+// before reaching the oldest message: they are every match from the newest
+// back to sequence Through, and nothing older was read.
+type PartialError struct {
+	Stream  string `json:"stream"`
+	Through uint64 `json:"through"`
+}
+
+func (e *PartialError) Error() string {
+	return fmt.Sprintf("searched %s back to #%d before time ran out; older messages weren't searched", e.Stream, e.Through)
+}
+
+// scanUntil is when a browse under ctx stops reading: after scanBudget, or
+// sooner if ctx ends first, leaving time to send what was found.
+func scanUntil(ctx context.Context) time.Time {
+	now := scanNow()
+	stop := now.Add(scanBudget)
+	if dl, ok := ctx.Deadline(); ok {
+		if early := dl.Add(-dl.Sub(now) / 5); early.Before(stop) {
+			stop = early
+		}
+	}
+	return stop
+}
+
 // Events browses and searches stored events in a stream (default OUTPOST),
-// returning newest matching events first.
+// returning newest matching events first. If it runs out of time first it
+// returns what it found with a *PartialError.
 func (s *Service) Events(ctx context.Context, q EventQuery) ([]EventRecord, error) {
 	streamName := q.Stream
 	if streamName == "" {
@@ -215,9 +250,13 @@ func (s *Service) Events(ctx context.Context, q EventQuery) ([]EventRecord, erro
 	containsLower := strings.ToLower(strings.TrimSpace(q.Contains))
 	results := make([]EventRecord, 0, min(limit, int(info.State.Msgs)))
 
+	stop := scanUntil(ctx)
 	for seq := info.State.LastSeq; seq >= info.State.FirstSeq && len(results) < limit; seq-- {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		if scanNow().After(stop) {
+			return results, &PartialError{Stream: streamName, Through: seq + 1}
 		}
 		raw, err := stream.GetMsg(ctx, seq)
 		if err != nil {

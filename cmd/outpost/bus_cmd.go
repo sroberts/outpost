@@ -130,7 +130,11 @@ func (a *app) cmdBusEvents(args []string) error {
 		return errNoDaemon()
 	}
 	evs, err := c.BusEvents(q)
-	if err != nil {
+	var partial *bus.PartialError
+	if errors.As(err, &partial) {
+		// What was found is still the answer as far as it went.
+		defer fmt.Fprintf(a.err, "outpost: %v\n", partial)
+	} else if err != nil {
 		return err
 	}
 	if *jsonOut {
@@ -269,7 +273,10 @@ func (a *app) cmdBusDLQList(args []string) error {
 		return errNoDaemon()
 	}
 	entries, err := c.BusDLQList(strings.TrimSpace(*appName), *limit)
-	if err != nil {
+	var partial *bus.PartialError
+	if errors.As(err, &partial) {
+		defer fmt.Fprintf(a.err, "outpost: %v\n", partial)
+	} else if err != nil {
 		return err
 	}
 	if len(entries) == 0 {

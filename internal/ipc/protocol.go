@@ -309,6 +309,9 @@ type Response struct {
 	BusDLQ       []bus.DLQEntry     `json:"bus_dlq,omitempty"`
 	BusReplay    *bus.ReplayResult  `json:"bus_replay,omitempty"`
 	BusPublish   *bus.PublishResult `json:"bus_publish,omitempty"`
+	// BusPartial, with BusEvents or BusDLQ, says the browse ran out of time
+	// before the oldest message: those are only the newest matches.
+	BusPartial *bus.PartialError `json:"bus_partial,omitempty"`
 }
 
 // errorResponse builds a failure reply.

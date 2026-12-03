@@ -76,10 +76,11 @@ func (s *Server) dispatchBus(ctx context.Context, req Request) Response {
 			q.Limit = br.Limit
 		}
 		evs, err := s.bus.Events(ctx, q)
-		if err != nil {
+		var partial *bus.PartialError
+		if err != nil && !errors.As(err, &partial) {
 			return errorResponse(err)
 		}
-		return Response{OK: true, BusEvents: evs}
+		return Response{OK: true, BusEvents: evs, BusPartial: partial}
 
 	case CmdBusConsumers:
 		cons, err := s.bus.Consumers(ctx, br.Stream)
@@ -90,10 +91,11 @@ func (s *Server) dispatchBus(ctx context.Context, req Request) Response {
 
 	case CmdBusDLQList:
 		entries, err := s.bus.DLQList(ctx, br.App, br.Limit)
-		if err != nil {
+		var partial *bus.PartialError
+		if err != nil && !errors.As(err, &partial) {
 			return errorResponse(err)
 		}
-		return Response{OK: true, BusDLQ: entries}
+		return Response{OK: true, BusDLQ: entries, BusPartial: partial}
 
 	case CmdBusDLQReplay:
 		res, err := s.bus.DLQReplay(ctx, br.ID)
@@ -212,16 +214,21 @@ func (c *Client) BusStreams() (bus.Overview, error) {
 	return *resp.BusOverview, nil
 }
 
-// BusEvents browses and searches events matching q.
+// BusEvents browses and searches events matching q. A *bus.PartialError
+// comes with the newest matches when the browse ran out of time.
 func (c *Client) BusEvents(q bus.EventQuery) ([]bus.EventRecord, error) {
 	resp, err := c.do(Request{Command: CmdBusEvents, Bus: &BusRequest{Query: &q}})
 	if err != nil {
 		return nil, err
 	}
-	if resp.BusEvents == nil {
-		return []bus.EventRecord{}, nil
+	evs := resp.BusEvents
+	if evs == nil {
+		evs = []bus.EventRecord{}
 	}
-	return resp.BusEvents, nil
+	if resp.BusPartial != nil {
+		return evs, resp.BusPartial
+	}
+	return evs, nil
 }
 
 // BusConsumers lists durable consumers and their lag for stream (empty for OUTPOST).
@@ -242,10 +249,14 @@ func (c *Client) BusDLQList(app string, limit int) ([]bus.DLQEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if resp.BusDLQ == nil {
-		return []bus.DLQEntry{}, nil
+	entries := resp.BusDLQ
+	if entries == nil {
+		entries = []bus.DLQEntry{}
 	}
-	return resp.BusDLQ, nil
+	if resp.BusPartial != nil {
+		return entries, resp.BusPartial
+	}
+	return entries, nil
 }
 
 // BusDLQReplay replays a dead-letter entry by DLQ ID, event ID, or sequence.
