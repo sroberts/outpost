@@ -35,8 +35,8 @@ func TestGateway_BusPageRejectsBadSubjectFilter(t *testing.T) {
 
 	for _, subj := range []string{"foo bar", "outpost..x", "outpost.>.x", "sous.>"} {
 		status, html := busPageGet(t, admin, h.g.portalOrigin, "?subject="+url.QueryEscape(subj))
-		if status != http.StatusOK {
-			t.Fatalf("subject %q: status %d", subj, status)
+		if status != http.StatusBadRequest {
+			t.Fatalf("subject %q: status %d, want 400", subj, status)
 		}
 		if !strings.Contains(html, `id="bus-filter-error"`) {
 			t.Errorf("subject %q: no filter error shown", subj)
