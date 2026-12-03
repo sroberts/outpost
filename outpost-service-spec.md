@@ -1634,7 +1634,8 @@ between a roomy layout and a tight one.
 Outpost embeds a NATS server with JetStream so apps can publish and react to
 durable app-to-app events without running an extra broker. Events use the
 CloudEvents 1.0 JSON structured envelope, retain for 7 days, and move to a
-dead-letter stream (`outpost.dlq.<app>`) after 5 failed deliveries.
+dead-letter stream (`outpost.dlq.<app>`) after 5 failed deliveries, or at
+once when you refuse one with a reason (see the handler example below).
 
 ### 1. Declare in the manifest
 

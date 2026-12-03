@@ -62,8 +62,21 @@ run. The app-facing contract is in `outpost-service-spec.md` §19.
 - When a message exceeds 5 failed deliveries, Outpost's internal advisory
   router (`$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.OUTPOST.*`) fetches the
   original payload from `OUTPOST` and publishes it to `outpost.dlq.<app>` on
-  `OUTPOST_DLQ` with metadata headers. Operators can inspect and replay dead
-  letters from every surface.
+  `OUTPOST_DLQ` with metadata headers (`Outpost-DLQ-*`). Operators can inspect
+  and replay dead letters from every surface.
+- An app that refuses an event with `TermWithReason("why")` dead-letters it at
+  once: the router also follows
+  `$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.OUTPOST.*` and keeps the reason
+  in `Outpost-DLQ-Reason`, which every surface shows (`reason` in the API's
+  JSON). A bare `Term()` carries no reason and is not dead-lettered: the app
+  meant to discard the event. nats-server's own terminations (a message
+  deleted by stream limits, or an unacknowledged one deleted) are ignored.
+- A replayed dead letter goes back on `OUTPOST` with an
+  `Outpost-Replayed-From-DLQ` header. Event records carry it as
+  `replayed_from`, so a replay can be told from the original send.
+- A live tail reads through an ordered, ephemeral consumer (no durable name,
+  dropped 30s after the reader goes). It is not a subscription, so consumer
+  listings leave it out.
 
 ## Notifications on the bus
 
@@ -82,7 +95,7 @@ All six bus capabilities are exposed with full parity across all five surfaces:
 | Browse & search events | `GET /events` | `bus events` | `bus_events` | Events pane / `f` | Search form + list |
 | Tail live events | `GET /tail` (SSE) | `bus tail` | `bus_tail` | `t` / `:tail live bus events` | Live tail toggle (SSE) |
 | Inspect consumers & lag | `GET /consumers` | `bus consumers` | `bus_consumers` | Consumers pane / `:bus consumers` | Consumers table |
-| View & replay dead letters | `GET /dlq`, `POST /dlq/replay` | `bus dlq list`, `bus dlq replay` | `bus_dlq_list`, `bus_dlq_replay` | DLQ pane / `r` | DLQ table + Replay |
+| View & replay dead letters | `GET /dlq`, `POST /dlq/replay` | `bus dlq list`, `bus dlq replay` | `bus_dlq_list`, `bus_dlq_replay` | DLQ pane / `r` | Dead letters, grouped by subject and app, + Replay |
 | Publish a test event | `POST /publish` | `bus publish` | `bus_publish` | `p` / `:publish test event` | Publish form |
 
 ## Testing apps in-process

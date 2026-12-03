@@ -575,7 +575,7 @@ outpost bus streams              list JetStream streams and bus status
 outpost bus events [subject]     browse and search CloudEvents (--user, --type, --contains, --since, --limit)
 outpost bus tail [subject]       tail live events (default outpost.>)
 outpost bus consumers [stream]   inspect durable consumers and lag
-outpost bus dlq list [--app A]   view dead-lettered events
+outpost bus dlq list [--app A]   view dead letters, with the app's reason if it gave one
 outpost bus dlq replay <id>      replay a dead letter back onto the bus
 outpost bus publish <subject>    publish a test CloudEvent (--user, --type, --data)
 ```
@@ -1123,8 +1123,11 @@ backups: if it's lost, everyone has to turn notifications on again.
 Outpost embeds a NATS server with JetStream so managed apps can exchange
 durable CloudEvents 1.0 messages without running an external broker. Streams
 retain events for 7 days, each declared subscription gets a durable consumer,
-and messages that fail delivery 5 times move to `outpost.dlq.<app>` for
-inspection and replay.
+and an event an app fails to take in 5 tries, or refuses outright with a
+reason (`TermWithReason`), moves to `outpost.dlq.<app>` for inspection and
+replay. A dead letter shows the app's reason, if it gave one. A replayed
+event is marked as one on `/bus`, and carries `replayed_from` in the API and
+`outpost bus events --json`.
 
 Every app is started with:
 
