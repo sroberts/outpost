@@ -672,6 +672,11 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 		v.FormError = msg
 		v.FilterField = field
 	}
+	if msg != "" && status == http.StatusOK {
+		// A filter the page can't use is a bad request, as on /logs and
+		// the publish form; the page still renders, with the error.
+		status = http.StatusBadRequest
+	}
 	// What was typed comes back as typed, even when it couldn't be used.
 	v.Subject = strings.TrimSpace(raw.Get("subject"))
 	v.User = strings.TrimSpace(raw.Get("user"))
