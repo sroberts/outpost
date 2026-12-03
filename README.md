@@ -629,9 +629,9 @@ can be done from it.
 
 The tabs are **Overview** (tiles for health, what needs attention, reach,
 backups, activity and sign-ins), **Services**, **Users**, **Gateway**, **AI**,
-**Secrets**, **Tokens**, **Logs** and **Mail**, each shown when the daemon
-offers it. `:` opens a command palette with every action, filled in through a
-form that starts from what's selected; anything that deletes, replaces or puts
+**Secrets**, **Tokens**, **Logs**, **Mail** and **Bus**, each shown when the
+daemon offers it. `:` opens a command palette with every action, filled in
+through a form that starts from what's selected; anything that deletes, replaces or puts
 something on the internet asks first, and only `y` goes ahead.
 
 | Key | Action |
@@ -644,6 +644,7 @@ something on the internet asks first, and only `y` goes ahead.
 | `z`, `g` | zoom the selected service's detail; its graphs over 30 minutes or a day |
 | `b`, `u`, `S` | back up, update, or show the status of the selected service |
 | `a`, `c`, `n`, `d`, `s`, `t` (Mail) | account, check, new address, remove one, sending, token |
+| `t`, `f`, `p`, `r` (Bus) | tail live events (again to stop), filter, publish a test event, replay the selected dead letter |
 | `R` | refresh now |
 | `?` | expand the help |
 | `q`, `esc`, `ctrl+c` | quit |
@@ -1121,13 +1122,10 @@ backups: if it's lost, everyone has to turn notifications on again.
 ## Event bus
 
 Outpost embeds a NATS server with JetStream so managed apps can exchange
-durable CloudEvents 1.0 messages without running an external broker. Streams
-retain events for 7 days, each declared subscription gets a durable consumer,
-and an event an app fails to take in 5 tries, or refuses outright with a
-reason (`TermWithReason`), moves to `outpost.dlq.<app>` for inspection and
-replay. A dead letter shows the app's reason, if it gave one. A replayed
-event is marked as one on `/bus`, and carries `replayed_from` in the API and
-`outpost bus events --json`.
+durable CloudEvents 1.0 messages without running an external broker. An app
+declares what it publishes and subscribes to under `[bus]` in its manifest;
+[the service contract](outpost-service-spec.md) §19 says how an app uses it,
+and `docs/design/bus.md` how it's built.
 
 Every app is started with:
 
@@ -1140,23 +1138,88 @@ OUTPOST_APP=<app>
 Each app's `.creds` file lets it publish only under `outpost.<app>.>` and
 consume only from the subjects declared under `[bus]` in its manifest;
 undeclared subscriptions and dynamic consumers are rejected by the broker.
+New credentials are minted when the daemon restarts and when an app's `[bus]`
+changes, and the app is restarted to pick them up. An app's name has to be
+letters, digits, `-` or `_` (and not `dlq`) for it to get the bus.
 
-Configure defaults in `~/.outpost/config.toml` if needed:
+Events are kept for 7 days. Each declared subscription gets a durable
+consumer, which has 30 seconds to acknowledge an event before it's delivered
+again. An event over 1 MiB is refused. The event stream is capped at 1 GiB
+and the dead-letter stream at 256 MiB; past its cap, a stream drops its
+oldest first.
+
+**Dead letters.** An event an app fails to take in 5 tries, or refuses
+outright with a reason (`TermWithReason`), moves to `outpost.dlq.<app>`. A
+dead letter keeps the event as it was sent, which app and subscription
+failed it, how many tries it had, when, and the app's reason if it gave one.
+Replaying one puts the event back on the bus as it was sent and takes it
+out of the dead letters. Every app subscribed to its subject gets it again,
+not only the one that failed it; apps are expected to skip an event id
+they've already handled (§19 of the contract), so the others should ignore
+it. Fix whatever made the app fail it first, or it comes straight back. A
+replayed event is marked as one on `/bus`, and carries `replayed_from` in the
+API and `outpost bus events --json`.
+
+Every bus capability (listing streams, browsing and searching events, live
+tailing, inspecting subscriptions and how far behind they are, viewing and
+replaying dead letters, and publishing a test event) is in each of:
+
+- **the CLI**: `outpost bus …` (see [CLI](#cli)).
+- **the dashboard**: the **Bus** tab, and the `Event Bus` commands in the
+  `:` palette; `t` tails, `f` filters, `p` publishes, `r` replays the
+  selected dead letter.
+- **the portal**: an admin's **Event bus** page, `/bus`. It shows what
+  needs attention first: dead letters grouped by subject and app, then each
+  subscription with its waiting and being-handled counts (marked when it's
+  behind), then the events, filtered by subject (`*` for one word, `>` for
+  the rest), user, type, text and count, with a live tail. A test event and
+  the streams' storage are folded below.
+- **a JSON API** on the portal, under `/.outpost/api/bus/`:
+  - `GET streams`: `{"running":…,"streams":[…]}`, each stream's subjects,
+    events, bytes, subscriptions and retention.
+  - `GET events`, with `stream`, `subject`, `user`, `type`, `q`, `since`,
+    `until` (RFC 3339 or a length of time such as `15m`) and `limit` (default
+    50, up to 500): `{"events":[…]}`, each with its `stream`, `sequence`,
+    `subject`, `published_at`, `replayed_from` if it's a replay, and `event`,
+    the CloudEvent.
+  - `GET tail`, with `subject` (default `outpost.>`), `limit` (up to 500)
+    and `timeout` (up to 30s): Server-Sent Events, one `cloudevent` per
+    event, shaped like `events`'s.
+  - `GET consumers`, with `stream`: `{"consumers":[…]}`, each with its
+    `name`, `app`, `filter_subject`, `delivered`, `num_pending`,
+    `num_ack_pending`, `num_redelivered` and `max_deliver`.
+  - `GET dlq`, with `app` and `limit` (default 50): `{"entries":[…]}`, each
+    with its `id`, `app`, `consumer`, `original_subject`, `deliveries`,
+    `failed_at`, `reason` if the app gave one, and `event`.
+  - `POST dlq/replay` with `{"id":"…"}`, a dead letter's `id` or its event's.
+  - `POST publish` with `{"subject":…,"data":…}`, and optionally `user`,
+    `type`, `source` and `subject_id`. The subject has to be an app's
+    (`outpost.<app>.<object>.<action>`), never a wildcard or `outpost.dlq.*`.
+- **an MCP server**: `POST /.outpost/mcp`, with the tools `bus_streams`,
+  `bus_events`, `bus_tail` (up to 100 events or 30 seconds),
+  `bus_consumers`, `bus_dlq_list`, `bus_dlq_replay` and `bus_publish`.
+
+Events hold whatever apps send, and a test event reaches real apps, so only
+admins use the bus from outside. The page takes an admin's portal session,
+and its forms refuse a request from another site. The API's `GET`s take an
+admin's session or an admin's access token; its `POST`s take only a token,
+since a cookie would let another site's form send one. The MCP tools take
+only a token. In each, a token made for some apps, or for the internet, is
+refused: the bus carries every app's events.
+
+Configure it in `~/.outpost/config.toml` if needed:
 
 ```toml
 [bus]
-# listen = "127.0.0.1:47904"
-# retention_days = 7
-# max_deliver = 5
+# listen = "127.0.0.1:47904"   # loopback, with a fixed port
+# retention_days = 7           # 1 to 365
+# max_deliver = 5              # tries before a dead letter, 1 to 100
 ```
 
-Every bus capability — listing streams, browsing/searching events, live
-tailing, inspecting consumers and lag, viewing/replaying dead letters, and
-publishing test events — is available with full parity across the HTTP API
-(`/.outpost/api/bus/*`), CLI (`outpost bus ...`), MCP (`/.outpost/mcp`),
-TUI (`Bus` tab and command palette), and Web UI (`/bus`). Go apps can test
-against an in-process bus via `github.com/sroberts/outpost/pkg/bustest`.
-See `outpost-service-spec.md` §19 and `docs/design/bus.md`.
+If the bus can't start, for instance because its port is taken, the daemon
+says so and runs on without it: apps get no `OUTPOST_BUS_*` variables until
+it's fixed and the daemon restarts. Go apps can test against an in-process
+bus with `github.com/sroberts/outpost/pkg/bustest`.
 
 ## Themes
 
