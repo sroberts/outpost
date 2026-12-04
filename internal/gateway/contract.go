@@ -108,6 +108,7 @@ var contractFeatures = []capFeature{
 	{Name: "email", Section: "16. Using email"},
 	{Name: "push_notifications", Section: "17. Using push notifications"},
 	{Name: "theme", Section: "18. Using the Outpost theme"},
+	{Name: "portal_frame", Section: "18. Linking back to the portal"},
 	{Name: "event_bus", Section: "19. Using the event bus"},
 }
 
