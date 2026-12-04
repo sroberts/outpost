@@ -58,8 +58,12 @@ type EventRecord struct {
 	Sequence    uint64    `json:"sequence,omitempty"`
 	Subject     string    `json:"subject"`
 	PublishedAt time.Time `json:"published_at"`
-	Event       Event     `json:"event"`
-	Raw         string    `json:"raw,omitempty"`
+	// ReplayedFrom is the dead-letter id this copy was replayed from, so a
+	// reader can tell a replay, whose event time is the original's, from a
+	// new event.
+	ReplayedFrom string `json:"replayed_from,omitempty"`
+	Event        Event  `json:"event"`
+	Raw          string `json:"raw,omitempty"`
 }
 
 // EventQuery filters browsed events.
@@ -248,6 +252,7 @@ func (s *Service) Events(ctx context.Context, q EventQuery) ([]EventRecord, erro
 		}
 
 		rec := decodeEventRecord(streamName, raw.Sequence, raw.Subject, raw.Time, raw.Data)
+		rec.ReplayedFrom = raw.Header.Get(hdrReplayedFromDLQ)
 		if q.User != "" && rec.Event.OutpostUser != q.User {
 			if seq == 0 {
 				break
@@ -326,6 +331,7 @@ func (s *Service) Tail(ctx context.Context, subject string, fn func(EventRecord)
 				return nil
 			}
 			rec := decodeEventRecord(StreamEvents, 0, m.Subject, time.Now().UTC(), m.Data)
+			rec.ReplayedFrom = m.Header.Get(hdrReplayedFromDLQ)
 			if err := fn(rec); err != nil {
 				return err
 			}
@@ -363,7 +369,9 @@ func tailOrdered(ctx context.Context, cons jetstream.Consumer, fn func(EventReco
 		if md, err := m.Metadata(); err == nil {
 			seq, at = md.Sequence.Stream, md.Timestamp.UTC()
 		}
-		if err := fn(decodeEventRecord(StreamEvents, seq, m.Subject(), at, m.Data())); err != nil {
+		rec := decodeEventRecord(StreamEvents, seq, m.Subject(), at, m.Data())
+		rec.ReplayedFrom = m.Headers().Get(hdrReplayedFromDLQ)
+		if err := fn(rec); err != nil {
 			return err
 		}
 	}

@@ -1015,6 +1015,7 @@ label.check input {
 .log-count a[href$="#newest"]:not([href="#newest"])::before, .log-foot a[href$="#newest"]::before { --glyph: var(--g-refresh); }
 .log-count a[href^="/.outpost/api/logs"]::before { --glyph: var(--g-download); }
 .log-foot a[href="#filters"]::before { --glyph: var(--g-filter); }
+.log-count a[href$="#events-title"]::before, .log-foot a[href$="#events-title"]::before { --glyph: var(--g-refresh); }
 .log-lines { list-style: none; margin: 0.6rem 0 0; padding: 0; }
 .log-line { padding: 0.4rem 0; border-top: 1px solid var(--rule); }
 .log-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; font-size: var(--t12); color: var(--dim); }
@@ -1068,6 +1069,23 @@ label.check input {
 .bus-summary { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0 0; font-size: var(--t14); color: var(--dim); }
 .bus-summary a { position: relative; color: var(--down-ink); font-weight: 550; text-decoration-color: currentColor; }
 .bus-summary a::after { content: ""; position: absolute; inset: -14px -6px; }
+/* Each count stays whole when the line wraps on a phone. */
+.bus-summary a { white-space: nowrap; }
+/* Behind is not broken: lit like a warning on the Logs page, bright ink
+   rather than red, so it stands out from caught-up without crying wolf. */
+.bus-summary a.behind { color: var(--porcelain); }
+.bus .meta strong.behind { color: var(--porcelain); font-weight: 550; }
+.bus .meta.bus-durable { font-size: var(--t12); }
+.bus .top > .bus-dead-n { font-size: var(--t13); color: var(--dim); }
+/* Dead letters of one kind sit under one heading; each keeps what differs
+   (id, why, when, payload) and its own Replay. */
+.bus-dead { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.bus-dead > li { margin-top: 0.6rem; padding-left: 0.8rem; border-left: 1px solid var(--rule); }
+.bus-dead > li:first-child { margin-top: 0; }
+.bus-dead > li > .meta { margin: 0; }
+.bus-dead > li > .bus-data, .bus-dead > li > .log-fields { grid-column: auto; margin-top: 0.3rem; }
+.bus-dead .row-acts { margin-top: 0.4rem; }
+#bus-count:not(:empty)::after { content: " · "; }
 .rows h3.name { margin: 0; line-height: 1.2; letter-spacing: 0; }
 .bus .top > code { font-size: var(--t13); color: var(--dim); overflow-wrap: anywhere; }
 .bus .meta code { font-size: var(--t12); overflow-wrap: anywhere; }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -381,6 +382,17 @@ type busView struct {
 	Consumers []busConsumerRow
 	Events    []busEventRow
 	DLQ       []busDLQRow
+	// DLQGroups is DLQ with runs of the same subject and app together, so
+	// four dead letters of one kind read as one heading over four items.
+	DLQGroups []busDLQGroup
+	// DeadTotal is every dead letter, not only the ones listed.
+	DeadTotal int
+	// Self is this view's URL, for Refresh, without a notice's keys.
+	Self string
+	// Known subjects, users and types, offered as the filters are typed.
+	KnownSubjects []string
+	KnownUsers    []string
+	KnownTypes    []string
 	// Waiting is every consumer's undelivered events, for the summary line.
 	Waiting uint64
 	// More opens the folded filters when one of them is set, as on /logs.
@@ -421,8 +433,12 @@ type busConsumerRow struct {
 	AckPending  int
 	Redelivered int
 	MaxDeliver  int
-	Dead        int // its dead letters on this page
+	Dead        int  // its dead letters
+	DeadMore    bool // Dead is a floor: there were more than could be counted
 }
+
+// Behind is whether the subscription has events not yet handled.
+func (c busConsumerRow) Behind() bool { return c.Pending > 0 || c.AckPending > 0 }
 
 type busEventRow struct {
 	Sequence uint64
@@ -439,6 +455,12 @@ type busEventRow struct {
 	// Short is Data cut to a line or two when it's long; the whole of it
 	// folds beneath, so fifty large payloads aren't a wall.
 	Short string
+	// IDShort is the event id's first 8 characters, as dead letters show it,
+	// so an event and its dead letter can be matched.
+	IDShort string
+	// SentAt is the event's own time when the row was replayed: the row is
+	// placed and timed by when it went back on the bus, and says so.
+	SentAt string
 }
 
 // busDataShort is how much of an event's data shows before it folds.
@@ -455,6 +477,14 @@ type busDLQRow struct {
 	EventShort      string // EventID's first 8 characters, the whole in a title
 	Data            string
 	Short           string
+	Reason          string // the app's own words, when it refused the event
+}
+
+// busDLQGroup is a run of dead letters with one subject and app.
+type busDLQGroup struct {
+	Subject string
+	App     string
+	Entries []busDLQRow
 }
 
 // busIDToken is what an event id shown back in a notice may look like.
@@ -642,6 +672,11 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 		v.FormError = msg
 		v.FilterField = field
 	}
+	if msg != "" && status == http.StatusOK {
+		// A filter the page can't use is a bad request, as on /logs and
+		// the publish form; the page still renders, with the error.
+		status = http.StatusBadRequest
+	}
 	// What was typed comes back as typed, even when it couldn't be used.
 	v.Subject = strings.TrimSpace(raw.Get("subject"))
 	v.User = strings.TrimSpace(raw.Get("user"))
@@ -667,6 +702,18 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 	if v.PubData == "" {
 		v.PubData = `{"hello":"world"}`
 	}
+	self := url.Values{}
+	for k, vals := range raw {
+		switch k {
+		case "done", "replayed", "replayed_event":
+		default:
+			self[k] = vals
+		}
+	}
+	v.Self = busPagePath
+	if len(self) > 0 {
+		v.Self += "?" + self.Encode()
+	}
 
 	if ov, err := g.bus.Overview(ctx); err == nil {
 		v.URL = ov.URL
@@ -682,6 +729,9 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 			})
 			if st.Name == bus.StreamEvents {
 				v.Kept = humanBusKept(st.MaxAge)
+			}
+			if st.Name == bus.StreamDLQ {
+				v.DeadTotal = int(st.Messages)
 			}
 		}
 	} else {
@@ -719,6 +769,12 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 			if data == "" {
 				data = rec.Raw
 			}
+			if rec.ReplayedFrom != "" && !rec.PublishedAt.IsZero() {
+				// A replay keeps the original's time; listed by when it went
+				// back on the bus, it's timed that way too, or it would read
+				// as older than the rows below it.
+				ts = rec.PublishedAt
+			}
 			row := busEventRow{
 				Sequence: rec.Sequence,
 				When:     ts.Local().Format("2006-01-02 15:04:05"),
@@ -727,7 +783,15 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				User:     rec.Event.OutpostUser,
 				Type:     rec.Event.Type,
 				ID:       rec.Event.ID,
+				IDShort:  busShortID(rec.Event.ID),
 				Data:     busDisplayData(data),
+			}
+			if rec.ReplayedFrom != "" {
+				sent := rec.Event.Time
+				if sent.IsZero() {
+					sent = rec.PublishedAt
+				}
+				row.SentAt = sent.Local().Format("2006-01-02 15:04:05")
 			}
 			// From the readable form, as the dead letters' is: cut from the
 			// raw JSON, the preview would show \u003c where the whole shows <.
@@ -739,7 +803,7 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 		}
 	}
 
-	if dlq, err := g.bus.DLQList(ctx, "", 50); err == nil {
+	if dlq, err := g.bus.DLQList(ctx, "", busDLQShown); err == nil {
 		for _, e := range dlq {
 			v.DLQ = append(v.DLQ, busDLQRow{
 				ID:              e.ID,
@@ -751,6 +815,7 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 				EventID:         e.Event.ID,
 				EventShort:      busShortID(e.Event.ID),
 				Data:            busDisplayData(busDLQData(e)),
+				Reason:          e.Reason,
 			})
 			v.DLQ[len(v.DLQ)-1].Short = busShortData(v.DLQ[len(v.DLQ)-1].Data)
 		}
@@ -764,9 +829,50 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 		if d.ID == v.ReplayID {
 			v.ReplayOrphan = false
 		}
+		if n := len(v.DLQGroups); n > 0 && v.DLQGroups[n-1].Subject == d.OriginalSubject && v.DLQGroups[n-1].App == d.App {
+			v.DLQGroups[n-1].Entries = append(v.DLQGroups[n-1].Entries, d)
+		} else {
+			v.DLQGroups = append(v.DLQGroups, busDLQGroup{Subject: d.OriginalSubject, App: d.App, Entries: []busDLQRow{d}})
+		}
+	}
+	// The page lists the newest 50; past that, a subscription's own count
+	// comes from its app's dead letters, so "50+" isn't put on one that
+	// has three.
+	v.DeadTotal = max(v.DeadTotal, len(v.DLQ))
+	capped := len(v.DLQ) >= busDLQShown
+	counted := map[string]bool{}
+	more := map[string]bool{}
+	for _, c := range v.Consumers {
+		if !capped || counted[c.App] {
+			continue
+		}
+		counted[c.App] = true
+		entries, err := g.bus.DLQList(ctx, c.App, busDLQCount)
+		if err != nil {
+			more[c.App] = true // the page's count stands, as a floor
+			continue
+		}
+		n := map[string]int{}
+		for _, e := range entries {
+			n[e.Consumer]++
+		}
+		for name, k := range n {
+			dead[name] = max(dead[name], k)
+		}
+		more[c.App] = len(entries) >= busDLQCount
 	}
 	for i := range v.Consumers {
-		v.Consumers[i].Dead = dead[v.Consumers[i].Name]
+		c := &v.Consumers[i]
+		c.Dead = dead[c.Name]
+		c.DeadMore = c.Dead > 0 && more[c.App]
+	}
+
+	v.KnownSubjects, v.KnownTypes = busKnown(v)
+	if users, err := g.auth.ListUsers(); err == nil {
+		for _, u := range users {
+			v.KnownUsers = append(v.KnownUsers, u.Username)
+		}
+		sort.Strings(v.KnownUsers)
 	}
 
 	g.render(w, r, status, "bus", pageData{
@@ -775,6 +881,42 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 		Admin: u.Admin,
 		Bus:   &v,
 	})
+}
+
+// How many dead letters the page lists, and how many it reads to count one
+// app's when the list is full (DLQList's own ceiling).
+const (
+	busDLQShown = 50
+	busDLQCount = 500
+)
+
+// busKnown is the subjects and types the page has seen, to offer as the
+// filters are typed: every subscription's filter, then the events' own.
+func busKnown(v busView) (subjects, types []string) {
+	seenS, seenT := map[string]bool{"outpost.>": true}, map[string]bool{}
+	subjects = []string{"outpost.>"}
+	add := func(s string) {
+		if s != "" && !seenS[s] {
+			seenS[s] = true
+			subjects = append(subjects, s)
+		}
+	}
+	for _, c := range v.Consumers {
+		add(c.Filter)
+	}
+	for _, e := range v.Events {
+		add(e.Subject)
+		if e.Type != "" && !seenT[e.Type] {
+			seenT[e.Type] = true
+			types = append(types, e.Type)
+		}
+	}
+	for _, d := range v.DLQ {
+		add(d.OriginalSubject)
+	}
+	sort.Strings(subjects[1:])
+	sort.Strings(types)
+	return subjects, types
 }
 
 // busShortID is an event id's first 8 characters: enough to tell rows apart.
