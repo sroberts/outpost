@@ -33,6 +33,7 @@ type AccessToken struct {
 	CreatedAt  time.Time
 	ExpiresAt  time.Time // zero means never
 	LastUsedAt time.Time // zero means never; up to AccessTokenTouchEvery behind
+	LastUsedIP string    // the address it was last used from; "" if none was kept
 	// Internet marks a token made to be used from the internet, through an
 	// app's Funnel, as well as on the tailnet. Only such a token is accepted
 	// there, so no token made before it was asked for gains that reach. One is
@@ -170,10 +171,10 @@ func (s *Store) LookupAccessToken(secret string) (AccessToken, User, error) {
 		disabled                             bool
 	)
 	err := s.db.QueryRow(`
-SELECT t.id, u.username, u.disabled, t.name, t.created_at, t.expires_at, t.last_used_at, t.internet, t.internet_used_at
+SELECT t.id, u.username, u.disabled, t.name, t.created_at, t.expires_at, t.last_used_at, t.last_used_ip, t.internet, t.internet_used_at
 FROM access_tokens t JOIN users u ON u.id = t.user_id
 WHERE t.token_hash = ? AND (t.expires_at = 0 OR t.expires_at > ?)`, HashToken(secret), s.now().Unix()).
-		Scan(&t.ID, &t.Username, &disabled, &t.Name, &created, &expires, &used, &t.Internet, &internetUsed)
+		Scan(&t.ID, &t.Username, &disabled, &t.Name, &created, &expires, &used, &t.LastUsedIP, &t.Internet, &internetUsed)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && disabled) {
 		return AccessToken{}, User{}, ErrNoSuchAccessToken
 	}
@@ -201,11 +202,18 @@ WHERE t.token_hash = ? AND (t.expires_at = 0 OR t.expires_at > ?)`, HashToken(se
 // TouchAccessToken records that a token was used, if the time recorded is due
 // to move, so a busy script isn't a database write per request.
 func (s *Store) TouchAccessToken(t AccessToken) error {
+	return s.TouchAccessTokenFrom(t, t.LastUsedIP)
+}
+
+// TouchAccessTokenFrom is TouchAccessToken from the address ip, which is kept
+// with the time. A new address moves both at once, so the address shown is
+// never older than the time beside it says.
+func (s *Store) TouchAccessTokenFrom(t AccessToken, ip string) error {
 	now := s.now()
-	if now.Sub(t.LastUsedAt) < AccessTokenTouchEvery {
+	if now.Sub(t.LastUsedAt) < AccessTokenTouchEvery && ip == t.LastUsedIP {
 		return nil
 	}
-	if _, err := s.db.Exec(`UPDATE access_tokens SET last_used_at = ? WHERE id = ?`, now.Unix(), t.ID); err != nil {
+	if _, err := s.db.Exec(`UPDATE access_tokens SET last_used_at = ?, last_used_ip = ? WHERE id = ?`, now.Unix(), ip, t.ID); err != nil {
 		return fmt.Errorf("touch access token: %w", err)
 	}
 	return nil
@@ -232,7 +240,7 @@ func (s *Store) MarkInternetUsed(id int64) (bool, error) {
 // issued are left out: they renew hourly, and ListGrants shows the grant.
 func (s *Store) ListAccessTokens(username string) ([]AccessToken, error) {
 	const cols = `
-SELECT t.id, u.username, t.name, t.created_at, t.expires_at, t.last_used_at, t.internet
+SELECT t.id, u.username, t.name, t.created_at, t.expires_at, t.last_used_at, t.last_used_ip, t.internet
 FROM access_tokens t JOIN users u ON u.id = t.user_id WHERE t.grant_id = 0`
 	var (
 		rows *sql.Rows
@@ -255,7 +263,7 @@ FROM access_tokens t JOIN users u ON u.id = t.user_id WHERE t.grant_id = 0`
 			t                      AccessToken
 			created, expires, used int64
 		)
-		if err := rows.Scan(&t.ID, &t.Username, &t.Name, &created, &expires, &used, &t.Internet); err != nil {
+		if err := rows.Scan(&t.ID, &t.Username, &t.Name, &created, &expires, &used, &t.LastUsedIP, &t.Internet); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("list access tokens: %w", err)
 		}
@@ -300,6 +308,115 @@ WHERE t.id = ?`, id).Scan(&t.ID, &t.Username, &t.Name)
 		return AccessToken{}, fmt.Errorf("revoke access token %d: %w", id, err)
 	}
 	return t, tx.Commit()
+}
+
+// RevokeUserAccessToken ends one of username's own tokens, for whoever
+// manages their tokens from the portal: an ID that is someone else's, or an
+// OAuth grant's, is no such token, so a changed form can't reach past them.
+func (s *Store) RevokeUserAccessToken(username string, id int64) (AccessToken, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return AccessToken{}, err
+	}
+	defer rollback(tx)
+
+	var t AccessToken
+	err = tx.QueryRow(`
+SELECT t.id, u.username, t.name FROM access_tokens t JOIN users u ON u.id = t.user_id
+WHERE t.id = ? AND u.username = ? AND t.grant_id = 0`, id, username).Scan(&t.ID, &t.Username, &t.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AccessToken{}, fmt.Errorf("%w: %d", ErrNoSuchAccessToken, id)
+	}
+	if err != nil {
+		return AccessToken{}, fmt.Errorf("look up access token %d: %w", id, err)
+	}
+	if _, err := tx.Exec(`DELETE FROM access_tokens WHERE id = ?`, id); err != nil {
+		return AccessToken{}, fmt.Errorf("revoke access token %d: %w", id, err)
+	}
+	return t, tx.Commit()
+}
+
+// RotateAccessToken issues a replacement for one of username's tokens, with
+// the same name, apps, reach and lifetime, and leaves the old one working for
+// grace more at most, so whatever uses it can be moved across. A token that
+// has expired, isn't theirs, or came from an OAuth grant is no such token.
+// It returns the new secret, the new token, and the old one as it now is.
+func (s *Store) RotateAccessToken(username string, id int64, grace time.Duration) (string, AccessToken, AccessToken, error) {
+	if grace < 0 {
+		return "", AccessToken{}, AccessToken{}, errors.New("a grace period can't be negative")
+	}
+	tok, err := NewToken()
+	if err != nil {
+		return "", AccessToken{}, AccessToken{}, err
+	}
+	secret := AccessTokenPrefix + tok
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return "", AccessToken{}, AccessToken{}, err
+	}
+	defer rollback(tx)
+
+	now := s.now()
+	var (
+		old              AccessToken
+		userID           int64
+		disabled         bool
+		created, expires int64
+	)
+	err = tx.QueryRow(`
+SELECT t.id, u.id, u.username, u.disabled, t.name, t.created_at, t.expires_at, t.internet
+FROM access_tokens t JOIN users u ON u.id = t.user_id
+WHERE t.id = ? AND u.username = ? AND t.grant_id = 0 AND (t.expires_at = 0 OR t.expires_at > ?)`,
+		id, username, now.Unix()).Scan(&old.ID, &userID, &old.Username, &disabled, &old.Name, &created, &expires, &old.Internet)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", AccessToken{}, AccessToken{}, fmt.Errorf("%w: %d", ErrNoSuchAccessToken, id)
+	}
+	if err != nil {
+		return "", AccessToken{}, AccessToken{}, fmt.Errorf("look up access token %d: %w", id, err)
+	}
+	if disabled {
+		return "", AccessToken{}, AccessToken{}, fmt.Errorf("%s is disabled", username)
+	}
+	if old.Apps, err = tokenApps(tx, id); err != nil {
+		return "", AccessToken{}, AccessToken{}, err
+	}
+
+	// The replacement lasts as long as the old one was given, from now.
+	var newExpires int64
+	if expires != 0 {
+		newExpires = now.Unix() + (expires - created)
+	}
+	res, err := tx.Exec(`
+INSERT INTO access_tokens (token_hash, user_id, name, created_at, expires_at, internet)
+VALUES (?, ?, ?, ?, ?, ?)`, HashToken(secret), userID, old.Name, now.Unix(), newExpires, old.Internet)
+	if err != nil {
+		return "", AccessToken{}, AccessToken{}, fmt.Errorf("rotate access token %d: %w", id, err)
+	}
+	newID, err := res.LastInsertId()
+	if err != nil {
+		return "", AccessToken{}, AccessToken{}, err
+	}
+	for _, app := range old.Apps {
+		if _, err := tx.Exec(`INSERT INTO access_token_apps (token_id, app) VALUES (?, ?)`, newID, app); err != nil {
+			return "", AccessToken{}, AccessToken{}, fmt.Errorf("scope access token: %w", err)
+		}
+	}
+	// Never lengthened: one due to expire within the grace keeps its date.
+	until := now.Add(grace).Unix()
+	if expires == 0 || expires > until {
+		expires = until
+		if _, err := tx.Exec(`UPDATE access_tokens SET expires_at = ? WHERE id = ?`, expires, id); err != nil {
+			return "", AccessToken{}, AccessToken{}, fmt.Errorf("rotate access token %d: %w", id, err)
+		}
+	}
+	old.CreatedAt, old.ExpiresAt = fromUnix(created), fromUnix(expires)
+	t := AccessToken{ID: newID, Username: old.Username, Name: old.Name, Apps: old.Apps,
+		CreatedAt: fromUnix(now.Unix()), ExpiresAt: fromUnix(newExpires), Internet: old.Internet}
+	if err := tx.Commit(); err != nil {
+		return "", AccessToken{}, AccessToken{}, err
+	}
+	return secret, t, old, nil
 }
 
 // CountAccessTokens reports how many unexpired tokens a user has, so whatever

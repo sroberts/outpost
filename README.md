@@ -1568,6 +1568,24 @@ expiry and roughly when it was last used, and `outpost token revoke <id>` ends
 one. Like the password a browser sends, a token needs TLS to be safe on a
 network.
 
+**From the portal.** Anyone signed in can manage their own tokens under
+**Access tokens** on the account page:
+- **Make one.** Give it a name, pick apps (none means every app you can open),
+  and pick when it expires, from 7 days to a year, or never. It asks for your
+  password again, so a session left open can't mint a credential that outlives
+  it. The secret is shown once, with a copy button, on a page that isn't
+  cached or linked to.
+- **See them.** Each token lists its apps, when it was made, when it expires,
+  and when and from which address it was last used.
+- **Revoke** any you pick, at once.
+- **Rotate** one, with your password. A new token replaces it, with the same
+  name and apps and as long again, and the old one goes on working for a day
+  so whatever uses it can be moved across.
+
+An admin's **Access tokens** page, `/tokens`, lists every user's tokens,
+filtered by user or app, and revokes any of them. Making, rotating and
+revoking tokens all go in the activity feed.
+
 A request with a token is treated as that user: the same `allow` check on every
 request, and the same `X-Outpost-*` headers and identity token, so an app can't
 tell it from a browser. The app never sees the token itself.

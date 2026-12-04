@@ -74,7 +74,7 @@ func (g *Gateway) serveMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this account can't open this app", http.StatusForbidden)
 		return
 	}
-	g.touchAccessToken(pt.token)
+	g.touchAccessToken(r, pt.token)
 
 	// The app sees the request it would get on its own address: its own
 	// host, which the identity token's audience is too, at its own path. The

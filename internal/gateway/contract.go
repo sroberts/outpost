@@ -130,7 +130,7 @@ func (g *Gateway) serveCapabilities(w http.ResponseWriter, r *http.Request) {
 			pt.reject(fmt.Sprintf("for %s to capabilities from %s with an internet token", pt.user.Username, pt.ip))
 			return
 		}
-		g.touchAccessToken(pt.token)
+		g.touchAccessToken(r, pt.token)
 	} else {
 		tok, s, u, ok := g.session(r)
 		// An app's session is for that app, not the portal, and a session

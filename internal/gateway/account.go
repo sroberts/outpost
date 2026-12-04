@@ -42,6 +42,7 @@ func (g *Gateway) accountData(r *http.Request, u auth.User) pageData {
 	// open, so there's nothing to set up until they have one.
 	if !d.Restricted {
 		d.Notify = g.notifyData(r, u)
+		d.Tokens = g.tokensData(u)
 	}
 	return d
 }
@@ -164,6 +165,13 @@ func (g *Gateway) accountSubmit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		g.pushSubmit(w, r, u)
+	case "token-create", "token-rotate", "token-revoke":
+		// Tokens reach apps, which someone without a key yet can't open.
+		if g.mustEnrol(u) {
+			g.sendToEnrol(w, r)
+			return
+		}
+		g.tokensSubmit(w, r, u)
 	case "key-add", "key-remove", "codes-new":
 		g.keysSubmit(w, r, tok, u)
 	case "everywhere":

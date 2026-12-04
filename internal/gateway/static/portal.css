@@ -95,6 +95,7 @@
   --g-filter: url("/.outpost/static/glyphs/filter.svg");
   --g-theme: url("/.outpost/static/glyphs/theme.svg");
   --g-bus: url("/.outpost/static/glyphs/bus.svg");
+  --g-token: url("/.outpost/static/glyphs/token.svg");
   scrollbar-color: var(--rule) var(--night);
 }
 @media (pointer: coarse) {
@@ -379,6 +380,7 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .places a[href="/updates"] { --glyph: var(--g-update); }
 .places a[href="/add"] { --glyph: var(--g-add); }
 .places a[href="/secrets"] { --glyph: var(--g-key); }
+.places a[href="/tokens"] { --glyph: var(--g-token); }
 .places a[href="/ai"] { --glyph: var(--g-spark); }
 .places a[href="/mail"] { --glyph: var(--g-mail); }
 .places a[href="/logs"] { --glyph: var(--g-lines); }
@@ -458,6 +460,29 @@ form[data-keys="create"] > .hint { margin: 0; }
 .key-wait { margin: 0.75rem 0 0; color: var(--dim); }
 .key-wait:empty { margin: 0; }
 .device > .confirm[open] { flex-basis: 100%; }
+/* Access tokens: a box to pick each by for revoking, the secret shown once,
+   and the admin's filters. */
+.device > input.pick {
+  flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0;
+  accent-color: var(--lamp);
+}
+.device label.device-name { cursor: pointer; }
+.token-secret {
+  display: block; padding: 0.6rem 0.75rem; font-size: var(--t15); overflow-wrap: anywhere;
+  background: var(--enamel-hi); border: var(--hair) solid var(--rule); border-radius: 4px;
+  user-select: all;
+}
+pre.cmd { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 1rem; margin: 1rem 0 0; }
+.filters label { flex: 1 1 10rem; }
+#tokens select, .filters select {
+  font: inherit; color: var(--porcelain); background: var(--night); width: 100%; min-width: 0;
+  min-height: var(--field); padding: calc(var(--space) * 0.75) 0.75rem;
+  border: var(--edge) solid var(--field-edge); border-radius: var(--radius);
+}
+#tokens select:hover, .filters select:hover { border-color: var(--beam); }
+#tokens select:focus-visible, .filters select:focus-visible { outline-offset: 1px; border-color: var(--lamp); }
+#token-make { scroll-margin-top: 1rem; }
 /* What must not be missed (a key the account still needs, codes shown only
    once) leads in full porcelain weight. It's a requirement, not a failure,
    so it spends no red, and it's not status, so it spends no beam either. */

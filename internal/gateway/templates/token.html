@@ -1,0 +1,23 @@
+{{define "body"}}
+{{template "rail" .}}
+<main class="page">
+{{with .NewToken}}<h1>Your new access token</h1>
+<p class="lede"><strong>{{.Name}}</strong>: {{.Apps}}, {{.Expires}}.{{if .Rotated}} The token it replaces works until {{.Rotated}}.{{end}}</p>
+<section class="panel" aria-labelledby="secret-title">
+<h2 id="secret-title">Token</h2>
+<p class="required">This is the only time it's shown.</p>
+<p><code class="token-secret" id="token-secret">{{.Secret}}</code></p>
+<div class="codes-actions" data-copy-actions hidden>
+<button class="plain" type="button" data-copy="token-secret">Copy</button>
+<p class="hint" data-copied role="status"></p>
+</div>
+<p class="hint">Keep it somewhere safe, such as a password manager. Anyone who has it can reach these apps as you until it expires or you revoke it.</p>
+<h3>Using it</h3>
+<p class="hint">Send it in the <code>Authorization</code> header to an app's own address:</p>
+<pre class="cmd"><code>Authorization: Bearer {{.Secret}}</code></pre>
+{{if .Example}}<p class="hint">For example, with it in <code>$TOKEN</code>:</p>
+<pre class="cmd"><code>curl -H "Authorization: Bearer $TOKEN" {{.Example}}/</code></pre>{{end}}
+<p class="onward"><a class="button" href="/account?token=saved#tokens">I've saved it</a></p>
+</section>
+{{end}}</main>
+{{end}}

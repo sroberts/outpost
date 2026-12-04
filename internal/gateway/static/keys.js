@@ -232,4 +232,22 @@
     }
     actions.hidden = false;
   }
+
+  // A new access token: copy it. It reads and selects the same without
+  // script; this only saves the selecting.
+  var copyActions = document.querySelector("[data-copy-actions]");
+  if (copyActions && navigator.clipboard && navigator.clipboard.writeText) {
+    var button = copyActions.querySelector("[data-copy]");
+    var copied = copyActions.querySelector("[data-copied]");
+    var source = document.getElementById(button.getAttribute("data-copy"));
+    button.addEventListener("click", function () {
+      copied.textContent = "";
+      navigator.clipboard.writeText(source.textContent).then(function () {
+        copied.textContent = "Copied";
+      }, function () {
+        copied.textContent = "Couldn't copy. Select the token and copy it instead.";
+      });
+    });
+    copyActions.hidden = false;
+  }
 })();
