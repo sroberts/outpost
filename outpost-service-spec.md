@@ -618,11 +618,14 @@ A service conforms when all of these are true.
 - [ ] Links `/.outpost/theme.css` from its own host, before its own stylesheet, and serves nothing there itself
 - [ ] Gives every `--op-*` it reads a fallback, so it looks right with no Outpost
 - [ ] Fills its primary action with `--op-text`, labelled `--op-bg`, and keeps the accent for marks
-- [ ] Draws focus with `--op-focus`, never the accent
+- [ ] Draws focus with `--op-focus`, never the accent, as an outline of `--op-focus-width` offset by `--op-focus-offset`
+- [ ] Takes borders, shadows and the dialog scrim from `--op-border-width`, `--op-shadow-1`, `--op-shadow-2` and `--op-overlay`, and sets a floating layer on `--op-surface-raised` with a rule, so it stands off in a flat theme
 - [ ] Uses the danger tokens only for broken, destructive or alarming, with `--op-danger-plate` and `--op-on-danger` for fills
 - [ ] Lets the theme's fonts, colours and corners win, and keeps only colours that encode data as its own
 - [ ] Reads the rendition and the mode as §18 says, and looks right in both renditions of every theme
 - [ ] Sizes text from the type scale and spaces from `--op-space`, and looks right at both densities
+- [ ] Draws icons in outline with `currentColor`, sized and stroked from the `--op-icon-*` tokens, each with a word
+- [ ] Times its transitions with `--op-duration-fast`, `--op-duration` and `--op-ease`, never waits on `transitionend`, and stops any other motion under `prefers-reduced-motion: reduce`
 
 **Frame** (if it has a web interface, §18)
 - [ ] SHOULD link back to the portal from every page, at the start, from `portal.url` in `/.outpost/frame.json` rather than a hard-coded URL
@@ -1598,6 +1601,19 @@ for something else breaks under the theme it wasn't tried in.
 | `--op-space` | the spacing unit; multiply it |
 | `--op-control-height` | the height of buttons and inputs |
 | `--op-density` | `comfortable` or `compact`, the density these sizes come from |
+| `--op-border-width` | the weight of borders and rules; may be `0px` |
+| `--op-shadow-1` | a `box-shadow` for a raised control, or `none` |
+| `--op-shadow-2` | a `box-shadow` for a floating layer (a menu, popover or dialog), or `none` |
+| `--op-overlay` | the scrim behind a dialog, a colour with alpha |
+| `--op-focus-width` | the focus ring's width, at least 2px |
+| `--op-focus-offset` | the gap between the focus ring and what it rings |
+| `--op-duration-fast` | how long a hover or press takes |
+| `--op-duration` | how long something entering or leaving takes: a menu, a toast, a panel |
+| `--op-ease` | the curve for both |
+| `--op-icon-size` | an icon's size, in `em` of the text beside it |
+| `--op-icon-stroke` | an icon's line width, a plain number on a 24-unit grid |
+| `--op-icon-join` | an icon's corners: `round` or `miter` |
+| `--op-icon-cap` | an icon's line ends: `round` or `square` |
 
 A theme has a density. **Comfortable** is full-size text (16px at the
 browser's default) and 44px controls, the touch target. **Compact** is
@@ -1605,12 +1621,40 @@ browser's default) and 44px controls, the touch target. **Compact** is
 operator may choose one for every preset. Sizes are the same in both
 renditions unless the operator overrides one in only one of them.
 
+Some themes are flat: their shadows are `none`. So a floating layer always
+takes `--op-surface-raised` and a `--op-border-width` border in `--op-rule`,
+and adds `--op-shadow-2`; then it stands off in every theme, and you never
+need to test for `none`. Keep a field's or a control's own edge at least
+1px (`max(var(--op-border-width), 1px)`), since a theme may set the hairline
+to `0px`. Draw focus as an outline of `--op-focus-width` in `--op-focus`,
+offset by `--op-focus-offset`.
+
+Motion is for a change of state: something appearing, moving, or
+answering a press. Don't animate for decoration, and never loop. Time every
+transition with `--op-duration-fast` or `--op-duration` and `--op-ease`.
+They're `0ms` for a viewer who asked their device for reduced motion, and
+may be `0ms` in a theme, so a transition that takes no time fires no
+`transitionend`: never wait on one to finish an action. An animation the
+durations can't reach (a `@keyframes` spinner, a scroll) stops under
+`prefers-reduced-motion: reduce` on your own.
+
+Draw icons as inline SVG, or from a sprite on your own host, in outline:
+`fill: none; stroke: currentColor`, sized `var(--op-icon-size)` square,
+with `stroke-linejoin: var(--op-icon-join)` and `stroke-linecap:
+var(--op-icon-cap)`. `--op-icon-stroke` is in units of a 24-unit grid; on
+a 24-unit `viewBox` use it as it is, and on another grid scale it, for
+16 units `calc(var(--op-icon-stroke) * 16 / 24)`. An icon takes the colour
+of the text beside it, or its role's (`--op-danger-ink` on a destructive
+button), never the accent by default, and is never the only label: give
+it a word, visible or for a screen reader. Never draw an icon as an emoji
+or a Unicode glyph, which takes neither the stroke nor the colour.
+
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
 `--op-danger-ink` on `--op-bg`, for the `on-` pairs on their fills, and for
 `--op-bg` on `--op-text`; `--op-accent`, `--op-focus` and `--op-field-edge`
 reach 3:1 on `--op-bg`. Nothing is promised on the surfaces, so check any
-pair you set there. `--op-radius`, `--op-radius-pill`, the `--op-text-*` sizes, `--op-space` and
-`--op-control-height` are always lengths
+pair you set there. `--op-radius`, `--op-radius-pill`, the `--op-text-*` sizes, `--op-space`,
+`--op-control-height`, `--op-border-width` and the `--op-focus-*` lengths are always lengths
 with a unit, `0px` included, so they work in `calc()`.
 Tokens may be added; one is never renamed or removed without a new
 contract revision. Fonts are names only: nothing is fetched, so a font

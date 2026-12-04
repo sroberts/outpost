@@ -53,6 +53,10 @@ A fixed, versioned set of CSS custom properties, all `--op-*`:
 --op-text-base  --op-text-sm  --op-text-lg  --op-text-xl  --op-text-2xl
 --op-text-ratio  --op-leading  --op-weight-strong
 --op-space  --op-control-height  --op-density
+--op-border-width  --op-shadow-1  --op-shadow-2  --op-overlay
+--op-focus-width  --op-focus-offset
+--op-duration-fast  --op-duration  --op-ease
+--op-icon-size  --op-icon-stroke  --op-icon-join  --op-icon-cap
 ```
 
 The stylesheet also sets `color-scheme` on `:root` in each rendition
@@ -69,6 +73,9 @@ to it, because apps inherit the roles along with the colours:
 - text, dim text, danger ink and the on- pairs meet AA; the accent, focus
   and field edge reach 3:1 on the ground;
 - lengths carry a unit, `0px` included;
+- night and terminal are flat (both shadows `none`), and every other
+  preset lifts a floating layer; the hairline and the focus ring are the
+  same in both renditions, and the ring is at least 2px;
 - at either density, text is at least 12px, body text at least 14px,
   controls at least 32px (44px when comfortable), and each step of the
   type scale is larger than the one below it.
@@ -99,6 +106,86 @@ denser. So a theme carries sizes too (#181):
   `X-Outpost-Theme`, some strictly, so it's in `theme.json` and the
   `--op-density` token instead, and the spec now says to ignore parameters
   an app doesn't know, which leaves room to add it later.
+
+## Elevation
+
+A theme also says how surfaces are separated (#182), so `terminal` can't
+pick up soft drop shadows in one app and `paper` hairlines in another:
+
+- **`border-width`** is the hairline's weight: borders and rules. An
+  operator can set `0px` for a borderless look; the portal still keeps a
+  pixel on a field's or a pill's edge, since that's how a control is seen to
+  be one, and apps should too.
+- **`shadow-1` and `shadow-2`** are a raised control and a floating layer
+  (menus, popovers, dialogs). They differ by rendition, because a shadow
+  that reads on a light ground vanishes on a dark one. Night and terminal
+  set both to `none`, DESIGN.md's One Glow Rule; ledger lifts only floating
+  layers; paper and graphite lift both. There's no computed fallback for
+  `none`: the spec says a floating layer always takes `surface-raised` and
+  a `border-width` rule of `rule`, so it stands off in a flat theme and the
+  shadow adds to that in the others.
+- **`overlay`** is the scrim behind a dialog, a colour with alpha.
+- **`focus-width` and `focus-offset`** are the lamp's ring, which apps drew
+  at five different weights. The width is never under WCAG 2.2's 2px.
+- **Shadows are validated** by a narrow grammar: `none`, or a
+  comma-separated list of an optional `inset`, two to four lengths and a
+  colour, in that order, built from the same pieces as a length and a
+  colour. Keyword colours, `var()`, `url()` and anything that could close
+  the declaration are refused.
+
+The portal takes the hairline and the ring, and no shadow under any theme.
+
+## Motion
+
+Apps animated at their own speeds, and honoured reduced motion or didn't,
+each on its own (#183). A theme now carries:
+
+- **`duration-fast`** for hover and press, **`duration`** for something
+  entering or leaving, and **`ease`**, one curve for both. Night's are the
+  portal's own 0.2s on the station's curve; paper is gentler, graphite and
+  ledger quicker, and terminal `0ms`: it changes state the way a terminal
+  does.
+- **Reduced motion is the stylesheet's job.** `theme.css` ends with a
+  `prefers-reduced-motion: reduce` block setting both durations to `0ms`,
+  after the dark rendition's block so it wins over that too. An app that
+  times its motion with the tokens honours the setting with no work.
+- **No operator switch.** An operator who wants no motion anywhere
+  overrides both durations to `0ms` in `[theme.light]` and `[theme.dark]`;
+  a separate `motion = "none"` would be a second way to say the same thing.
+- **Validation:** durations are a number with `ms` or `s` (CSS refuses a
+  bare `0` there); the curve is a keyword or `cubic-bezier()` with both x
+  values from 0 to 1, as CSS requires. `steps()` and `linear()` are
+  refused, to keep the grammar small.
+- **A 0ms transition fires no `transitionend`.** The spec says so, so no
+  app waits on one.
+
+## Icons
+
+Every app brings its own icons, and under one theme they clashed: rounded
+fills beside thin outlines beside `terminal`'s square corners (#184). A
+theme can't ship an icon set without making every icon's name a contract,
+so it sets how icons are drawn instead:
+
+- **`icon-size`** in `em` of the text beside the icon, so it follows the
+  type scale and the density with no arithmetic: `1em` for night,
+  graphite and terminal, `1.125em` ledger, `1.25em` paper.
+- **`icon-stroke`** is a plain number in units of a **24-unit grid**, the
+  grid most open icon sets are drawn on, because `stroke-width` on an SVG
+  is in the icon's own units. An app whose icons are on another grid
+  scales it: on 16 units, `calc(var(--op-icon-stroke) * 16 / 24)`, which
+  is what the portal does. Night's 2.25 is the portal's 1.5 on 16.
+- **`icon-join` and `icon-cap`** follow the corners: `round` everywhere,
+  `miter` and `square` for terminal, whose radius is 0. Keywords only, from
+  a fixed pair each.
+- **The spec's rule:** inline SVG (or a same-origin sprite), outline, with
+  `stroke="currentColor"`, coloured by role: the ink of the text beside it,
+  never the accent by default, and always with a word for a screen reader.
+- **No sprite yet.** A shared `/.outpost/icons.svg` waits on the apps'
+  adoption showing the same icons drawn several ways; when it ships, its
+  names are a contract like the tokens'.
+- **App icons on the portal** (each `outpost.toml`'s icon) are left as
+  they are. Tinting them would mean asking every app for a monochrome mask,
+  which is its own change.
 
 Adding a token is backward compatible. Renaming or removing one is a contract
 change. `portal.css` keeps its own names (`--night`, `--beam`, …) as aliases

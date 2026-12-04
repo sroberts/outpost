@@ -93,7 +93,7 @@ func TestTheme_HeaderOnProxiedRequests(t *testing.T) {
 func TestTheme_DefaultsToNight(t *testing.T) {
 	h := newHarness(t)
 	body, _ := io.ReadAll(h.get(h.client(false), portal+themeCSSPath).Body)
-	if !strings.Contains(string(body), "--op-bg: #141a21;") || strings.Contains(string(body), "@media") {
+	if !strings.Contains(string(body), "--op-bg: #141a21;") || strings.Contains(string(body), "prefers-color-scheme") {
 		t.Errorf("default theme CSS:\n%s", body)
 	}
 }

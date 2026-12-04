@@ -45,9 +45,14 @@ const (
 	kindColor kind = iota
 	kindFont
 	kindLength
-	kindNumber  // unitless, like a line height or a ratio
-	kindWeight  // a font weight, 1 to 1000
-	kindDensity // DensityComfortable or DensityCompact
+	kindNumber   // unitless, like a line height or a ratio
+	kindWeight   // a font weight, 1 to 1000
+	kindDensity  // DensityComfortable or DensityCompact
+	kindShadow   // a box-shadow: none, or offsets, blur, spread and a colour
+	kindDuration // a time in ms or s
+	kindEase     // a timing function: a keyword or cubic-bezier()
+	kindJoin     // an icon's line join: round or miter
+	kindCap      // an icon's line cap: round or square
 )
 
 // Tokens are the names an app can rely on, in the order they're written.
@@ -87,7 +92,25 @@ var Tokens = []string{
 	"space",          // the spacing unit: multiply it, calc(var(--op-space) * 2)
 	"control-height", // buttons and inputs, so a row of them lines up
 	"density",        // the density these sizes come from, by name
+	"border-width",   // the hairline's weight: borders and rules
+	"shadow-1",       // a raised control; none in a flat theme
+	"shadow-2",       // a floating layer: menus, popovers, dialogs; none in a flat theme
+	"overlay",        // the scrim behind a dialog
+	"focus-width",    // the focus ring's weight
+	"focus-offset",   // the gap between the focus ring and what it rings
+	"duration-fast",  // hover and press
+	"duration",       // something entering or leaving: a menu, a toast, a panel
+	"ease",           // the one curve both take
+	"icon-size",      // an icon beside text, in em of that text
+	"icon-stroke",    // an icon's line, in units of a 24-unit grid
+	"icon-join",      // an icon's corners: round, or miter for a square theme
+	"icon-cap",       // an icon's line ends: round, or square for a square theme
 }
+
+// stillTokens are the durations the stylesheet sets to 0ms for a viewer who
+// asked their device for reduced motion, so an app that times its motion
+// with the tokens honours the setting with no work of its own.
+var stillTokens = []string{"duration-fast", "duration"}
 
 // steps are the type scale's derived sizes, as powers of text-ratio.
 var steps = []struct {
@@ -103,6 +126,12 @@ var tokenKind = map[string]kind{
 	"text-ratio": kindNumber, "leading": kindNumber,
 	"weight-strong": kindWeight,
 	"density":       kindDensity,
+	"border-width":  kindLength, "focus-width": kindLength, "focus-offset": kindLength,
+	"shadow-1": kindShadow, "shadow-2": kindShadow,
+	"duration-fast": kindDuration, "duration": kindDuration,
+	"ease":      kindEase,
+	"icon-size": kindLength, "icon-stroke": kindNumber,
+	"icon-join": kindJoin, "icon-cap": kindCap,
 }
 
 // densities are the sizes each density sets. The comfortable control is 44px
@@ -276,6 +305,14 @@ func apply(r Rendition, over map[string]string, which string) error {
 	return nil
 }
 
+const (
+	shadowLength = `-?(0|[0-9]+(\.[0-9]+)?(px|rem|em))`
+	shadowColor  = `(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\([0-9a-zA-Z.%+\-/ ,]+\))`
+	unit         = `(0|1|0?\.[0-9]+|1\.0+)`
+	signed       = `(-?[0-9]+(\.[0-9]+)?|-?\.[0-9]+)`
+	oneShadow    = `(inset )?` + shadowLength + `( ` + shadowLength + `){1,3} ` + shadowColor
+)
+
 var (
 	hexColor  = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
 	funcColor = regexp.MustCompile(`^(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\([0-9a-zA-Z.%+\-/ ,]+\)$`)
@@ -284,6 +321,14 @@ var (
 	weight    = regexp.MustCompile(`^([1-9][0-9]{0,2}|1000)$`)
 	// A font list: names, quoted or not, separated by commas. Quotes must
 	// pair up, and nothing that could end the declaration gets through.
+	// A box-shadow: none, or a comma-separated list of shadows, each an
+	// optional inset, two to four lengths (offsets may be negative) and a
+	// colour, in that order. Built from the same narrow pieces as a colour and
+	// a length, so it can't close the declaration either.
+	shadow   = regexp.MustCompile(`^(none|` + oneShadow + `( *, *` + oneShadow + `)*)$`)
+	duration = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(ms|s)$`)
+	// A keyword, or cubic-bezier() with x in 0 to 1 and y free, as CSS has it.
+	ease     = regexp.MustCompile(`^(linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\(` + unit + ` *, *` + signed + ` *, *` + unit + ` *, *` + signed + `\))$`)
 	fontList = regexp.MustCompile(`^("[A-Za-z0-9 \-]+"|[A-Za-z0-9\-]+( [A-Za-z0-9\-]+)*)( *, *("[A-Za-z0-9 \-]+"|[A-Za-z0-9\-]+( [A-Za-z0-9\-]+)*))*$`)
 )
 
@@ -307,6 +352,26 @@ func check(k kind, v string) error {
 	case kindWeight:
 		if !weight.MatchString(v) {
 			return fmt.Errorf("want a font weight from 1 to 1000, like 600")
+		}
+	case kindShadow:
+		if !shadow.MatchString(v) {
+			return fmt.Errorf("want none or a shadow, like 0 1px 2px rgb(0 0 0 / 0.2)")
+		}
+	case kindDuration:
+		if !duration.MatchString(v) {
+			return fmt.Errorf("want a duration in ms or s, like 200ms")
+		}
+	case kindEase:
+		if !ease.MatchString(v) {
+			return fmt.Errorf("want a keyword like ease-out, or cubic-bezier(0.2, 0, 0, 1) with both x from 0 to 1")
+		}
+	case kindJoin:
+		if v != "round" && v != "miter" {
+			return fmt.Errorf("want round or miter")
+		}
+	case kindCap:
+		if v != "round" && v != "square" {
+			return fmt.Errorf("want round or square")
 		}
 	case kindDensity:
 		if _, ok := densities[v]; !ok {
@@ -339,6 +404,12 @@ func (t Theme) CSS() string {
 		writeRoot(&b, "  ", "dark", t.Dark)
 		b.WriteString("}\n")
 	}
+	// Last, so it wins over the dark rendition's block too.
+	b.WriteString("@media (prefers-reduced-motion: reduce) {\n  :root {")
+	for _, k := range stillTokens {
+		fmt.Fprintf(&b, " --op-%s: 0ms;", k)
+	}
+	b.WriteString(" }\n}\n")
 	return b.String()
 }
 
