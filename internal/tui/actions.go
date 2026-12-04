@@ -57,6 +57,13 @@ type (
 		User2FAReset(username string) (string, error)
 		User2FARequire(username string, on bool) (string, error)
 	}
+	// LinkOps makes invite and reset links and edits profiles; its own
+	// interface for the same reason as TwoFactorOps.
+	LinkOps interface {
+		UserInvite(r ipc.UserRequest) (string, ipc.LinkInfo, error)
+		UserResetLink(username string) (string, ipc.LinkInfo, error)
+		UserEdit(username string, displayName, email *string) (string, error)
+	}
 	AIRegenerator interface {
 		AIRegenerate(service string) (string, error)
 	}
@@ -73,6 +80,7 @@ func (m Model) secretOps() (SecretOps, bool)   { x, ok := m.client.(SecretOps); 
 func hasServiceOps(m Model) bool { _, ok := m.serviceOps(); return ok }
 func hasUserOps(m Model) bool    { _, ok := m.userOps(); return ok }
 func hasTwoFactor(m Model) bool  { _, ok := m.client.(TwoFactorOps); return ok }
+func hasLinkOps(m Model) bool    { _, ok := m.client.(LinkOps); return ok }
 func hasTokenOps(m Model) bool   { _, ok := m.tokenOps(); return ok }
 func hasSecretOps(m Model) bool  { _, ok := m.secretOps(); return ok }
 func hasRunner(m Model) bool     { return m.runner != nil }
@@ -85,6 +93,16 @@ func do(verb, target string, f func() (string, error)) tea.Cmd {
 		msg, err := f()
 		return actionMsg{verb: verb, service: target, message: msg, err: err}
 	}
+}
+
+// linkText is an invite or reset link as the output pane shows it: the link
+// on its own line, where it can be selected whole.
+func linkText(msg string, link ipc.LinkInfo) string {
+	if link.URL == "" {
+		return msg
+	}
+	return msg + "\n\n" + link.URL + "\n\nSend it to them however suits. It expires " +
+		link.ExpiresAt.Local().Format("Mon 2 Jan 15:04") + "."
 }
 
 // show runs f and puts what it returns in the output pane.
@@ -336,6 +354,42 @@ func actions() []action {
 					Admin: v["admin"] == "yes", AddGroups: list(v["groups"]), Password: v["password"]}
 				return m, do("add user", v["user"], func() (string, error) { return x.UserAdd(r) })
 			}, covers: []string{"ipc:UserAdd", "cli:user add"}},
+		{id: "user-invite", group: "Users", title: "invite someone", about: "add them and get a link for them to choose a password; a user alone gets a new link",
+			fields: []formField{userField, optional("display", "display name", ""), optional("email", "email", ""),
+				choice("admin", "admin", "no", "yes"), optional("groups", "groups", "comma separated")},
+			needs: hasLinkOps,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				x, _ := m.client.(LinkOps)
+				r := ipc.UserRequest{Username: v["user"], DisplayName: v["display"], Email: v["email"],
+					Admin: v["admin"] == "yes", AddGroups: list(v["groups"])}
+				return m, show("invite link", func() (string, error) {
+					msg, link, err := x.UserInvite(r)
+					return linkText(msg, link), err
+				})
+			}, covers: []string{"ipc:UserInvite", "cli:user invite"}},
+		{id: "user-reset", group: "Users", title: "password reset link", about: "a link they choose a new password with; their old one works until they do",
+			fields: []formField{userField}, prefill: selectedUserVals, needs: hasLinkOps,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				x, _ := m.client.(LinkOps)
+				return m, show("reset link", func() (string, error) {
+					msg, link, err := x.UserResetLink(v["user"])
+					return linkText(msg, link), err
+				})
+			}, covers: []string{"ipc:UserResetLink", "cli:user reset"}},
+		{id: "user-edit", group: "Users", title: "edit name and email", about: "blank clears a field",
+			fields: []formField{userField, optional("display", "display name", "blank clears"), optional("email", "email", "blank clears")},
+			prefill: func(m Model) vals {
+				v := selectedUserVals(m)
+				if u, ok := m.selectedUserInfo(); ok {
+					v["display"], v["email"] = u.DisplayName, u.Email
+				}
+				return v
+			}, needs: hasLinkOps,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				x, _ := m.client.(LinkOps)
+				name, email := v["display"], v["email"]
+				return m, do("edit", v["user"], func() (string, error) { return x.UserEdit(v["user"], &name, &email) })
+			}, covers: []string{"ipc:UserEdit", "cli:user edit"}},
 		{id: "user-passwd", group: "Users", title: "set password", about: "ends their sessions and revokes their access tokens",
 			fields: []formField{userField, secretField("password", "password", false)}, prefill: selectedUserVals, needs: hasUserOps,
 			run: func(m Model, v vals) (Model, tea.Cmd) {

@@ -16,7 +16,7 @@ import (
 	"github.com/sroberts/outpost/internal/version"
 )
 
-//go:embed templates/*.html static/portal.css static/catalog.js static/poll.js static/return.js static/selfupdate.js static/menus.js static/logs.js static/bus.js static/keys.js static/lighthouse.webp static/push.js static/sw.js static/icon-180.png static/icon-512.png static/glyphs/*.svg
+//go:embed templates/*.html static/portal.css static/catalog.js static/poll.js static/return.js static/selfupdate.js static/menus.js static/logs.js static/bus.js static/keys.js static/people.js static/lighthouse.webp static/push.js static/sw.js static/icon-180.png static/icon-512.png static/glyphs/*.svg
 var assets embed.FS
 
 const (
@@ -112,7 +112,7 @@ func loadAsset(file string) (*staticAsset, error) {
 
 func loadPages() (pages, error) {
 	p := pages{}
-	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme"} {
+	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "people"} {
 		t, err := template.New(name).Funcs(template.FuncMap{"lower": strings.ToLower}).
 			ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
@@ -193,6 +193,13 @@ type pageData struct {
 	Notify *notifyView
 	// Keys is the account page's Security keys panel.
 	Keys *keysView
+	// PersonLink is the page an invite or reset link opens.
+	PersonLink *linkView
+	// People is the People page, and PeopleLink its place in the admin's
+	// list.
+	People     *peopleView
+	PeopleLink bool
+	PeopleJS   string
 	// Restricted marks a user who must add a security key before reaching
 	// anything but their account page, so nothing links them elsewhere.
 	Restricted bool
@@ -278,6 +285,7 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 		d.UpdatesLink = g.updater != nil
 		d.AddLink = g.adder != nil
 		d.SecretsLink = g.secrets != nil
+		d.PeopleLink = true
 		d.AILink = g.ai != nil
 		d.MailLink = g.mail != nil
 		d.LogsLink = g.logs != nil

@@ -411,6 +411,8 @@ func (g *Gateway) route(w http.ResponseWriter, r *http.Request, host string) {
 				g.serveOwnMCP(w, r)
 			case isBusAPIPath(r.URL.Path):
 				g.serveBusAPI(w, r)
+			case isPeopleAPIPath(r.URL.Path):
+				g.servePeopleAPI(w, r)
 			default:
 				g.serveLogsAPI(w, r)
 			}

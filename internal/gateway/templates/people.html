@@ -1,0 +1,79 @@
+{{define "body"}}
+{{template "rail" .}}
+<main class="page people">
+<p class="back"><a href="{{.Home}}">Back to apps</a></p>
+<h1>People</h1>
+{{with .People}}<p class="lede">Everyone who can sign in here. Invite someone and they get a link to choose their own password; you never need to know it.</p>
+{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+{{with .Issued}}<section class="panel issued" aria-labelledby="issued-title" id="issued">
+<h2 id="issued-title">{{if .Reset}}Reset link for {{.Name}}{{else}}Invite link for {{.Name}}{{end}}</h2>
+<p class="lede">Send this to {{.Name}} however suits: a text, a chat, an email. It's good for one use, and {{.Expires}}. It isn't shown again: if it goes astray, make a new one and this one stops working.</p>
+<label for="issued-message">Message to send</label>
+<textarea id="issued-message" class="copyable" rows="4" readonly>{{.Message}}</textarea>
+<button type="button" class="pill" data-copy="issued-message" hidden><span>Copy message</span></button>
+<label for="issued-url">Just the link</label>
+<input id="issued-url" class="copyable" type="text" value="{{.URL}}" readonly spellcheck="false">
+<button type="button" class="pill quiet" data-copy="issued-url" hidden><span>Copy link</span></button>
+<p class="hint">They need to be able to reach this address. If Outpost is only on your tailnet, share this machine with them in Tailscale first.</p>
+</section>{{end}}
+{{if and .Error (not .Form.Username) (not .Form.DisplayName)}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<section class="panel fold" aria-labelledby="invite-title" id="invite">
+<h2 id="invite-title">Invite someone</h2>
+<details class="ref"{{if or .Form.Username .Form.DisplayName .Error (le (len .Rows) 1)}} open{{end}}><summary><span class="count">A name, and you get a link to send them</span></summary>
+{{if and .Error (or .Form.Username .Form.DisplayName)}}<p class="error" id="invite-error" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/people#issued">
+<input type="hidden" name="action" value="invite">
+<label for="inv-name">Name</label>
+<input id="inv-name" name="display_name" type="text" value="{{.Form.DisplayName}}" autocomplete="off" required{{if .Error}} aria-describedby="invite-error"{{end}}>
+<label for="inv-user">Username</label>
+<input id="inv-user" name="username" type="text" value="{{.Form.Username}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="inv-user-hint">
+<p class="hint field-hint" id="inv-user-hint">What they sign in with. Left empty, it's made from the name: Alex Smith becomes alex.smith.</p>
+<label for="inv-email">Email</label>
+<input id="inv-email" name="email" type="email" value="{{.Form.Email}}" autocomplete="off" spellcheck="false" aria-describedby="inv-email-hint">
+<p class="hint field-hint" id="inv-email-hint">Optional.</p>
+<label for="inv-groups">Groups</label>
+<input id="inv-groups" name="groups" type="text" value="{{.Form.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="inv-groups-hint">
+<p class="hint field-hint" id="inv-groups-hint">Optional, separated by commas, such as family. An app that lists a group in its allow setting opens for everyone in it.</p>
+<label class="check"><input type="checkbox" name="admin" value="1"{{if .Form.Admin}} checked{{end}}> Admin: can manage apps, people and settings</label>
+<button type="submit"><span>Make an invite link</span></button>
+</form>
+</details>
+</section>
+<ul class="rows">
+{{range .Rows}}<li id="p-{{.Username}}">
+<div class="top"><span class="smark {{if eq .Status "active"}}up{{else}}off{{end}}" aria-hidden="true"></span><h2 class="name">{{.Name}}</h2>{{if ne .Name .Username}}<code>{{.Username}}</code>{{end}}</div>
+<p class="meta">{{if eq .Status "invited"}}Invited; the link {{.Invite}}{{else if eq .Status "invite expired"}}Invite expired{{else if eq .Status "not set up"}}Not set up yet{{else if eq .Status "turned off"}}Turned off{{else}}{{if .LastSeen}}Last signed in {{.LastSeen}}{{else}}Hasn't signed in yet{{end}}{{end}}{{if .Admin}} · admin{{end}}{{if .Groups}} · {{.Groups}}{{end}}{{if .Email}} · {{.Email}}{{end}}</p>
+<div class="row-acts">
+{{if .CanInvite}}<form method="post" action="/people#issued">
+<input type="hidden" name="action" value="resend">
+<input type="hidden" name="username" value="{{.Username}}">
+<button class="pill" type="submit"><span>{{if eq .Status "invited"}}New invite link{{else}}Send invite{{end}}<span class="sr"> for {{.Name}}</span></span></button>
+</form>{{end}}
+{{if .CanReset}}<details class="confirm" name="person-{{.Username}}"><summary class="pill"><span>Reset password<span class="sr"> for {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
+<p>You get a link to send {{.Name}}. Their current password keeps working until they use it{{if .Admin}}. A security key, if they have one, is still needed to sign in{{end}}.</p>
+<form method="post" action="/people#issued">
+<input type="hidden" name="action" value="reset">
+<input type="hidden" name="username" value="{{.Username}}">
+<button type="submit"><span>Make a reset link</span></button>
+</form>
+</details>{{end}}
+<details class="confirm" name="person-{{.Username}}"{{if .Error}} open{{end}}><summary class="pill quiet"><span>Edit<span class="sr"> {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
+{{if .Error}}<p class="error" role="alert" id="err-p-{{.Username}}">{{.Error}}</p>{{end}}
+<form method="post" action="/people#p-{{.Username}}">
+<input type="hidden" name="action" value="edit">
+<input type="hidden" name="username" value="{{.Username}}">
+<label>Name
+<input name="display_name" type="text" value="{{if ne .Name .Username}}{{.Name}}{{end}}" autocomplete="off"{{if .Error}} aria-describedby="err-p-{{.Username}}"{{end}}>
+</label>
+<label>Email <span class="hint">optional; where reset links can go</span>
+<input name="email" type="email" value="{{.Email}}" autocomplete="off" spellcheck="false">
+</label>
+<button type="submit"><span>Save</span></button>
+</form>
+</details>
+</div>
+</li>
+{{end}}</ul>
+{{end}}
+</main>
+{{end}}

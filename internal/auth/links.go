@@ -189,3 +189,17 @@ func (s *Store) UseLink(token string, purpose LinkPurpose, password string) (Use
 	u.InviteExpiresAt = time.Time{}
 	return u, nil
 }
+
+// NoteSignIn records a sign-in that didn't go through Authenticate, such as
+// choosing a password from a link and being signed in by it, so the last
+// sign-in a list shows is right.
+func (s *Store) NoteSignIn(username string) error {
+	res, err := s.db.Exec(`UPDATE users SET last_login_at = ? WHERE username = ?`, s.now().Unix(), username)
+	if err != nil {
+		return fmt.Errorf("record sign-in for %s: %w", username, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%w: %s", ErrNoSuchUser, username)
+	}
+	return nil
+}

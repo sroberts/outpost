@@ -337,3 +337,18 @@ func TestLinks_ExpiryIsWholeSeconds(t *testing.T) {
 		t.Errorf("CreateLink said %v but the user says %v", exp, u.InviteExpiresAt)
 	}
 }
+
+func TestNoteSignIn(t *testing.T) {
+	s, c := newTestStore(t)
+	mustAdd(t, s, User{Username: "jo"}, pw)
+	c.advance(time.Hour)
+	if err := s.NoteSignIn("jo"); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := s.GetUser("jo"); !u.LastLoginAt.Equal(c.t) {
+		t.Errorf("LastLoginAt = %v; want %v", u.LastLoginAt, c.t)
+	}
+	if err := s.NoteSignIn("nobody"); !errors.Is(err, ErrNoSuchUser) {
+		t.Errorf("unknown user: err = %v; want ErrNoSuchUser", err)
+	}
+}

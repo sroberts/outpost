@@ -1,0 +1,266 @@
+package gateway
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/sroberts/outpost/internal/auth"
+)
+
+const (
+	peoplePath   = "/people"
+	peopleJSPath = "/.outpost/static/people.js"
+)
+
+var peopleURL = versioned(peopleJSPath, "static/people.js")
+
+// peopleView is the People page.
+type peopleView struct {
+	Rows   []personRow
+	Issued *issuedView // the link just made, shown this once
+	Error  string      // about the invite form
+	Notice string
+	// Form is what was typed into the invite form, kept on a failure.
+	Form inviteForm
+	// RowError is an error from a form on the row for ErrorFor.
+	ErrorFor, RowError string
+}
+
+type inviteForm struct {
+	DisplayName, Username, Email, Groups string
+	Admin                                bool
+}
+
+type personRow struct {
+	Username string
+	Name     string
+	Email    string
+	Status   string // PersonStatus's words
+	Invite   string // when an invite stops working, for someone invited
+	Admin    bool
+	Groups   string
+	LastSeen string
+	// CanInvite and CanReset say which link they can be sent.
+	CanInvite, CanReset bool
+	Error               string // from a form on this row
+}
+
+// issuedView is a link just made, with a message to send it in.
+type issuedView struct {
+	Username string
+	Name     string
+	Reset    bool
+	URL      string
+	Expires  string
+	Message  string
+}
+
+func (g *Gateway) peopleUser(w http.ResponseWriter, r *http.Request) (auth.User, bool) {
+	return g.adminUser(w, r, peoplePath, "Only an admin can manage people.")
+}
+
+func (g *Gateway) peoplePage(w http.ResponseWriter, r *http.Request) {
+	u, ok := g.peopleUser(w, r)
+	if !ok {
+		return
+	}
+	g.renderPeople(w, r, u, http.StatusOK, peopleView{Notice: g.peopleNotice(r)})
+}
+
+// peopleNotice reads the confirmation an edit redirects with. Only a fixed
+// verb and a username come from the URL, and the name shown is the store's.
+func (g *Gateway) peopleNotice(r *http.Request) string {
+	q := r.URL.Query()
+	if q.Get("done") != "edited" {
+		return ""
+	}
+	p, err := g.auth.GetUser(q.Get("user"))
+	if err != nil {
+		return ""
+	}
+	return "Saved " + displayName(p) + "'s details."
+}
+
+func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.User, status int, v peopleView) {
+	users, err := g.auth.ListUsers()
+	if err != nil {
+		g.lg("err", err).Errorf("gateway: list people: %v", err)
+		g.message(w, r, http.StatusInternalServerError, "Something went wrong",
+			"Outpost couldn't read the list of people. Try again.", g.portalLink(), "Back to apps")
+		return
+	}
+	now := g.now()
+	for _, p := range users {
+		row := personRow{
+			Username: p.Username, Name: displayName(p), Email: p.Email,
+			Status: PersonStatus(p, now), Admin: p.Admin,
+			Groups:    strings.Join(p.Groups, ", "),
+			CanInvite: !p.HasPassword && !p.Disabled,
+			CanReset:  p.HasPassword && !p.Disabled,
+		}
+		if row.Status == "invited" {
+			row.Invite = expiresWords(now, p.InviteExpiresAt)
+		}
+		if p.Username == v.ErrorFor {
+			row.Error = v.RowError
+		}
+		if !p.LastLoginAt.IsZero() {
+			row.LastSeen = signedInAt(now, p.LastLoginAt)
+		}
+		v.Rows = append(v.Rows, row)
+	}
+	g.render(w, r, status, "people", pageData{
+		Title:    "People",
+		Who:      displayName(u),
+		Admin:    u.Admin,
+		People:   &v,
+		PeopleJS: peopleURL,
+	})
+}
+
+func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
+	if !g.sameOrigin(r) {
+		g.crossOrigin(w, r)
+		return
+	}
+	u, ok := g.peopleUser(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+	if err := r.ParseForm(); err != nil {
+		g.message(w, r, http.StatusBadRequest, "That didn't go through", "The form couldn't be read. Try again.", peoplePath, "Back to people")
+		return
+	}
+	f := r.PostForm
+	via := "from " + g.clientIP(r)
+	target := strings.TrimSpace(f.Get("username"))
+	rowFail := func(err error) { g.rowError(w, r, u, target, err) }
+
+	switch f.Get("action") {
+	case "invite":
+		form := inviteForm{
+			DisplayName: strings.TrimSpace(f.Get("display_name")),
+			Username:    strings.TrimSpace(f.Get("username")),
+			Email:       strings.TrimSpace(f.Get("email")),
+			Groups:      f.Get("groups"),
+			Admin:       f.Get("admin") != "",
+		}
+		in := Invite{
+			Username: form.Username, DisplayName: form.DisplayName, Email: form.Email,
+			Admin: form.Admin, Groups: groupList(form.Groups),
+		}
+		if in.Username == "" {
+			in.Username = suggestUsername(form.DisplayName)
+		}
+		if in.Username == "" {
+			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, Error: "Give them a username, or a name to make one from."})
+			return
+		}
+		// A form always describes a new person: inviting someone who exists
+		// again is the button on their row.
+		if _, err := g.auth.GetUser(strings.ToLower(in.Username)); err == nil {
+			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form,
+				Error: "Someone called " + strings.ToLower(in.Username) + " is already here. Choose another username, or send them a new link from their row."})
+			return
+		}
+		p, link, err := g.invitePerson(in, u.Username, via)
+		if err != nil {
+			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, Error: err.Error()})
+			return
+		}
+		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.issued(p, link, false)})
+	case "resend":
+		p, link, err := g.invitePerson(Invite{Username: target}, u.Username, via)
+		if err != nil {
+			rowFail(err)
+			return
+		}
+		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.issued(p, link, false)})
+	case "reset":
+		link, err := g.resetLink(target, u.Username, via)
+		if err != nil {
+			rowFail(err)
+			return
+		}
+		p, err := g.auth.GetUser(strings.ToLower(target))
+		if err != nil {
+			rowFail(err)
+			return
+		}
+		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.issued(p, link, true)})
+	case "edit":
+		name, email := f.Get("display_name"), f.Get("email")
+		p, err := g.editPerson(target, &name, &email, u.Username, via)
+		if err != nil {
+			rowFail(err)
+			return
+		}
+		http.Redirect(w, r, peoplePath+"?"+url.Values{"done": {"edited"}, "user": {p.Username}}.Encode()+"#p-"+p.Username, http.StatusSeeOther)
+	default:
+		g.message(w, r, http.StatusBadRequest, "That didn't go through", "Outpost didn't recognise that form.", peoplePath, "Back to people")
+	}
+}
+
+// rowError shows an error beside the row it came from, or above the list
+// for someone who isn't there any more.
+func (g *Gateway) rowError(w http.ResponseWriter, r *http.Request, u auth.User, username string, err error) {
+	v := peopleView{ErrorFor: strings.ToLower(username), RowError: err.Error()}
+	if errors.Is(err, auth.ErrNoSuchUser) {
+		v = peopleView{Error: "There's nobody called " + username + " any more."}
+	}
+	g.renderPeople(w, r, u, http.StatusBadRequest, v)
+}
+
+// issued words a link just made, with a message the admin can send as is.
+func (g *Gateway) issued(p auth.User, link IssuedLink, reset bool) *issuedView {
+	exp := expiresWords(g.now(), link.ExpiresAt)
+	name := displayName(p)
+	first := name
+	if i := strings.IndexByte(first, ' '); i > 0 {
+		first = first[:i]
+	}
+	portal := g.cfg.PortalName()
+	var msg string
+	if reset {
+		msg = "Hi " + first + ", here's a link to choose a new password for " + portal + ": " + link.URL +
+			"\nIt " + exp + ". Your username is " + p.Username + "."
+	} else {
+		msg = "Hi " + first + ", I've set you up on " + portal + ". Open this link to choose a password: " + link.URL +
+			"\nIt " + exp + ". Your username is " + p.Username + "."
+	}
+	return &issuedView{Username: p.Username, Name: name, Reset: reset, URL: link.URL, Expires: exp, Message: msg}
+}
+
+// groupList reads a comma- or space-separated list of groups.
+func groupList(s string) []string {
+	var out []string
+	for _, g := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' }) {
+		if g = strings.ToLower(strings.TrimSpace(g)); g != "" {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+var notUsername = regexp.MustCompile(`[^a-z0-9._-]+`)
+
+// suggestUsername makes a username from a name, for an admin who only typed
+// the name: "Alex Smith" is "alex.smith". It's "" when nothing usable is left,
+// as with a name in a script the username rule doesn't cover.
+func suggestUsername(name string) string {
+	s := strings.ToLower(strings.TrimSpace(name))
+	s = strings.Join(strings.Fields(s), ".")
+	s = notUsername.ReplaceAllString(s, "")
+	s = strings.TrimLeft(s, "._-")
+	if len(s) > 32 {
+		s = strings.TrimRight(s[:32], "._-")
+	}
+	if auth.ValidUsername(s) != nil {
+		return ""
+	}
+	return s
+}
