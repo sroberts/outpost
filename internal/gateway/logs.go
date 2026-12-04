@@ -238,7 +238,7 @@ func (g *Gateway) logsCaller(w http.ResponseWriter, r *http.Request, what string
 			http.Error(w, "admins only", http.StatusForbidden)
 			return logsAccess{}, false
 		}
-		a := logsAccess{user: pt.user, reject: pt.reject, used: func() { g.touchAccessToken(r, pt.token) }}
+		a := logsAccess{user: pt.user, reject: pt.reject, used: func() { g.touchAccessToken(pt.ip, pt.token) }}
 		if len(pt.token.Apps) > 0 {
 			a.scope = pt.token.Apps
 		}

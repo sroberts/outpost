@@ -58,6 +58,12 @@ func TestAccountTokens_Create(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || secret == "" || resp.Request.URL.Path != "/account" {
 		t.Fatalf("create = %d at %s, secret %q:\n%s", resp.StatusCode, resp.Request.URL, secret, b)
 	}
+	// The way on must load a page: this one is the answer to a POST to
+	// /account, so a link that changed only the #fragment would leave the
+	// secret on screen.
+	if !strings.Contains(b, `href="/account?token=saved#tokens"`) {
+		t.Error("the secret's page doesn't link on with a real navigation")
+	}
 	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
 		t.Errorf("the secret's page has Cache-Control %q", cc)
 	}

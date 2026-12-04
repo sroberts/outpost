@@ -17,7 +17,9 @@
 <pre class="cmd"><code>Authorization: Bearer {{.Secret}}</code></pre>
 {{if .Example}}<p class="hint">For example, with it in <code>$TOKEN</code>:</p>
 <pre class="cmd"><code>curl -H "Authorization: Bearer $TOKEN" {{.Example}}/</code></pre>{{end}}
-<p class="onward"><a class="button" href="/account?token=saved#tokens">I've saved it</a></p>
+{{/* The query is what makes this a real navigation: this page is the
+answer to a POST to /account, so a link that changed only the #fragment
+would leave the secret on screen. */}}<p class="onward"><a class="button" href="/account?token=saved#tokens">I've saved it</a></p>
 </section>
 {{end}}</main>
 {{end}}

@@ -142,13 +142,20 @@ func (g *Gateway) tokensData(u auth.User) *tokensData {
 	for _, t := range list {
 		d.List = append(d.List, g.tokenView(t, now))
 	}
+	d.Apps = g.tokenApps(u)
+	return d
+}
+
+// tokenApps is the apps u can open, by title, which a token can be scoped to.
+func (g *Gateway) tokenApps(u auth.User) []tokenApp {
+	var apps []tokenApp
 	for _, rt := range g.routes.all() {
 		if allowed(u, rt) {
-			d.Apps = append(d.Apps, tokenApp{Name: rt.Name, Title: g.titleOf(rt.Name)})
+			apps = append(apps, tokenApp{Name: rt.Name, Title: g.titleOf(rt.Name)})
 		}
 	}
-	sort.Slice(d.Apps, func(i, j int) bool { return d.Apps[i].Title < d.Apps[j].Title })
-	return d
+	sort.Slice(apps, func(i, j int) bool { return apps[i].Title < apps[j].Title })
+	return apps
 }
 
 // tokensSubmit handles the account page's token forms. Making a token, by
@@ -258,6 +265,9 @@ func (g *Gateway) tokensSubmit(w http.ResponseWriter, r *http.Request, u auth.Us
 			}
 			if err != nil {
 				g.lg("err", err).Errorf("gateway: revoke access token: %v", err)
+				// Some may have gone already; the list shouldn't still show them.
+				d.Tokens = g.tokensData(u)
+				t = d.Tokens
 				fail(http.StatusInternalServerError, "revoke", 0, "Something went wrong, and not every token was revoked. Try again.")
 				return
 			}
@@ -295,8 +305,8 @@ func (g *Gateway) renderNewToken(w http.ResponseWriter, r *http.Request, u auth.
 	name := ""
 	if len(t.Apps) > 0 {
 		name = t.Apps[0]
-	} else if d := g.tokensData(u); len(d.Apps) > 0 {
-		name = d.Apps[0].Name
+	} else if apps := g.tokenApps(u); len(apps) > 0 {
+		name = apps[0].Name
 	}
 	if name != "" {
 		nt.Example = g.appOrigin(name)
@@ -349,6 +359,11 @@ func (g *Gateway) renderTokensAdmin(w http.ResponseWriter, r *http.Request, u au
 			continue
 		}
 		v.List = append(v.List, g.tokenView(t, now))
+	}
+	// A user filtered on keeps their place in the list after their last
+	// token goes, so the filter still reads as what the page shows.
+	if user != "" {
+		users[user] = true
 	}
 	for name := range users {
 		v.Users = append(v.Users, name)

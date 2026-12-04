@@ -103,7 +103,7 @@ func (g *Gateway) serveWithAccessToken(w http.ResponseWriter, r *http.Request, r
 		http.Error(w, "this account can't open this app", http.StatusForbidden)
 		return
 	}
-	g.touchAccessToken(r, t)
+	g.touchAccessToken(pt.ip, t)
 	// A public path works the way it does for a signed-in browser, with no
 	// identity, so an app can go on assuming nothing there has one.
 	if g.isPublic(r, rt) {
@@ -176,8 +176,8 @@ func (g *Gateway) lookupAccessToken(w http.ResponseWriter, r *http.Request, pres
 // A good token doesn't clear the address's failures: if it did, anyone
 // holding one could wipe the record between guesses and never be slowed.
 // The record ages out on its own.
-func (g *Gateway) touchAccessToken(r *http.Request, t auth.AccessToken) {
-	if err := g.auth.TouchAccessTokenFrom(t, g.clientIP(r)); err != nil {
+func (g *Gateway) touchAccessToken(ip string, t auth.AccessToken) {
+	if err := g.auth.TouchAccessTokenFrom(t, ip); err != nil {
 		g.lg("err", err).Errorf("gateway: %v", err)
 	}
 }
