@@ -230,14 +230,13 @@ func peopleMCPTools() []map[string]any {
 			"name":  "add_person",
 			"title": "Add a person",
 			"description": "Adds someone who can't sign in yet. An admin then sends them an invite link from the People page, where they choose their own password. " +
-				"Admins can't be added here; make someone an admin from the People page or the CLI.",
+				"Admins can't be added here, and neither can an email address; set those from the People page or the CLI.",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"display_name"},
 				"properties": map[string]any{
 					"display_name": map[string]any{"type": "string", "description": "Their name, as Outpost greets them."},
 					"username":     map[string]any{"type": "string", "description": "What they sign in with. Leave it out to make one from the name: Alex Smith becomes alex.smith."},
-					"email":        map[string]any{"type": "string", "description": "Their email address, optional."},
 					"groups":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Groups to put them in, such as family. An app whose allow setting names a group opens for everyone in it."},
 				},
 			},
@@ -348,10 +347,12 @@ func (g *Gateway) toolListPeople() map[string]any {
 }
 
 func (g *Gateway) toolAddPerson(a logsAccess, args json.RawMessage) (any, *rpcError) {
+	// No email: a tailnet login matches a user with no link of their own by
+	// email (UserForTailnetLogin), so an email chosen here would let that
+	// login through a tailnet node's tcp forwards with no invite at all.
 	var in struct {
 		DisplayName string   `json:"display_name"`
 		Username    string   `json:"username"`
-		Email       string   `json:"email"`
 		Groups      []string `json:"groups"`
 	}
 	if e := strictArgs(args, &in); e != nil {
@@ -371,7 +372,7 @@ func (g *Gateway) toolAddPerson(a logsAccess, args json.RawMessage) (any, *rpcEr
 	if _, err := g.auth.GetUser(username); err == nil {
 		return toolResult(username+" is already here; choose another username.", nil, true), nil
 	}
-	err := g.auth.AddUser(auth.User{Username: username, DisplayName: in.DisplayName, Email: strings.TrimSpace(in.Email), Groups: in.Groups}, "")
+	err := g.auth.AddUser(auth.User{Username: username, DisplayName: in.DisplayName, Groups: in.Groups}, "")
 	if err != nil {
 		return toolResult(err.Error(), nil, true), nil
 	}
@@ -391,6 +392,9 @@ func (g *Gateway) toolRenamePerson(a logsAccess, args json.RawMessage) (any, *rp
 	}
 	if e := strictArgs(args, &in); e != nil {
 		return nil, e
+	}
+	if strings.TrimSpace(in.DisplayName) == "" {
+		return toolResult("display_name is required.", nil, true), nil
 	}
 	u, err := g.editPerson(strings.ToLower(strings.TrimSpace(in.Username)), &in.DisplayName, nil, a.user.Username, "via MCP")
 	if err != nil {

@@ -37,12 +37,16 @@ type inviteForm struct {
 type personRow struct {
 	Username string
 	Name     string
-	Email    string
-	Status   string // PersonStatus's words
-	Invite   string // when an invite stops working, for someone invited
-	Admin    bool
-	Groups   string
-	LastSeen string
+	// DisplayName is the name as stored, for the edit form: Name falls back
+	// on the username, so it can't tell an empty name from one that matches.
+	DisplayName string
+	Email       string
+	Status      string // PersonStatus's words
+	Invite      string // when an invite stops working, for someone invited
+	Admin       bool
+	Groups      string
+	LastSeen    string
+	HasKey      bool // a reset still leaves them needing their security key
 	// CanInvite and CanReset say which link they can be sent.
 	CanInvite, CanReset bool
 	Error               string // from a form on this row
@@ -95,9 +99,10 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 	now := g.now()
 	for _, p := range users {
 		row := personRow{
-			Username: p.Username, Name: displayName(p), Email: p.Email,
+			Username: p.Username, Name: displayName(p), DisplayName: p.DisplayName, Email: p.Email,
 			Status: PersonStatus(p, now), Admin: p.Admin,
 			Groups:    strings.Join(p.Groups, ", "),
+			HasKey:    p.SecurityKeys > 0,
 			CanInvite: !p.HasPassword && !p.Disabled,
 			CanReset:  p.HasPassword && !p.Disabled,
 		}

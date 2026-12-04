@@ -92,6 +92,23 @@ func TestInvitePerson(t *testing.T) {
 	}
 }
 
+// EditPerson finds someone by the username as typed, as InvitePerson and a
+// reset link do, so "Jo " from the CLI or the API edits jo.
+func TestEditPerson_NormalisesUsername(t *testing.T) {
+	h := newHarness(t)
+	if _, _, _, err := InvitePerson(h.store, Invite{Username: "jo"}, "root"); err != nil {
+		t.Fatal(err)
+	}
+	name := "Jo Bloggs"
+	u, err := EditPerson(h.store, " Jo ", &name, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Username != "jo" || u.DisplayName != "Jo Bloggs" {
+		t.Errorf("EditPerson = %+v", u)
+	}
+}
+
 var linkInPage = regexp.MustCompile(`value="(http://outpost\.test/(?:welcome|reset)\?t=[^"]+)"`)
 
 // issuedLink pulls the link the People page just showed.
@@ -578,5 +595,66 @@ func TestPeopleMCP_Refusals(t *testing.T) {
 	hdr.Set("Origin", "http://evil.test")
 	if resp := peopleMCP(h, hdr, list); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("foreign Origin = %d; want 403", resp.StatusCode)
+	}
+}
+
+// Opening a link page with no link in the browser ends the attempt it took,
+// so the address isn't left "in flight" and refused every link after.
+func TestPeople_LinkPageWithoutTokenDoesNotThrottle(t *testing.T) {
+	h := newHarness(t)
+	_, tok, _, err := InvitePerson(h.store, Invite{Username: "jo"}, "root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := h.client(false)
+	h.get(c, portal+welcomePath)
+	h.get(c, portal+welcomePath+"?t="+tok)
+	if resp := h.get(c, portal+welcomePath); resp.StatusCode != http.StatusOK {
+		t.Errorf("a good link after an empty visit = %d; want 200", resp.StatusCode)
+	}
+}
+
+// An invite can't hand a new person an email someone already has, the same
+// refusal an edit gets.
+func TestInvitePerson_RefusesTakenEmail(t *testing.T) {
+	h := newHarness(t)
+	if _, _, _, err := InvitePerson(h.store, Invite{Username: "jo", Email: "jo@example.com"}, "root"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := InvitePerson(h.store, Invite{Username: "eve", Email: " JO@example.com "}, "root"); err == nil {
+		t.Error("a second person was given jo's email")
+	}
+	if _, err := h.store.GetUser("eve"); err == nil {
+		t.Error("the refused invite added someone")
+	}
+}
+
+// An email given to add_person would match a tailnet login of that address
+// (UserForTailnetLogin), letting it through a node's tcp forwards with no
+// invite: an assistant steered by text it read could hand an account out.
+func TestPeopleMCP_AddPersonTakesNoEmail(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(auth.User{Username: "root", Admin: true})
+	tok := bearer(h.pat("root"))
+
+	r := decodeRPC(t, peopleMCP(h, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_person","arguments":{"display_name":"Eve","groups":["family"],"email":"eve@example.com"}}}`))
+	if r.Error == nil {
+		t.Errorf("add_person took an email: %+v", r)
+	}
+	if _, err := h.store.GetUser("eve"); err == nil {
+		t.Error("a refused add_person added someone")
+	}
+	if u, err := h.store.UserForTailnetLogin("eve@example.com"); err == nil {
+		t.Errorf("tailnet login eve@example.com is %s's", u.Username)
+	}
+
+	for _, tl := range peopleMCPTools() {
+		if tl["name"] != "add_person" {
+			continue
+		}
+		props := tl["inputSchema"].(map[string]any)["properties"].(map[string]any)
+		if _, ok := props["email"]; ok {
+			t.Error("add_person's schema still offers email")
+		}
 	}
 }

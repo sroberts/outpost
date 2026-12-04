@@ -113,9 +113,13 @@ func (g *Gateway) lookupLinkCookie(w http.ResponseWriter, r *http.Request, p aut
 		}
 		// A browser with no cookie at all hasn't tried anything; one
 		// carrying a token that doesn't work has.
+		// Either way the attempt begin took has to end, or the address
+		// stays "in flight" and every later link from it is refused.
 		if tok != "" {
 			g.throttle.fail(g.now(), keys...)
 			g.activity.failed(EventLinkFail, "from "+ip, false)
+		} else {
+			g.throttle.pass(keys...)
 		}
 		g.clearLinkCookie(w, p)
 		g.badLink(w, r)
@@ -184,9 +188,14 @@ func (g *Gateway) linkSubmit(w http.ResponseWriter, r *http.Request, p auth.Link
 		g.clearLinkCookie(w, p)
 		g.badLink(w, r)
 		return
-	case err != nil:
+	case err != nil && auth.ValidPassword(password) != nil:
 		// The validators' messages say what to fix and echo nothing secret.
 		g.renderLink(w, r, http.StatusBadRequest, p, l, err.Error())
+		return
+	case err != nil:
+		// Anything else is the store's own failure, whose text is for the log.
+		g.lg("err", err).Errorf("gateway: %s link: %v", p, err)
+		g.renderLink(w, r, http.StatusInternalServerError, p, l, "Something went wrong. Try again.")
 		return
 	}
 	g.clearLinkCookie(w, p)

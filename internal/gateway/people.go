@@ -77,6 +77,11 @@ func InvitePerson(store *auth.Store, in Invite, by string) (auth.User, string, t
 	_, err := store.GetUser(in.Username)
 	switch {
 	case errors.Is(err, auth.ErrNoSuchUser):
+		// The same refusal SetProfile makes: apps are handed the email as
+		// part of who's asking, so two people mustn't share one.
+		if err := emailFree(store, in.Email); err != nil {
+			return auth.User{}, "", time.Time{}, err
+		}
 		if err := store.AddUser(auth.User{
 			Username: in.Username, DisplayName: in.DisplayName, Email: in.Email,
 			Admin: in.Admin, Groups: in.Groups,
@@ -102,6 +107,9 @@ func InvitePerson(store *auth.Store, in Invite, by string) (auth.User, string, t
 // EditPerson changes the parts of someone's profile that are given; nil
 // leaves a field as it is.
 func EditPerson(store *auth.Store, username string, displayName, email *string) (auth.User, error) {
+	// Normalised as InvitePerson and a reset link are, so every interface
+	// finds "Alex " as alex.
+	username = strings.ToLower(strings.TrimSpace(username))
 	u, err := store.GetUser(username)
 	if err != nil {
 		return auth.User{}, err
@@ -117,6 +125,25 @@ func EditPerson(store *auth.Store, username string, displayName, email *string) 
 		return auth.User{}, err
 	}
 	return store.GetUser(username)
+}
+
+// emailFree refuses an email someone already has, ignoring case and
+// surrounding space as the store does.
+func emailFree(store *auth.Store, email string) error {
+	norm := strings.ToLower(strings.TrimSpace(email))
+	if norm == "" {
+		return nil
+	}
+	users, err := store.ListUsers()
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if strings.ToLower(strings.TrimSpace(u.Email)) == norm {
+			return fmt.Errorf("%s already has the email %s", u.Username, email)
+		}
+	}
+	return nil
 }
 
 // PersonStatus is where someone stands, in the words the People page, the

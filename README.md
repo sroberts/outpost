@@ -1543,10 +1543,10 @@ stays as it is, and `""` clears it.
 And for an admin's assistant, an MCP server at `POST /.outpost/mcp/people`,
 apart from the logs and bus server so connecting one doesn't connect the
 other. Its tools are `list_people`, `add_person` and `rename_person`. It
-deliberately can't make invite or reset links, make anyone an admin, or change
-an email: an assistant reads text it didn't choose, and each of those lets
-someone into an account. Someone `add_person` adds can't sign in until a person
-sends their invite from the People page.
+deliberately can't make invite or reset links, make anyone an admin, or set
+an email, not even a new person's: an assistant reads text it didn't choose,
+and each of those lets someone into an account. Someone `add_person` adds
+can't sign in until a person sends their invite from the People page.
 
 ### Security keys
 

@@ -387,8 +387,24 @@ func actions() []action {
 			}, needs: hasLinkOps,
 			run: func(m Model, v vals) (Model, tea.Cmd) {
 				x, _ := m.client.(LinkOps)
-				name, email := v["display"], v["email"]
-				return m, do("edit", v["user"], func() (string, error) { return x.UserEdit(v["user"], &name, &email) })
+				// Only what was changed from the prefill: the form starts with
+				// the selected person's details, and if the username is
+				// retyped, sending both would copy them onto someone else.
+				var was ipc.UserInfo
+				if u, ok := m.selectedUserInfo(); ok {
+					was = u
+				}
+				var name, email *string
+				if d := v["display"]; d != was.DisplayName {
+					name = &d
+				}
+				if e := v["email"]; e != was.Email {
+					email = &e
+				}
+				if name == nil && email == nil {
+					return m, do("edit", v["user"], func() (string, error) { return "nothing changed", nil })
+				}
+				return m, do("edit", v["user"], func() (string, error) { return x.UserEdit(v["user"], name, email) })
 			}, covers: []string{"ipc:UserEdit", "cli:user edit"}},
 		{id: "user-passwd", group: "Users", title: "set password", about: "ends their sessions and revokes their access tokens",
 			fields: []formField{userField, secretField("password", "password", false)}, prefill: selectedUserVals, needs: hasUserOps,

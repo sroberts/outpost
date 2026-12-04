@@ -50,7 +50,7 @@
 <button class="pill" type="submit"><span>{{if eq .Status "invited"}}New invite link{{else}}Send invite{{end}}<span class="sr"> for {{.Name}}</span></span></button>
 </form>{{end}}
 {{if .CanReset}}<details class="confirm" name="person-{{.Username}}"><summary class="pill"><span>Reset password<span class="sr"> for {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
-<p>You get a link to send {{.Name}}. Their current password keeps working until they use it{{if .Admin}}. A security key, if they have one, is still needed to sign in{{end}}.</p>
+<p>You get a link to send {{.Name}}. Their current password keeps working until they use it{{if .HasKey}}. They still need their security key to sign in{{end}}.</p>
 <form method="post" action="/people#issued">
 <input type="hidden" name="action" value="reset">
 <input type="hidden" name="username" value="{{.Username}}">
@@ -63,7 +63,7 @@
 <input type="hidden" name="action" value="edit">
 <input type="hidden" name="username" value="{{.Username}}">
 <label>Name
-<input name="display_name" type="text" value="{{if ne .Name .Username}}{{.Name}}{{end}}" autocomplete="off"{{if .Error}} aria-describedby="err-p-{{.Username}}"{{end}}>
+<input name="display_name" type="text" value="{{.DisplayName}}" autocomplete="off"{{if .Error}} aria-describedby="err-p-{{.Username}}"{{end}}>
 </label>
 <label>Email <span class="hint">optional; where reset links can go</span>
 <input name="email" type="email" value="{{.Email}}" autocomplete="off" spellcheck="false">
