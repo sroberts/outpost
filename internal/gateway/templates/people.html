@@ -7,7 +7,7 @@
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{with .Issued}}<section class="panel issued" aria-labelledby="issued-title" id="issued">
 <h2 id="issued-title">{{if .Reset}}Reset link for {{.Name}}{{else}}Invite link for {{.Name}}{{end}}</h2>
-<p class="lede">Send this to {{.Name}} however suits: a text, a chat, an email. Good for one use; it {{.Expires}}. It won't be shown again, even if you reload: if it goes astray, make a new one and this one stops working.</p>
+<p class="lede">Send this to {{.Name}} however suits: a text, a chat, an email. Good for one use; it {{.Expires}}. It won't be shown again, and reloading this page makes a new link, so this one would stop working. If it goes astray, make a new one.</p>
 <label for="issued-message">Message to send</label>
 <textarea id="issued-message" class="copyable" rows="8" readonly>{{.Message}}</textarea>
 <button type="button" class="pill" data-share="issued-message" hidden><span>Send…</span></button>
