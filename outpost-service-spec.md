@@ -624,6 +624,7 @@ A service conforms when all of these are true.
 - [ ] Lets the theme's fonts, colours and corners win, and keeps only colours that encode data as its own
 - [ ] Reads the rendition and the mode as §18 says, and looks right in both renditions of every theme
 - [ ] Sizes text from the type scale and spaces from `--op-space`, and looks right at both densities
+- [ ] Draws icons in outline with `currentColor`, sized and stroked from the `--op-icon-*` tokens, each with a word
 - [ ] Times its transitions with `--op-duration-fast`, `--op-duration` and `--op-ease`, never waits on `transitionend`, and stops any other motion under `prefers-reduced-motion: reduce`
 
 **Logging**
@@ -1605,6 +1606,10 @@ for something else breaks under the theme it wasn't tried in.
 | `--op-duration-fast` | how long a hover or press takes |
 | `--op-duration` | how long something entering or leaving takes: a menu, a toast, a panel |
 | `--op-ease` | the curve for both |
+| `--op-icon-size` | an icon's size, in `em` of the text beside it |
+| `--op-icon-stroke` | an icon's line width, a plain number on a 24-unit grid |
+| `--op-icon-join` | an icon's corners: `round` or `miter` |
+| `--op-icon-cap` | an icon's line ends: `round` or `square` |
 
 A theme has a density. **Comfortable** is full-size text (16px at the
 browser's default) and 44px controls, the touch target. **Compact** is
@@ -1628,6 +1633,17 @@ may be `0ms` in a theme, so a transition that takes no time fires no
 `transitionend`: never wait on one to finish an action. An animation the
 durations can't reach (a `@keyframes` spinner, a scroll) stops under
 `prefers-reduced-motion: reduce` on your own.
+
+Draw icons as inline SVG, or from a sprite on your own host, in outline:
+`fill: none; stroke: currentColor`, sized `var(--op-icon-size)` square,
+with `stroke-linejoin: var(--op-icon-join)` and `stroke-linecap:
+var(--op-icon-cap)`. `--op-icon-stroke` is in units of a 24-unit grid; on
+a 24-unit `viewBox` use it as it is, and on another grid scale it, for
+16 units `calc(var(--op-icon-stroke) * 16 / 24)`. An icon takes the colour
+of the text beside it, or its role's (`--op-danger-ink` on a destructive
+button), never the accent by default, and is never the only label: give
+it a word, visible or for a screen reader. Never draw an icon as an emoji
+or a Unicode glyph, which takes neither the stroke nor the colour.
 
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
 `--op-danger-ink` on `--op-bg`, for the `on-` pairs on their fills, and for

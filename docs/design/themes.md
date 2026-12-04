@@ -56,6 +56,7 @@ A fixed, versioned set of CSS custom properties, all `--op-*`:
 --op-border-width  --op-shadow-1  --op-shadow-2  --op-overlay
 --op-focus-width  --op-focus-offset
 --op-duration-fast  --op-duration  --op-ease
+--op-icon-size  --op-icon-stroke  --op-icon-join  --op-icon-cap
 ```
 
 The stylesheet also sets `color-scheme` on `:root` in each rendition
@@ -157,6 +158,34 @@ each on its own (#183). A theme now carries:
   refused, to keep the grammar small.
 - **A 0ms transition fires no `transitionend`.** The spec says so, so no
   app waits on one.
+
+## Icons
+
+Every app brings its own icons, and under one theme they clashed: rounded
+fills beside thin outlines beside `terminal`'s square corners (#184). A
+theme can't ship an icon set without making every icon's name a contract,
+so it sets how icons are drawn instead:
+
+- **`icon-size`** in `em` of the text beside the icon, so it follows the
+  type scale and the density with no arithmetic: `1em` for night,
+  graphite and terminal, `1.125em` ledger, `1.25em` paper.
+- **`icon-stroke`** is a plain number in units of a **24-unit grid**, the
+  grid most open icon sets are drawn on, because `stroke-width` on an SVG
+  is in the icon's own units. An app whose icons are on another grid
+  scales it: on 16 units, `calc(var(--op-icon-stroke) * 16 / 24)`, which
+  is what the portal does. Night's 2.25 is the portal's 1.5 on 16.
+- **`icon-join` and `icon-cap`** follow the corners: `round` everywhere,
+  `miter` and `square` for terminal, whose radius is 0. Keywords only, from
+  a fixed pair each.
+- **The spec's rule:** inline SVG (or a same-origin sprite), outline, with
+  `stroke="currentColor"`, coloured by role: the ink of the text beside it,
+  never the accent by default, and always with a word for a screen reader.
+- **No sprite yet.** A shared `/.outpost/icons.svg` waits on the apps'
+  adoption showing the same icons drawn several ways; when it ships, its
+  names are a contract like the tokens'.
+- **App icons on the portal** (each `outpost.toml`'s icon) are left as
+  they are. Tinting them would mean asking every app for a monochrome mask,
+  which is its own change.
 
 Adding a token is backward compatible. Renaming or removing one is a contract
 change. `portal.css` keeps its own names (`--night`, `--beam`, …) as aliases

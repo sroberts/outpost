@@ -45,12 +45,14 @@ const (
 	kindColor kind = iota
 	kindFont
 	kindLength
-	kindNumber  // unitless, like a line height or a ratio
-	kindWeight  // a font weight, 1 to 1000
-	kindDensity // DensityComfortable or DensityCompact
-	kindShadow  // a box-shadow: none, or offsets, blur, spread and a colour
-	kindDuration
-	kindEase // a timing function: a keyword or cubic-bezier()
+	kindNumber   // unitless, like a line height or a ratio
+	kindWeight   // a font weight, 1 to 1000
+	kindDensity  // DensityComfortable or DensityCompact
+	kindShadow   // a box-shadow: none, or offsets, blur, spread and a colour
+	kindDuration // a time in ms or s
+	kindEase     // a timing function: a keyword or cubic-bezier()
+	kindJoin     // an icon's line join: round or miter
+	kindCap      // an icon's line cap: round or square
 )
 
 // Tokens are the names an app can rely on, in the order they're written.
@@ -99,6 +101,10 @@ var Tokens = []string{
 	"duration-fast",  // hover and press
 	"duration",       // something entering or leaving: a menu, a toast, a panel
 	"ease",           // the one curve both take
+	"icon-size",      // an icon beside text, in em of that text
+	"icon-stroke",    // an icon's line, in units of a 24-unit grid
+	"icon-join",      // an icon's corners: round, or miter for a square theme
+	"icon-cap",       // an icon's line ends: round, or square for a square theme
 }
 
 // stillTokens are the durations the stylesheet sets to 0ms for a viewer who
@@ -123,7 +129,9 @@ var tokenKind = map[string]kind{
 	"border-width":  kindLength, "focus-width": kindLength, "focus-offset": kindLength,
 	"shadow-1": kindShadow, "shadow-2": kindShadow,
 	"duration-fast": kindDuration, "duration": kindDuration,
-	"ease": kindEase,
+	"ease":      kindEase,
+	"icon-size": kindLength, "icon-stroke": kindNumber,
+	"icon-join": kindJoin, "icon-cap": kindCap,
 }
 
 // densities are the sizes each density sets. The comfortable control is 44px
@@ -356,6 +364,14 @@ func check(k kind, v string) error {
 	case kindEase:
 		if !ease.MatchString(v) {
 			return fmt.Errorf("want a keyword like ease-out, or cubic-bezier(0.2, 0, 0, 1) with both x from 0 to 1")
+		}
+	case kindJoin:
+		if v != "round" && v != "miter" {
+			return fmt.Errorf("want round or miter")
+		}
+	case kindCap:
+		if v != "round" && v != "square" {
+			return fmt.Errorf("want round or square")
 		}
 	case kindDensity:
 		if _, ok := densities[v]; !ok {
