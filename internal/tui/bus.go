@@ -333,13 +333,20 @@ func (m Model) busDLQPane() []string {
 	if len(m.bs.dlq) == 0 {
 		return []string{labelStyle.Render("No dead letters.")}
 	}
-	rows := [][]string{{"ID", "APP", "SUBJECT", "TRIES"}}
+	rows := [][]string{{"ID", "APP", "SUBJECT", "TRIES", "REASON"}}
 	for _, d := range m.bs.dlq {
+		// An app that refused the event said why; one that ran out of
+		// tries didn't.
+		reason := "-"
+		if d.Reason != "" {
+			reason = truncate(plainText(d.Reason), 32)
+		}
 		rows = append(rows, []string{
 			truncate(plainText(d.ID), 14),
 			plainText(d.App),
 			plainText(d.OriginalSubject),
 			fmt.Sprintf("%d", d.Deliveries),
+			reason,
 		})
 	}
 	return paneLines(m.grid(rows, m.bs.dlqCursor))

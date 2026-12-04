@@ -618,11 +618,13 @@ A service conforms when all of these are true.
 - [ ] Links `/.outpost/theme.css` from its own host, before its own stylesheet, and serves nothing there itself
 - [ ] Gives every `--op-*` it reads a fallback, so it looks right with no Outpost
 - [ ] Fills its primary action with `--op-text`, labelled `--op-bg`, and keeps the accent for marks
-- [ ] Draws focus with `--op-focus`, never the accent
+- [ ] Draws focus with `--op-focus`, never the accent, as an outline of `--op-focus-width` offset by `--op-focus-offset`
+- [ ] Takes borders, shadows and the dialog scrim from `--op-border-width`, `--op-shadow-1`, `--op-shadow-2` and `--op-overlay`, and sets a floating layer on `--op-surface-raised` with a rule, so it stands off in a flat theme
 - [ ] Uses the danger tokens only for broken, destructive or alarming, with `--op-danger-plate` and `--op-on-danger` for fills
 - [ ] Lets the theme's fonts, colours and corners win, and keeps only colours that encode data as its own
 - [ ] Reads the rendition and the mode as §18 says, and looks right in both renditions of every theme
 - [ ] Sizes text from the type scale and spaces from `--op-space`, and looks right at both densities
+- [ ] Times its transitions with `--op-duration-fast`, `--op-duration` and `--op-ease`, never waits on `transitionend`, and stops any other motion under `prefers-reduced-motion: reduce`
 
 **Logging**
 - [ ] Logs to stdout and stderr only
@@ -1594,6 +1596,15 @@ for something else breaks under the theme it wasn't tried in.
 | `--op-space` | the spacing unit; multiply it |
 | `--op-control-height` | the height of buttons and inputs |
 | `--op-density` | `comfortable` or `compact`, the density these sizes come from |
+| `--op-border-width` | the weight of borders and rules; may be `0px` |
+| `--op-shadow-1` | a `box-shadow` for a raised control, or `none` |
+| `--op-shadow-2` | a `box-shadow` for a floating layer (a menu, popover or dialog), or `none` |
+| `--op-overlay` | the scrim behind a dialog, a colour with alpha |
+| `--op-focus-width` | the focus ring's width, at least 2px |
+| `--op-focus-offset` | the gap between the focus ring and what it rings |
+| `--op-duration-fast` | how long a hover or press takes |
+| `--op-duration` | how long something entering or leaving takes: a menu, a toast, a panel |
+| `--op-ease` | the curve for both |
 
 A theme has a density. **Comfortable** is full-size text (16px at the
 browser's default) and 44px controls, the touch target. **Compact** is
@@ -1601,12 +1612,29 @@ browser's default) and 44px controls, the touch target. **Compact** is
 operator may choose one for every preset. Sizes are the same in both
 renditions unless the operator overrides one in only one of them.
 
+Some themes are flat: their shadows are `none`. So a floating layer always
+takes `--op-surface-raised` and a `--op-border-width` border in `--op-rule`,
+and adds `--op-shadow-2`; then it stands off in every theme, and you never
+need to test for `none`. Keep a field's or a control's own edge at least
+1px (`max(var(--op-border-width), 1px)`), since a theme may set the hairline
+to `0px`. Draw focus as an outline of `--op-focus-width` in `--op-focus`,
+offset by `--op-focus-offset`.
+
+Motion is for a change of state: something appearing, moving, or
+answering a press. Don't animate for decoration, and never loop. Time every
+transition with `--op-duration-fast` or `--op-duration` and `--op-ease`.
+They're `0ms` for a viewer who asked their device for reduced motion, and
+may be `0ms` in a theme, so a transition that takes no time fires no
+`transitionend`: never wait on one to finish an action. An animation the
+durations can't reach (a `@keyframes` spinner, a scroll) stops under
+`prefers-reduced-motion: reduce` on your own.
+
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
 `--op-danger-ink` on `--op-bg`, for the `on-` pairs on their fills, and for
 `--op-bg` on `--op-text`; `--op-accent`, `--op-focus` and `--op-field-edge`
 reach 3:1 on `--op-bg`. Nothing is promised on the surfaces, so check any
-pair you set there. `--op-radius`, `--op-radius-pill`, the `--op-text-*` sizes, `--op-space` and
-`--op-control-height` are always lengths
+pair you set there. `--op-radius`, `--op-radius-pill`, the `--op-text-*` sizes, `--op-space`,
+`--op-control-height`, `--op-border-width` and the `--op-focus-*` lengths are always lengths
 with a unit, `0px` included, so they work in `calc()`.
 Tokens may be added; one is never renamed or removed without a new
 contract revision. Fonts are names only: nothing is fetched, so a font
@@ -1634,7 +1662,9 @@ between a roomy layout and a tight one.
 Outpost embeds a NATS server with JetStream so apps can publish and react to
 durable app-to-app events without running an extra broker. Events use the
 CloudEvents 1.0 JSON structured envelope, retain for 7 days, and move to a
-dead-letter stream (`outpost.dlq.<app>`) after 5 failed deliveries.
+dead-letter stream (`outpost.dlq.<app>`) after 5 failed deliveries (the
+operator's `[bus] max_deliver`), or at once when you refuse one with a reason
+(see §5).
 
 ### 1. Declare in the manifest
 
@@ -1675,8 +1705,10 @@ Keep the credentials path private and do not log its contents. When
 ### 3. Event envelope and subjects
 
 Subjects follow `outpost.<app>.<object>.<action>` (for example
-`outpost.domestique.workout.moved`). Payloads use CloudEvents 1.0 in JSON
-structured mode:
+`outpost.domestique.workout.moved`), with at most two more words after the
+action; the bus keeps nothing shorter or longer, so such a publish fails.
+`outpost.dlq.*` is reserved for dead letters. An event is at most 1 MiB.
+Payloads use CloudEvents 1.0 in JSON structured mode:
 
 | Field | Use |
 | --- | --- |
@@ -1761,6 +1793,26 @@ cc, err := cons.Consume(func(m jetstream.Msg) {
     _ = m.Ack()
 })
 ```
+
+`Nak` asks for the event again later; after the last try it becomes a dead
+letter. When an event can never succeed, refuse it outright with
+`m.TermWithReason("why")`: it goes to the dead letters at once, and the
+reason is shown there to the operator deciding whether to replay it. A bare
+`m.Term()` drops the event without a trace, so keep it for events you mean
+to discard. Write the reason for an admin: short, saying what was wrong
+("unknown workout 7"), with no secrets or anyone's private data, since it's
+kept with the dead letter for as long as the bus keeps events.
+
+You have 30 seconds to `Ack` a delivered event; after that it's delivered
+again, and the retry counts as a try. For longer work, call
+`m.InProgress()` now and then to reset the clock.
+
+An admin can replay a dead letter (from the Event bus page, the CLI, the
+TUI, the API or MCP). The event goes back on its original subject exactly as
+it was sent, with the same CloudEvents `id`, to **every** app subscribed to
+that subject, not only yours, with an `Outpost-Replayed-From-DLQ` header
+naming the dead letter. Deduplicating on `id` (rule 1 below) is what keeps
+the apps that already handled it from handling it twice.
 
 ### 6. Rules for every client
 

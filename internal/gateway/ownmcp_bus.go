@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -70,7 +71,7 @@ func ownMCPBusTools() []map[string]any {
 		{
 			"name":        "bus_dlq_list",
 			"title":       "List dead-letter events",
-			"description": "Lists failed events that exceeded max deliveries and moved to outpost.dlq.<app>.",
+			"description": "Lists dead letters: events an app failed to take within max deliveries, or refused with a reason, moved to outpost.dlq.<app>.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -294,8 +295,8 @@ func (g *Gateway) ownMCPBusCall(ctx context.Context, a logsAccess, name string, 
 			fmt.Fprintf(&b, "Only the newest dead letters: %v.\n", partial)
 		}
 		for _, e := range entries {
-			fmt.Fprintf(&b, "%s app=%s subject=%s deliveries=%d event_id=%s\n",
-				e.ID, e.App, e.OriginalSubject, e.Deliveries, e.Event.ID)
+			b.WriteString(busDLQLine(e))
+			b.WriteByte('\n')
 		}
 		text := strings.TrimSuffix(b.String(), "\n")
 		if text == "" {
@@ -344,4 +345,15 @@ func (g *Gateway) ownMCPBusCall(ctx context.Context, a logsAccess, name string, 
 		return toolResult(text, res, false), nil, true
 	}
 	return nil, nil, false
+}
+
+// busDLQLine is one dead letter as bus_dlq_list prints it. The reason is
+// quoted, since an app wrote it and it may hold spaces or "=".
+func busDLQLine(e bus.DLQEntry) string {
+	line := fmt.Sprintf("%s app=%s subject=%s deliveries=%d event_id=%s",
+		e.ID, e.App, e.OriginalSubject, e.Deliveries, e.Event.ID)
+	if e.Reason != "" {
+		line += " reason=" + strconv.Quote(e.Reason)
+	}
+	return line
 }

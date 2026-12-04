@@ -129,7 +129,7 @@ type Service struct {
 	mu       sync.Mutex
 	apps     map[string]*appState
 	accounts map[string]*appAccount
-	dlqSub   *nats.Subscription
+	dlqSubs  []*nats.Subscription
 	dlqStop  context.CancelFunc
 	dlqWg    sync.WaitGroup
 	closed   bool
@@ -405,15 +405,15 @@ func (s *Service) Close() error {
 		return err
 	}
 	s.closed = true
-	dlqSub := s.dlqSub
+	dlqSubs := s.dlqSubs
 	dlqStop := s.dlqStop
 	s.mu.Unlock()
 
 	if dlqStop != nil {
 		dlqStop()
 	}
-	if dlqSub != nil {
-		_ = dlqSub.Unsubscribe() // shutting down
+	for _, sub := range dlqSubs {
+		_ = sub.Unsubscribe() // shutting down
 	}
 	s.dlqWg.Wait()
 

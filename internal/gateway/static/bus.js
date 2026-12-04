@@ -78,13 +78,24 @@
     var li = el("li", "log-line");
 
     var meta = el("div", "log-meta");
-    var when = ev.time || rec.published_at || "";
+    // A replay keeps its original's time; it's timed by when it went back
+    // on the bus, as the server's rows are, and says when it was first sent.
+    var replayed = !!rec.replayed_from;
+    var when = (replayed && rec.published_at) || ev.time || rec.published_at || "";
     var t = el("time");
     if (when) {
       var d = new Date(when);
       if (!isNaN(d)) {
         t.dateTime = d.toISOString();
         t.textContent = stamp(d);
+      }
+    }
+    var sent = "";
+    if (replayed) {
+      var s0 = new Date(ev.time || rec.published_at || "");
+      sent = isNaN(s0) ? "" : stamp(s0);
+      if (sent) {
+        t.title = "First sent " + sent;
       }
     }
     meta.appendChild(t);
@@ -115,6 +126,9 @@
     }
 
     var parts = [];
+    if (sent) {
+      parts.push("Replayed, first sent " + sent);
+    }
     if (ev.type && ev.type !== (rec.subject || "") + ".v1") {
       parts.push(ev.type);
     }
@@ -123,6 +137,9 @@
     }
     if (rec.sequence) {
       parts.push("#" + rec.sequence);
+    }
+    if (ev.id) {
+      parts.push("event " + Array.from(ev.id).slice(0, 8).join(""));
     }
     if (parts.length) {
       li.appendChild(el("p", "log-fields", parts.join(" · ")));
