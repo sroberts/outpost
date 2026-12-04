@@ -205,9 +205,20 @@ func TestSecurity_AppNamesMustBeSubjectTokens(t *testing.T) {
 		if env, _ := b.Resolve(name); env != nil {
 			t.Errorf("Resolve(%q) = %v, want no bus", name, env)
 		}
-		if err := b.SyncApps(ctx, []AppDecl{{Name: name}}); err == nil {
-			t.Errorf("SyncApps(%q) succeeded", name)
+		// A service that never asked for the bus is left out quietly (#193);
+		// one that asked is refused.
+		if err := b.SyncApps(ctx, []AppDecl{{Name: name}}); err != nil {
+			t.Errorf("SyncApps(%q) without [bus] = %v, want it left out quietly", name, err)
 		}
+		if err := b.SyncApps(ctx, []AppDecl{{Name: name, Subscribes: []string{"outpost.x.y.z"}}}); err == nil {
+			t.Errorf("SyncApps(%q) with a subscription succeeded", name)
+		}
+		if env, _ := b.Resolve(name); env != nil {
+			t.Errorf("Resolve(%q) after SyncApps = %v, want no bus", name, env)
+		}
+	}
+	if entries, err := os.ReadDir(filepath.Join(b.dataDir, "creds")); err != nil || len(entries) != 0 {
+		t.Errorf("creds dir = %v, %v; want nothing minted", entries, err)
 	}
 	if _, err := os.Stat(filepath.Join(b.dataDir, "escape.creds")); err == nil {
 		t.Fatal("creds written outside the creds directory")
@@ -230,7 +241,7 @@ func TestSecurity_RemovalRevokesEvenWhenAnotherAppFails(t *testing.T) {
 	if err := os.WriteFile(copyPath, creds, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.SyncApps(ctx, []AppDecl{{Name: "bad.name"}}); err == nil {
+	if err := b.SyncApps(ctx, []AppDecl{{Name: "bad.name", Subscribes: []string{"outpost.x.y.z"}}}); err == nil {
 		t.Fatal("want an error for bad.name")
 	}
 	if nc, err := nats.Connect(b.URL(), nats.UserCredentials(copyPath)); err == nil {

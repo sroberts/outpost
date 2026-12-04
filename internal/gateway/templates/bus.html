@@ -5,7 +5,7 @@
 <h1>Event bus</h1>
 {{with .Bus}}
 <p class="lede">Messages apps send each other, kept {{if .Kept}}{{.Kept}}{{else}}for a while{{end}} and delivered at least once. An event no app could take after its last try is set aside as a dead letter.</p>
-<p class="bus-summary"><span class="smark {{if .Running}}up{{else}}off{{end}}" aria-hidden="true"></span><span>{{if .Running}}Running{{else}}Stopped{{end}} · {{len .Consumers}} {{if eq (len .Consumers) 1}}subscription{{else}}subscriptions{{end}}, {{if .Waiting}}<a class="behind" href="#subs">{{.Waiting}} waiting</a>{{else}}all caught up{{end}} · {{if .DLQ}}<a href="#dead">{{.DeadTotal}} dead {{if eq .DeadTotal 1}}letter{{else}}letters{{end}}</a>{{else if .DLQError}}dead letters unknown{{else}}nothing failed{{end}}</span></p>
+<p class="bus-summary"><span class="smark {{if .Running}}up{{else}}off{{end}}" aria-hidden="true"></span><span>{{if .Running}}Running{{else}}Stopped{{end}} · {{len .Consumers}} {{if eq (len .Consumers) 1}}subscription{{else}}subscriptions{{end}}, {{if .Waiting}}<a class="behind" href="#subs">{{.Waiting}} waiting</a>{{else}}all caught up{{end}} · {{if .DLQ}}<a href="#dead">{{.DeadTotal}} dead {{if eq .DeadTotal 1}}letter{{else}}letters{{end}}</a>{{else if .DLQError}}dead letters unknown{{else if .DLQThrough}}no recent dead letters{{else}}nothing failed{{end}}</span></p>
 {{if .OverviewError}}<p class="error" role="alert">Couldn't read the bus: {{.OverviewError}}</p>{{end}}
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 
@@ -37,7 +37,8 @@
 </li>
 {{end}}</ul>
 {{if gt .DeadTotal (len .DLQ)}}<p class="hint">Showing the newest {{len .DLQ}} of {{.DeadTotal}}. <code class="whole">outpost bus dlq list</code> shows the rest.</p>{{end}}
-{{else if .DLQError}}<p class="error" role="alert">Couldn't read the dead letters: {{.DLQError}}</p>{{else}}<p class="empty">No event has failed delivery.</p>{{end}}
+{{else if .DLQError}}<p class="error" role="alert">Couldn't read the dead letters: {{.DLQError}}</p>{{else if not .DLQThrough}}<p class="empty">No event has failed delivery.</p>{{end}}
+{{if .DLQThrough}}<p class="hint">Only dead letters back to #{{.DLQThrough}} were read before time ran out.</p>{{end}}
 </section>
 
 <section class="panel" id="subs" aria-labelledby="subs-title">
@@ -85,7 +86,7 @@
 {{if .TailURL}}<label class="check log-follow" hidden><input type="checkbox" id="bus-tail" name="tail" value="1" data-tail-url="{{.TailURL}}" data-user="{{.User}}" data-type="{{.Type}}" data-q="{{.Contains}}"{{if .Tail}} checked{{end}}> Show new events as they arrive</label>
 {{end}}
 </form>
-<p class="hint log-count"><span id="bus-count" aria-live="polite">{{if .Events}}{{len .Events}} {{if eq (len .Events) 1}}event{{else}}events{{end}}, newest first{{end}}</span><a href="{{.Self}}#events-title">Refresh</a></p>
+<p class="hint log-count"><span id="bus-count" aria-live="polite">{{if .Events}}{{len .Events}} {{if eq (len .Events) 1}}event{{else}}events{{end}}, newest first{{end}}{{if .EventsThrough}}{{if .Events}}. {{end}}Searched back to #{{.EventsThrough}} before time ran out; older events weren't searched. A narrower subject or time range searches further.{{end}}</span><a href="{{.Self}}#events-title">Refresh</a></p>
 <ol id="bus-events" class="log-lines bus-lines">
 {{range .Events}}<li class="log-line">
 <div class="log-meta"><time datetime="{{.Stamp}}"{{if .SentAt}} title="First sent {{.SentAt}}"{{end}}>{{.When}}</time><span class="log-svc" title="{{.Subject}}">{{.Subject}}</span></div>

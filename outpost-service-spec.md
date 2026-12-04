@@ -1723,7 +1723,8 @@ Keep the credentials path private and do not log its contents. When
 Subjects follow `outpost.<app>.<object>.<action>` (for example
 `outpost.domestique.workout.moved`), with at most two more words after the
 action; the bus keeps nothing shorter or longer, so such a publish fails.
-`outpost.dlq.*` is reserved for dead letters. An event is at most 1 MiB.
+`outpost.dlq.*` is reserved for dead letters. An event is at most 1 MiB
+unless the operator raises it (see below).
 Payloads use CloudEvents 1.0 in JSON structured mode:
 
 | Field | Use |
@@ -1764,6 +1765,11 @@ ev := map[string]any{
 body, _ := json.Marshal(ev)
 _, err = js.Publish(ctx, "outpost.domestique.workout.moved", body, jetstream.WithMsgID(ev["id"].(string)))
 ```
+
+Keep each event small. One event, envelope included, may be at most 1 MiB
+unless the operator changes `[bus] max_event_kb`, and a larger publish fails
+with an error rather than being stored. Put a reference to bulky data in the
+event, not the data itself.
 
 To send a push notification through the shared notification service (§17) over
 the bus, publish a CloudEvent under `outpost.<app>.notification.created` with

@@ -49,10 +49,11 @@ const DefaultAckWait = 30 * time.Second
 // DefaultDuplicateWindow is the JetStream publisher-side deduplication window.
 const DefaultDuplicateWindow = 2 * time.Minute
 
-// Stream size caps. Retention alone bounds the streams by age, not size, and
-// the account's JetStream quota is unlimited, so without these one app
-// publishing in a loop could fill the disk Outpost and every app share.
-// Past a cap the oldest events go first, as they would by age.
+// Default size caps, which [bus] in config.toml can change. Retention alone
+// bounds the streams by age, not size, and the account's JetStream quota is
+// unlimited, so without these one app publishing in a loop could fill the
+// disk Outpost and every app share. Past a cap the oldest events go first,
+// as they would by age.
 const (
 	maxEventsBytes = 1 << 30   // OUTPOST
 	maxDLQBytes    = 256 << 20 // OUTPOST_DLQ
@@ -80,6 +81,16 @@ type Options struct {
 	MaxDeliver int
 	// AckWait is how long consumers have to ack an event before redelivery (default 30s).
 	AckWait time.Duration
+	// MaxEventsBytes caps the OUTPOST stream (default 1 GiB).
+	MaxEventsBytes int64
+	// MaxDLQBytes caps the OUTPOST_DLQ stream (default 256 MiB).
+	MaxDLQBytes int64
+	// MaxEventSize is the largest one event may be (default 1 MiB).
+	MaxEventSize int32
+	// Declared, when set, says whether app still has a manifest. On start the
+	// bus re-mints creds only for apps it says yes to, so one removed while
+	// the daemon was down isn't given new ones until the first apply.
+	Declared func(app string) bool
 	// Logf receives operational log lines.
 	Logf func(format string, v ...any)
 }
@@ -89,6 +100,10 @@ type appState struct {
 	credsPath  string
 	subscribes []string
 	rev        string
+	// ready is whether every declared subscription's consumer was made. The
+	// creds come first, so a consumer that failed is tried again when the
+	// app next starts rather than only at the next apply.
+	ready bool
 }
 
 // Service owns the embedded NATS server, JetStream streams, per-app credentials,
@@ -98,6 +113,9 @@ type Service struct {
 	credsDir   string
 	retention  time.Duration
 	maxDeliver int
+	maxEvents  int64
+	maxDLQ     int64
+	maxEvent   int32
 	ackWait    time.Duration
 	logf       func(format string, v ...any)
 
@@ -151,6 +169,18 @@ func Open(opts Options) (*Service, error) {
 	if ackWait <= 0 {
 		ackWait = DefaultAckWait
 	}
+	maxEvents := opts.MaxEventsBytes
+	if maxEvents <= 0 {
+		maxEvents = maxEventsBytes
+	}
+	maxDLQ := opts.MaxDLQBytes
+	if maxDLQ <= 0 {
+		maxDLQ = maxDLQBytes
+	}
+	maxEvent := opts.MaxEventSize
+	if maxEvent <= 0 {
+		maxEvent = maxEventSize
+	}
 	logf := opts.Logf
 	if logf == nil {
 		logf = func(string, ...any) {}
@@ -189,6 +219,11 @@ func Open(opts Options) (*Service, error) {
 		NoSigs:           true,
 		NoLog:            true,
 	}
+	if maxEvent > maxEventSize {
+		// The broker refuses any message past its own payload cap before
+		// the stream's is looked at, so a larger event needs both raised.
+		sopts.MaxPayload = maxEvent
+	}
 	ns, err := server.NewServer(sopts)
 	if err != nil {
 		return nil, fmt.Errorf("bus: init nats server: %w", err)
@@ -222,6 +257,9 @@ func Open(opts Options) (*Service, error) {
 		credsDir:   credsDir,
 		retention:  retention,
 		maxDeliver: maxDeliver,
+		maxEvents:  maxEvents,
+		maxDLQ:     maxDLQ,
+		maxEvent:   maxEvent,
 		ackWait:    ackWait,
 		logf:       logf,
 		auth:       auth,
@@ -244,7 +282,7 @@ func Open(opts Options) (*Service, error) {
 		_ = s.Close()
 		return nil, fmt.Errorf("bus: start dlq router: %w", err)
 	}
-	s.remintFromDisk(ctx)
+	s.remintFromDisk(ctx, opts.Declared)
 	return s, nil
 }
 
@@ -254,7 +292,7 @@ func Open(opts Options) (*Service, error) {
 // from before would otherwise be refused each time it reconnected until the
 // first apply got round to it; nats.go gives up after the same refusal twice.
 // SyncApps then holds each to its manifest as usual.
-func (s *Service) remintFromDisk(ctx context.Context) {
+func (s *Service) remintFromDisk(ctx context.Context, declared func(string) bool) {
 	entries, err := os.ReadDir(s.credsDir)
 	if err != nil {
 		s.logf("bus: read creds dir: %v", err)
@@ -265,6 +303,12 @@ func (s *Service) remintFromDisk(ctx context.Context) {
 	for _, e := range entries {
 		app, ok := strings.CutSuffix(e.Name(), ".creds")
 		if !ok || e.IsDir() || ValidateAppName(app) != nil {
+			continue
+		}
+		if declared != nil && !declared(app) {
+			// Removed while the daemon was down: its old creds no longer
+			// authenticate, and it gets no new ones.
+			_ = os.Remove(filepath.Join(s.credsDir, e.Name())) // best effort; invalid already
 			continue
 		}
 		subs, err := credsSubscribes(filepath.Join(s.credsDir, e.Name()))
@@ -316,8 +360,8 @@ func (s *Service) ensureStreams(ctx context.Context) error {
 		Storage:    jetstream.FileStorage,
 		Retention:  jetstream.LimitsPolicy,
 		MaxAge:     s.retention,
-		MaxBytes:   maxEventsBytes,
-		MaxMsgSize: maxEventSize,
+		MaxBytes:   s.maxEvents,
+		MaxMsgSize: s.maxEvent,
 		Discard:    jetstream.DiscardOld,
 		Duplicates: DefaultDuplicateWindow,
 	}
@@ -332,7 +376,7 @@ func (s *Service) ensureStreams(ctx context.Context) error {
 		Storage:     jetstream.FileStorage,
 		Retention:   jetstream.LimitsPolicy,
 		MaxAge:      s.retention,
-		MaxBytes:    maxDLQBytes,
+		MaxBytes:    s.maxDLQ,
 		Discard:     jetstream.DiscardOld,
 	}
 	if _, err := s.js.CreateOrUpdateStream(ctx, dlqCfg); err != nil {
@@ -401,6 +445,12 @@ func (s *Service) SyncApps(ctx context.Context, decls []AppDecl) error {
 		if d.Name == "" {
 			continue
 		}
+		// A service whose name can't be a subject token gets no place on
+		// the bus, as its manifest's validation says; that's only an error
+		// when it asked for one, which validation refuses before here.
+		if ValidateAppName(d.Name) != nil && len(d.Publishes) == 0 && len(d.Subscribes) == 0 {
+			continue
+		}
 		active[d.Name] = true
 		if err := s.ensureAppLocked(ctx, d.Name, d.Subscribes); err != nil {
 			errs = append(errs, err)
@@ -462,15 +512,25 @@ func (s *Service) Resolve(service string) (map[string]string, string) {
 	if s.closed {
 		return nil, ""
 	}
+	if ValidateAppName(service) != nil {
+		// Not one for the bus (see SyncApps), and asked on every start.
+		return nil, ""
+	}
 	st, ok := s.apps[service]
-	if !ok {
+	if !ok || !st.ready {
+		var subs []string
+		if ok {
+			subs = st.subscribes
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := s.ensureAppLocked(ctx, service, nil); err != nil {
+		if err := s.ensureAppLocked(ctx, service, subs); err != nil {
 			s.logf("bus: provision creds for %s: %v", service, err)
+		}
+		// Creds it still holds work even if a consumer didn't come up.
+		if st = s.apps[service]; st == nil {
 			return nil, ""
 		}
-		st = s.apps[service]
 	}
 	return map[string]string{
 		EnvURL:   s.url,
@@ -507,8 +567,11 @@ func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []
 	sorted := append([]string(nil), subscribes...)
 	sort.Strings(sorted)
 	if err := s.checkConsumersFreeLocked(ctx, app, sorted); err != nil {
-		// What it held before is no longer what its manifest says.
-		if prev := s.apps[app]; prev != nil {
+		// A clash means what it held before is no longer what its manifest
+		// says. A lookup that failed says nothing about the app, so it keeps
+		// what it has and the next apply tries again.
+		var clash errConsumerClash
+		if prev := s.apps[app]; prev != nil && errors.As(err, &clash) {
 			if rerr := s.revokeAppLocked(app, prev.pubKey); rerr != nil {
 				s.logf("bus: revoke %s: %v", app, rerr)
 			}
@@ -575,9 +638,11 @@ func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []
 			DeliverPolicy: jetstream.DeliverAllPolicy,
 		})
 		if err != nil {
+			s.apps[app].ready = false
 			return fmt.Errorf("ensure consumer %s for %s: %w", cname, app, err)
 		}
 	}
+	s.apps[app].ready = true
 
 	// Remove durable consumers that previously belonged to this app's removed
 	// subscriptions so stale consumers don't keep accumulating lag.
@@ -644,7 +709,7 @@ func (s *Service) checkConsumersFreeLocked(ctx context.Context, app string, subs
 	for _, sub := range subs {
 		cname := ConsumerName(app, sub)
 		if other, dup := mine[cname]; dup {
-			return fmt.Errorf("bus: %s can't subscribe to both %s and %s: they share the consumer name %s", app, other, sub, cname)
+			return errConsumerClash{fmt.Errorf("bus: %s can't subscribe to both %s and %s: they share the consumer name %s", app, other, sub, cname)}
 		}
 		mine[cname] = sub
 	}
@@ -655,11 +720,17 @@ func (s *Service) checkConsumersFreeLocked(ctx context.Context, app string, subs
 			return fmt.Errorf("bus: check consumer %s for %s: %w", cname, app, err)
 		}
 		if ok && owner != app {
-			return fmt.Errorf("bus: %s can't subscribe to %s: its consumer name %s already belongs to %q", app, sub, cname, owner)
+			return errConsumerClash{fmt.Errorf("bus: %s can't subscribe to %s: its consumer name %s already belongs to %q", app, sub, cname, owner)}
 		}
 	}
 	return nil
 }
+
+// errConsumerClash is a subscription refused because its consumer name is
+// taken, as opposed to one that couldn't be checked.
+type errConsumerClash struct{ error }
+
+func (e errConsumerClash) Unwrap() error { return e.error }
 
 // consumerOwner is who a consumer on OUTPOST was made for, if it exists.
 func (s *Service) consumerOwner(ctx context.Context, cname string) (string, bool, error) {

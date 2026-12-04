@@ -109,12 +109,13 @@ func (g *Gateway) serveBusAPI(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		evs, err := g.bus.Events(ctx, q)
-		if err != nil {
+		var partial *bus.PartialError
+		if err != nil && !errors.As(err, &partial) {
 			g.lg("err", err).Errorf("gateway: bus events: %v", err)
 			http.Error(w, "couldn't read bus events", http.StatusInternalServerError)
 			return
 		}
-		writeBusJSON(w, http.StatusOK, map[string]any{"events": evs})
+		writeBusJSON(w, http.StatusOK, busListBody("events", evs, partial))
 
 	case busAPIConsumers:
 		if r.Method != http.MethodGet {
@@ -146,12 +147,13 @@ func (g *Gateway) serveBusAPI(rw http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 		entries, err := g.bus.DLQList(ctx, strings.TrimSpace(r.URL.Query().Get("app")), limit)
-		if err != nil {
+		var partial *bus.PartialError
+		if err != nil && !errors.As(err, &partial) {
 			g.lg("err", err).Errorf("gateway: bus dlq list: %v", err)
 			http.Error(w, "couldn't read dead letters", http.StatusInternalServerError)
 			return
 		}
-		writeBusJSON(w, http.StatusOK, map[string]any{"entries": entries})
+		writeBusJSON(w, http.StatusOK, busListBody("entries", entries, partial))
 
 	case busAPIDLQReplay:
 		if r.Method != http.MethodPost {
@@ -338,6 +340,16 @@ func parseBusEventQuery(v url.Values) (bus.EventQuery, error) {
 	return q, nil
 }
 
+// busListBody is a list reply, with "partial" saying how far back a browse
+// that ran out of time got: the list then holds only the newest matches.
+func busListBody(key string, list any, partial *bus.PartialError) map[string]any {
+	body := map[string]any{key: list}
+	if partial != nil {
+		body["partial"] = partial
+	}
+	return body
+}
+
 func writeBusJSON(w http.ResponseWriter, status int, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {
@@ -370,6 +382,10 @@ type busView struct {
 	OverviewError  string
 	ConsumersError string
 	DLQError       string
+	// EventsThrough and DLQThrough, when set, are how far back a browse that
+	// ran out of time got: the lists hold only matches newer than that.
+	EventsThrough uint64
+	DLQThrough    uint64
 	// FilterField and PubField name the field an error belongs to, so it
 	// can be marked aria-invalid: "subject", "limit" or "data".
 	FilterField string
@@ -759,7 +775,11 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 	if !searchable {
 		// Nothing is searched with a filter the page couldn't read, so an
 		// unfiltered list can't pass for the answer.
-	} else if evs, err := g.bus.Events(ctx, q); err == nil {
+	} else if evs, err := g.bus.Events(ctx, q); err == nil || errors.As(err, new(*bus.PartialError)) {
+		var partial *bus.PartialError
+		if errors.As(err, &partial) {
+			v.EventsThrough = partial.Through
+		}
 		for _, rec := range evs {
 			ts := rec.PublishedAt
 			if !rec.Event.Time.IsZero() {
@@ -803,7 +823,11 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 		}
 	}
 
-	if dlq, err := g.bus.DLQList(ctx, "", busDLQShown); err == nil {
+	if dlq, err := g.bus.DLQList(ctx, "", busDLQShown); err == nil || errors.As(err, new(*bus.PartialError)) {
+		var partial *bus.PartialError
+		if errors.As(err, &partial) {
+			v.DLQThrough = partial.Through
+		}
 		for _, e := range dlq {
 			v.DLQ = append(v.DLQ, busDLQRow{
 				ID:              e.ID,

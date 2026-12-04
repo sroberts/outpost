@@ -184,10 +184,14 @@ func (g *Gateway) ownMCPBusCall(ctx context.Context, a logsAccess, name string, 
 			q.Until = t
 		}
 		evs, err := g.bus.Events(ctx, q)
-		if err != nil {
+		var partial *bus.PartialError
+		if err != nil && !errors.As(err, &partial) {
 			return toolResult("Couldn't browse bus events: "+err.Error(), nil, true), nil, true
 		}
 		var b strings.Builder
+		if partial != nil {
+			fmt.Fprintf(&b, "Only the newest matches: %v.\n", partial)
+		}
 		for _, r := range evs {
 			fmt.Fprintf(&b, "#%d %s id=%s user=%s data=%s\n",
 				r.Sequence, r.Subject, r.Event.ID, r.Event.OutpostUser, string(r.Event.Data))
@@ -282,10 +286,14 @@ func (g *Gateway) ownMCPBusCall(ctx context.Context, a logsAccess, name string, 
 			limit = min(int(*args.Limit), 500)
 		}
 		entries, err := g.bus.DLQList(ctx, strings.TrimSpace(args.App), limit)
-		if err != nil {
+		var partial *bus.PartialError
+		if err != nil && !errors.As(err, &partial) {
 			return toolResult("Couldn't list dead letters: "+err.Error(), nil, true), nil, true
 		}
 		var b strings.Builder
+		if partial != nil {
+			fmt.Fprintf(&b, "Only the newest dead letters: %v.\n", partial)
+		}
 		for _, e := range entries {
 			b.WriteString(busDLQLine(e))
 			b.WriteByte('\n')

@@ -47,7 +47,9 @@ run. The app-facing contract is in `outpost-service-spec.md` §19.
     every earlier `.creds` file invalid.
 - **Size caps:** `OUTPOST` is capped at 1 GiB and `OUTPOST_DLQ` at 256 MiB
   (oldest discarded first), and one event at 1 MiB, so a runaway publisher
-  can't fill the disk.
+  can't fill the disk. `[bus] max_events_mb`, `max_dead_letter_mb` and
+  `max_event_kb` change them; each start applies them to the existing
+  streams. An event cap above 1 MiB raises the broker's payload cap with it.
 
 ## Delivery, deduplication, and DLQ
 

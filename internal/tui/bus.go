@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -48,6 +49,8 @@ type busMsg struct {
 	events    []bus.EventRecord
 	dlq       []bus.DLQEntry
 	err       error
+	// note says a browse ran out of time and shows only the newest matches.
+	note string
 }
 
 type busTailStartMsg struct {
@@ -81,12 +84,20 @@ func (m Model) fetchBus() tea.Cmd {
 		if err != nil {
 			return busMsg{overview: ov, err: err}
 		}
+		var notes []string
+		var partial *bus.PartialError
 		evs, err := x.BusEvents(q)
+		if errors.As(err, &partial) {
+			notes, err = append(notes, partial.Error()), nil
+		}
 		if err != nil {
 			return busMsg{overview: ov, consumers: cons, err: err}
 		}
 		dlq, err := x.BusDLQList("", 25)
-		return busMsg{overview: ov, consumers: cons, events: evs, dlq: dlq, err: err}
+		if errors.As(err, &partial) {
+			notes, err = append(notes, partial.Error()), nil
+		}
+		return busMsg{overview: ov, consumers: cons, events: evs, dlq: dlq, err: err, note: strings.Join(notes, "; ")}
 	}
 }
 
@@ -138,6 +149,9 @@ func (m Model) updateBus(msg busMsg) Model {
 		}
 		m.bs.dlq = msg.dlq
 		m.bs.dlqCursor = max(min(m.bs.dlqCursor, len(m.bs.dlq)-1), 0)
+		if msg.note != "" {
+			m.notice, m.noticeIsErr = msg.note, false
+		}
 	}
 	return m
 }

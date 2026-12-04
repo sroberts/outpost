@@ -44,6 +44,21 @@ var _ gateway.Control = (*supervisor.Supervisor)(nil)
 
 // cmdServe runs the daemon: the reconcile loop plus the Unix socket the CLI
 // talks to (§12). launchd keeps this alive across reboots; see `outpost install`.
+// declaredServices reports whether a service has a manifest, as the
+// manifests stand when the daemon starts. Nil when they can't be read, so
+// nothing is left out on a guess.
+func (a *app) declaredServices() func(string) bool {
+	services, err := manifest.LoadDir(a.servicesDir())
+	if err != nil {
+		return nil
+	}
+	names := make(map[string]bool, len(services))
+	for _, svc := range services {
+		names[svc.Name] = true
+	}
+	return func(name string) bool { return names[name] }
+}
+
 // busSyncTimeout bounds the apply hook's bus sync, which runs on the
 // reconcile loop: a wedged broker must not stall every service with it.
 const busSyncTimeout = 15 * time.Second
@@ -228,7 +243,13 @@ func (a *app) cmdServe(args []string) error {
 		Listen:     a.config.Bus.ListenAddr(),
 		Retention:  a.config.Bus.Retention(),
 		MaxDeliver: a.config.Bus.MaxDeliveries(),
-		Logf:       logging.Logf(component("bus")),
+		// Applied to the streams on every start, so a changed cap takes
+		// effect at the next restart without the streams being recreated.
+		MaxEventsBytes: a.config.Bus.MaxEventsBytes(),
+		MaxDLQBytes:    a.config.Bus.MaxDeadLetterBytes(),
+		MaxEventSize:   a.config.Bus.MaxEventBytes(),
+		Declared:       a.declaredServices(),
+		Logf:           logging.Logf(component("bus")),
 	})
 	if err != nil {
 		sayErr("event bus: %v; apps can't reach the event bus until [bus] listen names a free port and the daemon restarts", err)
