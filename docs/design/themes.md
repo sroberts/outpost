@@ -55,6 +55,7 @@ A fixed, versioned set of CSS custom properties, all `--op-*`:
 --op-space  --op-control-height  --op-density
 --op-border-width  --op-shadow-1  --op-shadow-2  --op-overlay
 --op-focus-width  --op-focus-offset
+--op-duration-fast  --op-duration  --op-ease
 ```
 
 The stylesheet also sets `color-scheme` on `:root` in each rendition
@@ -132,6 +133,30 @@ pick up soft drop shadows in one app and `paper` hairlines in another:
   the declaration are refused.
 
 The portal takes the hairline and the ring, and no shadow under any theme.
+
+## Motion
+
+Apps animated at their own speeds, and honoured reduced motion or didn't,
+each on its own (#183). A theme now carries:
+
+- **`duration-fast`** for hover and press, **`duration`** for something
+  entering or leaving, and **`ease`**, one curve for both. Night's are the
+  portal's own 0.2s on the station's curve; paper is gentler, graphite and
+  ledger quicker, and terminal `0ms`: it changes state the way a terminal
+  does.
+- **Reduced motion is the stylesheet's job.** `theme.css` ends with a
+  `prefers-reduced-motion: reduce` block setting both durations to `0ms`,
+  after the dark rendition's block so it wins over that too. An app that
+  times its motion with the tokens honours the setting with no work.
+- **No operator switch.** An operator who wants no motion anywhere
+  overrides both durations to `0ms` in `[theme.light]` and `[theme.dark]`;
+  a separate `motion = "none"` would be a second way to say the same thing.
+- **Validation:** durations are a number with `ms` or `s` (CSS refuses a
+  bare `0` there); the curve is a keyword or `cubic-bezier()` with both x
+  values from 0 to 1, as CSS requires. `steps()` and `linear()` are
+  refused, to keep the grammar small.
+- **A 0ms transition fires no `transitionend`.** The spec says so, so no
+  app waits on one.
 
 Adding a token is backward compatible. Renaming or removing one is a contract
 change. `portal.css` keeps its own names (`--night`, `--beam`, …) as aliases

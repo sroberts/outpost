@@ -624,6 +624,7 @@ A service conforms when all of these are true.
 - [ ] Lets the theme's fonts, colours and corners win, and keeps only colours that encode data as its own
 - [ ] Reads the rendition and the mode as §18 says, and looks right in both renditions of every theme
 - [ ] Sizes text from the type scale and spaces from `--op-space`, and looks right at both densities
+- [ ] Times its transitions with `--op-duration-fast`, `--op-duration` and `--op-ease`, never waits on `transitionend`, and stops any other motion under `prefers-reduced-motion: reduce`
 
 **Logging**
 - [ ] Logs to stdout and stderr only
@@ -1601,6 +1602,9 @@ for something else breaks under the theme it wasn't tried in.
 | `--op-overlay` | the scrim behind a dialog, a colour with alpha |
 | `--op-focus-width` | the focus ring's width, at least 2px |
 | `--op-focus-offset` | the gap between the focus ring and what it rings |
+| `--op-duration-fast` | how long a hover or press takes |
+| `--op-duration` | how long something entering or leaving takes: a menu, a toast, a panel |
+| `--op-ease` | the curve for both |
 
 A theme has a density. **Comfortable** is full-size text (16px at the
 browser's default) and 44px controls, the touch target. **Compact** is
@@ -1615,6 +1619,15 @@ need to test for `none`. Keep a field's or a control's own edge at least
 1px (`max(var(--op-border-width), 1px)`), since a theme may set the hairline
 to `0px`. Draw focus as an outline of `--op-focus-width` in `--op-focus`,
 offset by `--op-focus-offset`.
+
+Motion is for a change of state: something appearing, moving, or
+answering a press. Don't animate for decoration, and never loop. Time every
+transition with `--op-duration-fast` or `--op-duration` and `--op-ease`.
+They're `0ms` for a viewer who asked their device for reduced motion, and
+may be `0ms` in a theme, so a transition that takes no time fires no
+`transitionend`: never wait on one to finish an action. An animation the
+durations can't reach (a `@keyframes` spinner, a scroll) stops under
+`prefers-reduced-motion: reduce` on your own.
 
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
 `--op-danger-ink` on `--op-bg`, for the `on-` pairs on their fills, and for

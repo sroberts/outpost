@@ -75,6 +75,11 @@
   --edge: max(var(--hair), 1px);
   --ring: var(--op-focus-width, 2px);
   --ring-off: var(--op-focus-offset, 3px);
+  /* Motion: the station's hover and the chevron's turn. The theme's
+     durations are 0ms under reduced motion; the rules below say none too,
+     so the portal stays still on its own fallbacks. */
+  --dur: var(--op-duration, 0.2s);
+  --ease: var(--op-ease, cubic-bezier(0.16, 1, 0.3, 1));
   --measure: 40rem;
   --g-update: url("/.outpost/static/glyphs/update.svg");
   --g-add: url("/.outpost/static/glyphs/add.svg");
@@ -247,7 +252,7 @@ h2 { font-size: var(--t19); font-weight: 680; }
   position: relative; z-index: 1; justify-self: center; margin-top: 1px;
   width: var(--stop); height: var(--stop); border-radius: 50%;
   border: var(--line-w) solid var(--beam); background: var(--porcelain);
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur) var(--ease);
 }
 .body { min-width: 0; display: grid; gap: 3px; }
 .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
@@ -605,7 +610,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
 .acts > summary::after {
   content: ""; width: 6px; height: 6px; margin-top: -3px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: rotate(45deg); transition: transform var(--dur) var(--ease);
 }
 /* Manage opens an app's controls; it leads with the same mark of settings
    the actions under it carry for theirs. */
@@ -685,7 +690,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
 .stats > summary::after {
   content: ""; width: 5px; height: 5px; margin: -3px 0 0 -0.15rem;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: rotate(45deg); transition: transform var(--dur) var(--ease);
 }
 .when { margin: 0 0 0.6rem; font-size: var(--t13); color: var(--dim); }
 .tile-note { display: block; margin-top: 0.15rem; font-size: var(--t12); color: var(--dim); }
@@ -824,7 +829,7 @@ label.check input {
 .ai .source > summary::after, .ref > summary::after {
   content: ""; width: 6px; height: 6px; margin: -3px 0.25rem 0 auto;
   border-right: 1.5px solid var(--dim); border-bottom: 1.5px solid var(--dim);
-  transform: rotate(45deg); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: rotate(45deg); transition: transform var(--dur) var(--ease);
 }
 .ai .source[open] > summary::after, .ref[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
 .ai .source > form { margin: 0.25rem 0 1rem; justify-items: start; }
@@ -907,7 +912,7 @@ label.check input {
 .setting > summary::after {
   content: ""; flex: none; width: 6px; height: 6px; margin: -3px 0.25rem 0 0.6rem;
   border-right: 1.5px solid var(--dim); border-bottom: 1.5px solid var(--dim);
-  transform: rotate(45deg); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: rotate(45deg); transition: transform var(--dur) var(--ease);
 }
 .setting[open] > summary::after { transform: translateY(3px) rotate(-135deg); }
 .setting > summary:hover .set-name, .setting[open] > summary .set-name { color: var(--porcelain); }

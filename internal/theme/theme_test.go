@@ -120,11 +120,13 @@ func TestCSS_Modes(t *testing.T) {
 		t.Errorf("auto CSS lacks a rendition:\n%s", auto)
 	}
 	dark := mustResolveMode(t, "paper", ModeDark).CSS()
-	if strings.Contains(dark, "@media") || !strings.Contains(dark, "color-scheme: dark;") || strings.Contains(dark, "#ffffff;\n  --op-surface") {
+	if strings.Contains(dark, "prefers-color-scheme") || !strings.Contains(dark, "color-scheme: dark;") || strings.Contains(dark, "#ffffff;\n  --op-surface") {
 		t.Errorf("dark CSS:\n%s", dark)
 	}
-	if strings.Count(dark, "--op-") != len(Tokens) {
-		t.Errorf("dark CSS has %d tokens, want %d", strings.Count(dark, "--op-"), len(Tokens))
+	// The reduced-motion block after the rendition sets durations again.
+	rendition, _, _ := strings.Cut(dark, "@media (prefers-reduced-motion")
+	if strings.Count(rendition, "--op-") != len(Tokens) {
+		t.Errorf("dark CSS has %d tokens, want %d", strings.Count(rendition, "--op-"), len(Tokens))
 	}
 }
 
