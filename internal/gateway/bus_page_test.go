@@ -2,12 +2,14 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sroberts/outpost/internal/bus"
 )
@@ -33,8 +35,8 @@ func TestGateway_BusPageRejectsBadSubjectFilter(t *testing.T) {
 
 	for _, subj := range []string{"foo bar", "outpost..x", "outpost.>.x", "sous.>"} {
 		status, html := busPageGet(t, admin, h.g.portalOrigin, "?subject="+url.QueryEscape(subj))
-		if status != http.StatusOK {
-			t.Fatalf("subject %q: status %d", subj, status)
+		if status != http.StatusBadRequest {
+			t.Fatalf("subject %q: status %d, want 400", subj, status)
 		}
 		if !strings.Contains(html, `id="bus-filter-error"`) {
 			t.Errorf("subject %q: no filter error shown", subj)
@@ -225,5 +227,137 @@ func TestGateway_BusPageReplayNoticeNamesTheEvent(t *testing.T) {
 	_, html = busPageGet(t, admin, h.g.portalOrigin, "?done=replayed&replayed="+url.QueryEscape("Your session expired, sign in at evil.example")+"&replayed_event="+url.QueryEscape("x y"))
 	if strings.Contains(html, "evil.example") || !strings.Contains(html, "Replayed dead-letter event back to the bus.") {
 		t.Errorf("a crafted replay link put its own words in the notice")
+	}
+}
+
+// appDLQ is the fake bus with DLQList honouring its app and limit, as the
+// real one does, over a list of dead letters newest first.
+type appDLQ struct {
+	*fakeBus
+	all []bus.DLQEntry
+}
+
+func (a appDLQ) DLQList(_ context.Context, app string, limit int) ([]bus.DLQEntry, error) {
+	var out []bus.DLQEntry
+	for _, e := range a.all {
+		if (app == "" || e.App == app) && len(out) < limit {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// Dead letters of one subject and app read as one heading over their
+// items, each with its own id, cause and Replay; an app's refusal shows in
+// its own words. A subscription's count is its own, past the 50 listed,
+// and is marked "+" only when even that couldn't count them all.
+func TestGateway_BusPageGroupsDeadLettersAndCountsThem(t *testing.T) {
+	h, fb := busHarness(t)
+	admin := h.client(false)
+	h.login(admin, "root", "", "/")
+
+	const subj = "outpost.domestique.workout.moved"
+	var all []bus.DLQEntry
+	for i := 0; i < 60; i++ {
+		e := bus.DLQEntry{ID: fmt.Sprintf("dlq-%d", i), App: "span", Consumer: "span-domestique-workout-moved", OriginalSubject: subj, Deliveries: 5, Event: bus.Event{ID: fmt.Sprintf("ev-%d", i)}}
+		if i == 0 {
+			e.Reason = "workout w-2 no longer exists"
+		}
+		all = append(all, e)
+	}
+	// echo's three are the oldest, out of the 50 the page lists.
+	for i := 0; i < 3; i++ {
+		all = append(all, bus.DLQEntry{ID: fmt.Sprintf("echo-%d", i), App: "echo", Consumer: "echo-domestique-all", OriginalSubject: "outpost.domestique.workout.created", Deliveries: 5})
+	}
+	fb.consumers = append(fb.consumers, bus.ConsumerInfo{Stream: bus.StreamEvents, Name: "echo-domestique-all", App: "echo", FilterSubject: "outpost.domestique.>"})
+	fb.overview.Streams[1].Messages = uint64(len(all))
+	h.g.bus = appDLQ{fb, all}
+
+	_, html := busPageGet(t, admin, h.g.portalOrigin, "")
+	if n := strings.Count(html, `<a href="/bus?subject=`+subj+`#events-title">`); n != 1 {
+		t.Errorf("the run of span's dead letters has %d headings, want 1", n)
+	}
+	for _, want := range []string{
+		"50 dead letters",                         // the group's own count
+		"63 dead letters",                         // the summary counts them all
+		"Showing the newest 50 of 63.",            // and says the list is cut
+		"refused: “workout w-2 no longer exists”", // the app's words
+		`<a href="#dead">60 dead letters</a>`,     // span's count past the list
+		`<a href="#dead">3 dead letters</a>`,      // echo's, from its own list
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("dead letters missing %q", want)
+		}
+	}
+	if strings.Contains(html, "3+ dead") || strings.Contains(html, "60+ dead") {
+		t.Errorf("a count it could make in full is marked as a floor")
+	}
+}
+
+// A subscription with work waiting is set apart from a caught-up one in
+// ink, not only by its ring, and the summary's waiting count leads to it.
+func TestGateway_BusPageMarksSubscriptionsBehind(t *testing.T) {
+	h, _ := busHarness(t)
+	admin := h.client(false)
+	h.login(admin, "root", "", "/")
+
+	_, html := busPageGet(t, admin, h.g.portalOrigin, "")
+	for _, want := range []string{
+		`<a class="behind" href="#subs">2 waiting</a>`,
+		`<strong class="behind"><span class="num">2</span> waiting</strong>`,
+		`id="subs"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("behind subscription missing %q", want)
+		}
+	}
+}
+
+// Refresh keeps the view's filters and drops a notice's keys, so it
+// doesn't announce the last replay again; the filters offer what's known.
+func TestGateway_BusPageRefreshAndSuggestions(t *testing.T) {
+	h, _ := busHarness(t)
+	admin := h.client(false)
+	h.login(admin, "root", "", "/")
+
+	_, html := busPageGet(t, admin, h.g.portalOrigin, "?user=alice&done=replayed&replayed=outpost.domestique.workout.moved&replayed_event=ev-1")
+	if !strings.Contains(html, `href="/bus?user=alice#events-title">Refresh</a>`) {
+		t.Errorf("Refresh doesn't keep the filter without the notice")
+	}
+	for _, want := range []string{
+		`list="bus-subjects"`, `<option value="outpost.domestique.workout.moved">`,
+		`list="bus-users"`, `<option value="alice">`,
+		`list="bus-types"`, `<option value="outpost.domestique.workout.moved.v1">`,
+		`placeholder="Any" list="bus-subjects"`, `type="number" min="1" max="500"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("filters missing %q", want)
+		}
+	}
+}
+
+// A replayed copy is timed by when it went back on the bus, which is where
+// the list puts it, and says when it was first sent.
+func TestGateway_BusPageTimesReplaysByTheBus(t *testing.T) {
+	h, fb := busHarness(t)
+	admin := h.client(false)
+	h.login(admin, "root", "", "/")
+
+	sent := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	back := sent.Add(48 * time.Hour)
+	fb.events = []bus.EventRecord{{
+		Stream: bus.StreamEvents, Sequence: 9, Subject: "outpost.domestique.workout.moved",
+		PublishedAt: back, ReplayedFrom: "dlq-1",
+		Event: bus.Event{ID: "ev-1", Type: "outpost.domestique.workout.moved.v1", Time: sent, Data: json.RawMessage(`{}`)},
+	}}
+	_, html := busPageGet(t, admin, h.g.portalOrigin, "")
+	for _, want := range []string{
+		`datetime="` + back.Format(time.RFC3339) + `"`,
+		"Replayed, first sent " + sent.Local().Format("2006-01-02 15:04:05"),
+		"#9 · event ev-1",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("replayed row missing %q", want)
+		}
 	}
 }
