@@ -235,8 +235,9 @@ func (s *Store) SetProfile(username, displayName, email string) error {
 	if err != nil {
 		return err
 	}
-	if norm := strings.ToLower(strings.TrimSpace(email)); norm != "" &&
-		norm != strings.ToLower(strings.TrimSpace(r.Email)) {
+	norm := strings.ToLower(strings.TrimSpace(email))
+	emailChanged := norm != strings.ToLower(strings.TrimSpace(r.Email))
+	if norm != "" && emailChanged {
 		var other string
 		err := tx.QueryRow(`SELECT username FROM users WHERE lower(trim(email)) = ? AND id != ? LIMIT 1`,
 			norm, r.id).Scan(&other)
@@ -250,6 +251,14 @@ func (s *Store) SetProfile(username, displayName, email string) error {
 	if _, err := tx.Exec(`UPDATE users SET display_name = ?, email = ? WHERE id = ?`,
 		displayName, email, r.id); err != nil {
 		return fmt.Errorf("update %s: %w", username, err)
+	}
+	// A link may already have gone to the old address, and an email is often
+	// changed because that address was wrong or isn't theirs any more: an
+	// invite sent to a typo would otherwise still claim the account for a week.
+	if emailChanged {
+		if _, err := tx.Exec(`DELETE FROM user_links WHERE user_id = ?`, r.id); err != nil {
+			return fmt.Errorf("revoke invite and reset links for %s: %w", username, err)
+		}
 	}
 	return tx.Commit()
 }
@@ -444,7 +453,8 @@ func (s *Store) getUser(q querier, username string) (userRow, error) {
 	return r, nil
 }
 
-// fillUser adds the groups and the live-session count.
+// fillUser adds the groups, the live-session and security-key counts, and
+// the invite's expiry.
 func (s *Store) fillUser(q querier, r *userRow) error {
 	groups, err := groupsOf(q, r.id)
 	if err != nil {
