@@ -321,6 +321,40 @@ func TestSetProfile_KeepsAnExistingSharedEmail(t *testing.T) {
 	}
 }
 
+// A link may have been sent to the old address, so changing the email ends
+// it; a rename alone, or the same address respelled, doesn't.
+func TestSetProfile_EmailChangeEndsLinks(t *testing.T) {
+	s, _ := newTestStore(t)
+	mustAdd(t, s, User{Username: "new", Email: "typo@example.com"}, "")
+	mustAdd(t, s, User{Username: "old", Email: "old@example.com"}, pw)
+	invite := mustLink(t, s, "new", LinkInvite)
+	reset := mustLink(t, s, "old", LinkReset)
+
+	if err := s.SetProfile("new", "New", " TYPO@example.com "); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LookupLink(invite, LinkInvite); err != nil {
+		t.Errorf("invite ended by a rename and respelling: %v", err)
+	}
+
+	if err := s.SetProfile("new", "New", "right@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UseLink(invite, LinkInvite, pw); !errors.Is(err, ErrBadLink) {
+		t.Errorf("invite after an email change: err = %v; want ErrBadLink", err)
+	}
+	if u, _ := s.GetUser("new"); !u.InviteExpiresAt.IsZero() {
+		t.Errorf("invite still listed after an email change: %v", u.InviteExpiresAt)
+	}
+
+	if err := s.SetProfile("old", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UseLink(reset, LinkReset, pw+"!"); !errors.Is(err, ErrBadLink) {
+		t.Errorf("reset after the email was cleared: err = %v; want ErrBadLink", err)
+	}
+}
+
 func TestLinks_ExpiryIsWholeSeconds(t *testing.T) {
 	s, c := newTestStore(t)
 	c.t = c.t.Add(500 * time.Millisecond)

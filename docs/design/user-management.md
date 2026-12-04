@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS user_links (
     purpose     TEXT NOT NULL,            -- 'invite' | 'reset'
     created_by  TEXT NOT NULL DEFAULT '', -- username, or '' for self-service
     created_at  INTEGER NOT NULL,
-    expires_at  INTEGER NOT NULL
+    expires_at  INTEGER NOT NULL,
+    UNIQUE (user_id, purpose)
 );
 ```
 
@@ -82,7 +83,7 @@ CREATE TABLE IF NOT EXISTS user_links (
   Making a new link for a user and purpose deletes the older one, so there is
   never more than one live link to worry about.
 - Removing the user takes their links with them (`CASCADE`). Disabling the
-  user makes their links refuse.
+  user deletes their links, and a link whose user is turned off refuses.
 - A user is shown as **invited** when they have no password hash and haven't
   signed in. `ListUsers` reports this and the invite's expiry, so the People
   page can say "Invited, link expires Friday" or "Invite expired, send a new
@@ -92,7 +93,7 @@ CREATE TABLE IF NOT EXISTS user_links (
   additions did.
 
 New methods: `CreateLink(username, purpose, by) (token, expires, err)`,
-`LookupLink(token, purpose) (User, err)` (read-only, so the page can greet
+`LookupLink(token, purpose) (Link, err)` (read-only, so the page can greet
 the user by name), `UseLink(token, purpose, newPassword) (User, err)` (one
 transaction: check, `SetPassword`'s work, delete). Also `SetProfile(username,
 display, email)`.
