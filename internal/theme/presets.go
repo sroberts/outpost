@@ -19,6 +19,11 @@ package theme
 // Motion is night's own 0.2s on the station's curve, gentler and longer for
 // paper, quicker for graphite and ledger, and none at all for terminal,
 // which changes state the way a terminal does: at once.
+//
+// Icons are sized in em of the text beside them and stroked on a 24-unit
+// grid. night's 2.25 is the portal's own 1.5 on its 16-unit sprite; paper
+// and graphite draw finer, terminal heavier and square-cornered, to match
+// its radius.
 
 const (
 	sansStack = `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`
@@ -53,7 +58,7 @@ var presets = map[string]preset{
 	"night": {
 		mode:    ModeDark,
 		density: DensityComfortable,
-		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px", "text-ratio": "1.2", "leading": "1.4", "weight-strong": "650", "border-width": "1px", "focus-width": "2px", "focus-offset": "3px", "duration-fast": "120ms", "duration": "200ms", "ease": "cubic-bezier(0.16, 1, 0.3, 1)"},
+		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px", "text-ratio": "1.2", "leading": "1.4", "weight-strong": "650", "border-width": "1px", "focus-width": "2px", "focus-offset": "3px", "duration-fast": "120ms", "duration": "200ms", "ease": "cubic-bezier(0.16, 1, 0.3, 1)", "icon-size": "1em", "icon-stroke": "2.25", "icon-join": "round", "icon-cap": "round"},
 		dark: Rendition{
 			"bg": "#141a21", "surface": "#1a222a", "surface-raised": "#222c36", "rule": "#26313b",
 			"text": "#f3f1e9", "text-press": "#d9d6cc", "text-dim": "#a3abb1", "field-edge": "#6f7c87",
@@ -76,7 +81,7 @@ var presets = map[string]preset{
 	"paper": {
 		mode:    ModeAuto,
 		density: DensityComfortable,
-		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "10px", "radius-pill": "999px", "text-ratio": "1.25", "leading": "1.55", "weight-strong": "600", "border-width": "1px", "focus-width": "2px", "focus-offset": "2px", "duration-fast": "150ms", "duration": "250ms", "ease": "cubic-bezier(0.2, 0, 0, 1)"},
+		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "10px", "radius-pill": "999px", "text-ratio": "1.25", "leading": "1.55", "weight-strong": "600", "border-width": "1px", "focus-width": "2px", "focus-offset": "2px", "duration-fast": "150ms", "duration": "250ms", "ease": "cubic-bezier(0.2, 0, 0, 1)", "icon-size": "1.25em", "icon-stroke": "1.75", "icon-join": "round", "icon-cap": "round"},
 		light: Rendition{
 			"bg": "#ffffff", "surface": "#f6f7f9", "surface-raised": "#eef0f3", "rule": "#e3e6ea",
 			"text": "#1d2127", "text-press": "#3a414b", "text-dim": "#5f6873", "field-edge": "#858d97",
@@ -99,7 +104,7 @@ var presets = map[string]preset{
 	"graphite": {
 		mode:    ModeDark,
 		density: DensityCompact,
-		base:    Rendition{"font-sans": `"Inter", ` + sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "6px", "text-ratio": "1.15", "leading": "1.4", "weight-strong": "600", "border-width": "1px", "focus-width": "2px", "focus-offset": "2px", "duration-fast": "100ms", "duration": "160ms", "ease": "cubic-bezier(0.2, 0, 0, 1)"},
+		base:    Rendition{"font-sans": `"Inter", ` + sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "6px", "text-ratio": "1.15", "leading": "1.4", "weight-strong": "600", "border-width": "1px", "focus-width": "2px", "focus-offset": "2px", "duration-fast": "100ms", "duration": "160ms", "ease": "cubic-bezier(0.2, 0, 0, 1)", "icon-size": "1em", "icon-stroke": "1.75", "icon-join": "round", "icon-cap": "round"},
 		dark: Rendition{
 			"bg": "#0f1012", "surface": "#16171a", "surface-raised": "#1d1e22", "rule": "#26272c",
 			"text": "#e6e6ea", "text-press": "#c4c4cc", "text-dim": "#8d929b", "field-edge": "#676b74",
@@ -122,7 +127,7 @@ var presets = map[string]preset{
 	"ledger": {
 		mode:    ModeAuto,
 		density: DensityCompact,
-		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px", "text-ratio": "1.2", "leading": "1.5", "weight-strong": "600", "border-width": "1px", "focus-width": "2px", "focus-offset": "2px", "duration-fast": "120ms", "duration": "180ms", "ease": "cubic-bezier(0.2, 0, 0, 1)"},
+		base:    Rendition{"font-sans": sansStack, "font-mono": monoStack, "radius": "6px", "radius-pill": "999px", "text-ratio": "1.2", "leading": "1.5", "weight-strong": "600", "border-width": "1px", "focus-width": "2px", "focus-offset": "2px", "duration-fast": "120ms", "duration": "180ms", "ease": "cubic-bezier(0.2, 0, 0, 1)", "icon-size": "1.125em", "icon-stroke": "2", "icon-join": "round", "icon-cap": "round"},
 		light: Rendition{
 			"bg": "#ffffff", "surface": "#f5f7f9", "surface-raised": "#edf0f3", "rule": "#d3d9df",
 			"text": "#1e2227", "text-press": "#3b424a", "text-dim": "#56606b", "field-edge": "#7f8995",
@@ -145,7 +150,7 @@ var presets = map[string]preset{
 	"terminal": {
 		mode:    ModeDark,
 		density: DensityCompact,
-		base:    Rendition{"font-sans": monoStack, "font-mono": monoStack, "radius": "0px", "radius-pill": "0px", "text-ratio": "1.125", "leading": "1.45", "weight-strong": "700", "border-width": "1px", "focus-width": "2px", "focus-offset": "2px", "duration-fast": "0ms", "duration": "0ms", "ease": "linear"},
+		base:    Rendition{"font-sans": monoStack, "font-mono": monoStack, "radius": "0px", "radius-pill": "0px", "text-ratio": "1.125", "leading": "1.45", "weight-strong": "700", "border-width": "1px", "focus-width": "2px", "focus-offset": "2px", "duration-fast": "0ms", "duration": "0ms", "ease": "linear", "icon-size": "1em", "icon-stroke": "2.5", "icon-join": "miter", "icon-cap": "square"},
 		dark: Rendition{
 			"bg": "#0a0d0a", "surface": "#0f140f", "surface-raised": "#162016", "rule": "#1f2b1f",
 			"text": "#c8f7c5", "text-press": "#a6e3a1", "text-dim": "#7fae7c", "field-edge": "#4f7a4d",

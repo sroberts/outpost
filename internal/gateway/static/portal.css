@@ -667,10 +667,14 @@ button.plain:hover { background: none; border-color: var(--beam); }
 /* The hidden attribute does nothing for an svg, which would take up its
    default 150px of the page. */
 .sprite { display: none; }
-/* Drawn from one sprite in the page, in the colour of the text beside them. */
+/* Drawn from one sprite in the page, in the colour of the text beside them.
+   The theme's line and corners, its stroke scaled from the 24-unit grid it's
+   given on to the sprite's 16. The size stays the portal's 14px, which
+   DESIGN.md sets against the figures' line. */
 .icon {
   flex: none; width: 14px; height: 14px;
-  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  fill: none; stroke: currentColor; stroke-width: calc(var(--op-icon-stroke, 2.25) * 16 / 24);
+  stroke-linecap: var(--op-icon-cap, round); stroke-linejoin: var(--op-icon-join, round);
 }
 .stats { justify-self: stretch; }
 /* The figures are the disclosure, and the whole width of their line is its
