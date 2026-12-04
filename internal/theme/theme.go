@@ -48,6 +48,7 @@ const (
 	kindNumber  // unitless, like a line height or a ratio
 	kindWeight  // a font weight, 1 to 1000
 	kindDensity // DensityComfortable or DensityCompact
+	kindShadow  // a box-shadow: none, or offsets, blur, spread and a colour
 )
 
 // Tokens are the names an app can rely on, in the order they're written.
@@ -87,6 +88,12 @@ var Tokens = []string{
 	"space",          // the spacing unit: multiply it, calc(var(--op-space) * 2)
 	"control-height", // buttons and inputs, so a row of them lines up
 	"density",        // the density these sizes come from, by name
+	"border-width",   // the hairline's weight: borders and rules
+	"shadow-1",       // a raised control; none in a flat theme
+	"shadow-2",       // a floating layer: menus, popovers, dialogs; none in a flat theme
+	"overlay",        // the scrim behind a dialog
+	"focus-width",    // the focus ring's weight
+	"focus-offset",   // the gap between the focus ring and what it rings
 }
 
 // steps are the type scale's derived sizes, as powers of text-ratio.
@@ -103,6 +110,8 @@ var tokenKind = map[string]kind{
 	"text-ratio": kindNumber, "leading": kindNumber,
 	"weight-strong": kindWeight,
 	"density":       kindDensity,
+	"border-width":  kindLength, "focus-width": kindLength, "focus-offset": kindLength,
+	"shadow-1": kindShadow, "shadow-2": kindShadow,
 }
 
 // densities are the sizes each density sets. The comfortable control is 44px
@@ -276,6 +285,12 @@ func apply(r Rendition, over map[string]string, which string) error {
 	return nil
 }
 
+const (
+	shadowLength = `-?(0|[0-9]+(\.[0-9]+)?(px|rem|em))`
+	shadowColor  = `(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\([0-9a-zA-Z.%+\-/ ,]+\))`
+	oneShadow    = `(inset )?` + shadowLength + `( ` + shadowLength + `){1,3} ` + shadowColor
+)
+
 var (
 	hexColor  = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
 	funcColor = regexp.MustCompile(`^(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\([0-9a-zA-Z.%+\-/ ,]+\)$`)
@@ -284,6 +299,11 @@ var (
 	weight    = regexp.MustCompile(`^([1-9][0-9]{0,2}|1000)$`)
 	// A font list: names, quoted or not, separated by commas. Quotes must
 	// pair up, and nothing that could end the declaration gets through.
+	// A box-shadow: none, or a comma-separated list of shadows, each an
+	// optional inset, two to four lengths (offsets may be negative) and a
+	// colour, in that order. Built from the same narrow pieces as a colour and
+	// a length, so it can't close the declaration either.
+	shadow   = regexp.MustCompile(`^(none|` + oneShadow + `( *, *` + oneShadow + `)*)$`)
 	fontList = regexp.MustCompile(`^("[A-Za-z0-9 \-]+"|[A-Za-z0-9\-]+( [A-Za-z0-9\-]+)*)( *, *("[A-Za-z0-9 \-]+"|[A-Za-z0-9\-]+( [A-Za-z0-9\-]+)*))*$`)
 )
 
@@ -307,6 +327,10 @@ func check(k kind, v string) error {
 	case kindWeight:
 		if !weight.MatchString(v) {
 			return fmt.Errorf("want a font weight from 1 to 1000, like 600")
+		}
+	case kindShadow:
+		if !shadow.MatchString(v) {
+			return fmt.Errorf("want none or a shadow, like 0 1px 2px rgb(0 0 0 / 0.2)")
 		}
 	case kindDensity:
 		if _, ok := densities[v]; !ok {
