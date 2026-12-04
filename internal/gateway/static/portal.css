@@ -787,7 +787,11 @@ form > .hint.field-hint { margin: -0.65rem 0 0; }
 .issued textarea { font-family: inherit; }
 /* The one thing a new person has to remember, at reading size. */
 .signin-as { margin-top: var(--space); }
-.signin-as .cmd { display: inline-block; }
+.signin-as .cmd { display: inline-block; font-size: var(--t16); }
+/* On a phone the share sheet is how the message goes, so Send leads. */
+.issued button[data-share] { background: var(--porcelain); border-color: var(--porcelain); color: var(--night); font-weight: 680; }
+/* The status line sits under the name, not under the mark beside it. */
+.people .rows .meta, .people .rows > li > .notice { padding-left: calc(16px + 0.6rem); }
 .issued .pill { margin-top: 0.5rem; }
 /* A row's link button is a form beside the menus; it sits on their line. */
 .people .row-acts { align-items: center; }

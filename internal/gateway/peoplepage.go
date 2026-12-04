@@ -22,7 +22,13 @@ type peopleView struct {
 	Rows   []personRow
 	Issued *issuedView // the link just made, shown this once
 	Error  string      // about the invite form
-	Notice string
+	// UserError says Error is about the username, so it's shown at that
+	// field rather than at the top of the form.
+	UserError bool
+	Notice    string
+	// NoticeFor is the person Notice is about: it's shown in their row,
+	// where an edit lands, rather than at the top of a long page.
+	NoticeFor string
 	// Form is what was typed into the invite form, kept on a failure.
 	Form inviteForm
 	// RowError is an error from a form on the row for ErrorFor.
@@ -51,8 +57,9 @@ type personRow struct {
 	CanInvite, CanReset bool
 	// Self is the admin looking at the page, who changes their own
 	// password on their account page rather than by link.
-	Self  bool
-	Error string // from a form on this row
+	Self   bool
+	Error  string // from a form on this row
+	Notice string // a confirmation of an edit to this row
 }
 
 // issuedView is a link just made, with a message to send it in.
@@ -74,21 +81,23 @@ func (g *Gateway) peoplePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	g.renderPeople(w, r, u, http.StatusOK, peopleView{Notice: g.peopleNotice(r)})
+	v := peopleView{}
+	v.NoticeFor, v.Notice = g.peopleNotice(r)
+	g.renderPeople(w, r, u, http.StatusOK, v)
 }
 
 // peopleNotice reads the confirmation an edit redirects with. Only a fixed
 // verb and a username come from the URL, and the name shown is the store's.
-func (g *Gateway) peopleNotice(r *http.Request) string {
+func (g *Gateway) peopleNotice(r *http.Request) (username, notice string) {
 	q := r.URL.Query()
 	if q.Get("done") != "edited" {
-		return ""
+		return "", ""
 	}
 	p, err := g.auth.GetUser(q.Get("user"))
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	return "Saved " + displayName(p) + "'s details."
+	return p.Username, "Saved " + displayName(p) + "'s details."
 }
 
 func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.User, status int, v peopleView) {
@@ -115,6 +124,9 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 		}
 		if p.Username == v.ErrorFor {
 			row.Error = v.RowError
+		}
+		if p.Username == v.NoticeFor {
+			row.Notice = v.Notice
 		}
 		if !p.LastLoginAt.IsZero() {
 			row.LastSeen = signedInAt(now, p.LastLoginAt)
@@ -169,10 +181,15 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, Error: "Give them a username, or a name to make one from."})
 			return
 		}
+		if auth.ValidUsername(strings.ToLower(in.Username)) != nil {
+			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, UserError: true,
+				Error: "A username is up to 32 lowercase letters, numbers, dots, dashes and underscores, starting with a letter or number."})
+			return
+		}
 		// A form always describes a new person: inviting someone who exists
 		// again is the button on their row.
 		if _, err := g.auth.GetUser(strings.ToLower(in.Username)); err == nil {
-			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form,
+			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, UserError: true,
 				Error: "Someone called " + strings.ToLower(in.Username) + " is already here. Choose another username; their own row below has their links."})
 			return
 		}
