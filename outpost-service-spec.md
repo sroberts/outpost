@@ -1678,7 +1678,9 @@ between a roomy layout and a tight one.
 Outpost embeds a NATS server with JetStream so apps can publish and react to
 durable app-to-app events without running an extra broker. Events use the
 CloudEvents 1.0 JSON structured envelope, retain for 7 days, and move to a
-dead-letter stream (`outpost.dlq.<app>`) after 5 failed deliveries.
+dead-letter stream (`outpost.dlq.<app>`) after 5 failed deliveries (the
+operator's `[bus] max_deliver`), or at once when you refuse one with a reason
+(see §5).
 
 ### 1. Declare in the manifest
 
@@ -1719,8 +1721,10 @@ Keep the credentials path private and do not log its contents. When
 ### 3. Event envelope and subjects
 
 Subjects follow `outpost.<app>.<object>.<action>` (for example
-`outpost.domestique.workout.moved`). Payloads use CloudEvents 1.0 in JSON
-structured mode:
+`outpost.domestique.workout.moved`), with at most two more words after the
+action; the bus keeps nothing shorter or longer, so such a publish fails.
+`outpost.dlq.*` is reserved for dead letters. An event is at most 1 MiB.
+Payloads use CloudEvents 1.0 in JSON structured mode:
 
 | Field | Use |
 | --- | --- |
@@ -1800,6 +1804,26 @@ cc, err := cons.Consume(func(m jetstream.Msg) {
     _ = m.Ack()
 })
 ```
+
+`Nak` asks for the event again later; after the last try it becomes a dead
+letter. When an event can never succeed, refuse it outright with
+`m.TermWithReason("why")`: it goes to the dead letters at once, and the
+reason is shown there to the operator deciding whether to replay it. A bare
+`m.Term()` drops the event without a trace, so keep it for events you mean
+to discard. Write the reason for an admin: short, saying what was wrong
+("unknown workout 7"), with no secrets or anyone's private data, since it's
+kept with the dead letter for as long as the bus keeps events.
+
+You have 30 seconds to `Ack` a delivered event; after that it's delivered
+again, and the retry counts as a try. For longer work, call
+`m.InProgress()` now and then to reset the clock.
+
+An admin can replay a dead letter (from the Event bus page, the CLI, the
+TUI, the API or MCP). The event goes back on its original subject exactly as
+it was sent, with the same CloudEvents `id`, to **every** app subscribed to
+that subject, not only yours, with an `Outpost-Replayed-From-DLQ` header
+naming the dead letter. Deduplicating on `id` (rule 1 below) is what keeps
+the apps that already handled it from handling it twice.
 
 ### 6. Rules for every client
 

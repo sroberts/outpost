@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -276,12 +277,18 @@ func (a *app) cmdBusDLQList(args []string) error {
 		fmt.Fprintln(a.out, "No dead letters.")
 		return nil
 	}
-	tw := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tAPP\tCONSUMER\tORIGINAL_SUBJECT\tDELIVERIES\tFAILED_AT\tEVENT_ID")
+	return writeBusDLQ(a.out, entries)
+}
+
+// writeBusDLQ prints dead letters as a table. REASON is what the app said
+// when it refused the event; one that ran out of tries has none.
+func writeBusDLQ(w io.Writer, entries []bus.DLQEntry) error {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tAPP\tCONSUMER\tORIGINAL_SUBJECT\tDELIVERIES\tFAILED_AT\tEVENT_ID\tREASON")
 	for _, e := range entries {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n",
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n",
 			esc(e.ID), esc(e.App), orDash(esc(e.Consumer)), orDash(esc(e.OriginalSubject)),
-			e.Deliveries, e.FailedAt.Local().Format("2006-01-02 15:04:05"), orDash(esc(e.Event.ID)))
+			e.Deliveries, e.FailedAt.Local().Format("2006-01-02 15:04:05"), orDash(esc(e.Event.ID)), orDash(esc(e.Reason)))
 	}
 	return tw.Flush()
 }

@@ -22,14 +22,28 @@ const (
 	hdrDLQOriginalSeq     = "Outpost-DLQ-Original-Seq"
 	hdrDLQDeliveries      = "Outpost-DLQ-Deliveries"
 	hdrDLQFailedAt        = "Outpost-DLQ-Failed-At"
+	hdrDLQReason          = "Outpost-DLQ-Reason"
 	hdrReplayedFromDLQ    = "Outpost-Replayed-From-DLQ"
 )
 
-type maxDeliverAdvisory struct {
+// Reasons the server gives when it terminates a message itself rather than
+// an app refusing it; such a message is already gone, so it isn't a dead
+// letter. They match ackTermLimitsReason and ackTermUnackedLimitsReason in
+// nats-server's consumer.go.
+var serverTermReasons = map[string]bool{
+	"Message deleted by stream limits":   true,
+	"Unacknowledged message was deleted": true,
+}
+
+// deliveryAdvisory is the part of JetStream's max-deliveries and
+// terminated advisories the router reads; only a terminated one has a
+// reason.
+type deliveryAdvisory struct {
 	Stream     string `json:"stream"`
 	Consumer   string `json:"consumer"`
 	StreamSeq  uint64 `json:"stream_seq"`
 	Deliveries uint64 `json:"deliveries"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 // DLQEntry is one dead-lettered event stored in OUTPOST_DLQ under outpost.dlq.<app>.
@@ -42,8 +56,11 @@ type DLQEntry struct {
 	OriginalSeq     uint64    `json:"original_seq"`
 	Deliveries      uint64    `json:"deliveries"`
 	FailedAt        time.Time `json:"failed_at"`
-	Event           Event     `json:"event"`
-	Raw             string    `json:"raw,omitempty"`
+	// Reason is what the app gave when it refused the event outright
+	// (TermWithReason); empty when it ran out of tries instead.
+	Reason string `json:"reason,omitempty"`
+	Event  Event  `json:"event"`
+	Raw    string `json:"raw,omitempty"`
 }
 
 // ReplayResult describes a replayed dead-letter entry.
@@ -59,29 +76,54 @@ func (s *Service) startDLQRouter() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.dlqStop = cancel
 
-	advisories := make(chan maxDeliverAdvisory, 256)
-	sub, err := s.nc.Subscribe("$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES."+StreamEvents+".*", func(m *nats.Msg) {
-		var adv maxDeliverAdvisory
-		if err := json.Unmarshal(m.Data, &adv); err != nil {
-			s.logf("bus: parse max-deliver advisory: %v", err)
-			return
+	advisories := make(chan deliveryAdvisory, 256)
+	route := func(kind string) nats.MsgHandler {
+		return func(m *nats.Msg) {
+			var adv deliveryAdvisory
+			if err := json.Unmarshal(m.Data, &adv); err != nil {
+				s.logf("bus: parse %s advisory: %v", kind, err)
+				return
+			}
+			if kind == "terminated" {
+				// Only an app's refusal with a reason is set aside; a bare
+				// Term keeps meaning "drop it", and the server's own terms
+				// are for messages already gone.
+				adv.Reason = strings.TrimSpace(adv.Reason)
+				if adv.Reason == "" || serverTermReasons[adv.Reason] {
+					return
+				}
+			}
+			select {
+			case advisories <- adv:
+			default:
+				s.logf("bus: dlq advisory queue full, dropping %s advisory for %s seq %d", kind, adv.Consumer, adv.StreamSeq)
+			}
 		}
-		select {
-		case advisories <- adv:
-		default:
-			s.logf("bus: dlq advisory queue full, dropping advisory for %s seq %d", adv.Consumer, adv.StreamSeq)
+	}
+	var subs []*nats.Subscription
+	unsubscribe := func() {
+		for _, sub := range subs {
+			_ = sub.Unsubscribe() // failing anyway
 		}
-	})
-	if err != nil {
-		cancel()
-		return err
+	}
+	for subject, kind := range map[string]string{
+		"$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES." + StreamEvents + ".*": "max-deliveries",
+		"$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED." + StreamEvents + ".*": "terminated",
+	} {
+		sub, err := s.nc.Subscribe(subject, route(kind))
+		if err != nil {
+			unsubscribe()
+			cancel()
+			return err
+		}
+		subs = append(subs, sub)
 	}
 	if err := s.nc.Flush(); err != nil {
-		_ = sub.Unsubscribe() // failing anyway
+		unsubscribe()
 		cancel()
 		return err
 	}
-	s.dlqSub = sub
+	s.dlqSubs = subs
 
 	s.dlqWg.Add(1)
 	go func() {
@@ -98,7 +140,7 @@ func (s *Service) startDLQRouter() error {
 	return nil
 }
 
-func (s *Service) handleMaxDeliver(ctx context.Context, adv maxDeliverAdvisory) {
+func (s *Service) handleMaxDeliver(ctx context.Context, adv deliveryAdvisory) {
 	opCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
@@ -136,6 +178,9 @@ func (s *Service) handleMaxDeliver(ctx context.Context, adv maxDeliverAdvisory) 
 	msg.Header.Set(hdrDLQOriginalSeq, strconv.FormatUint(adv.StreamSeq, 10))
 	msg.Header.Set(hdrDLQDeliveries, strconv.FormatUint(adv.Deliveries, 10))
 	msg.Header.Set(hdrDLQFailedAt, time.Now().UTC().Format(time.RFC3339))
+	if adv.Reason != "" {
+		msg.Header.Set(hdrDLQReason, adv.Reason)
+	}
 
 	if _, err := s.js.PublishMsg(opCtx, msg); err != nil {
 		s.logf("bus: publish dlq for %s (consumer %s seq %d): %v", app, adv.Consumer, adv.StreamSeq, err)
@@ -296,6 +341,7 @@ func decodeDLQEntry(raw *jetstream.RawStreamMsg) DLQEntry {
 		Consumer:        hdr.Get(hdrDLQConsumer),
 		OriginalSubject: hdr.Get(hdrDLQOriginalSubject),
 		FailedAt:        raw.Time,
+		Reason:          hdr.Get(hdrDLQReason),
 	}
 	if entry.ID == "" {
 		entry.ID = strconv.FormatUint(raw.Sequence, 10)
