@@ -37,6 +37,8 @@ func (g *Gateway) serveApp(w http.ResponseWriter, r *http.Request, rt route) {
 		g.serveCSS(w, r)
 	case themeCSSPath, themeJSONPath:
 		g.serveTheme(w, r)
+	case frameJSONPath:
+		g.serveFrame(w, r, rt)
 	default:
 		if strings.HasPrefix(r.URL.Path, reservedPrefix) {
 			http.NotFound(w, r)

@@ -1268,7 +1268,9 @@ that page forgets the pick.
 Apps opt in. The theme is served on every app's own host at
 `/.outpost/theme.css` and `/.outpost/theme.json`, and an app that links the
 stylesheet and uses its `--op-*` variables follows whatever you pick. An app
-that doesn't is unaffected. What an app has to do is in
+that doesn't is unaffected. Beside them, `/.outpost/frame.json` gives an app
+the portal's address and the signed-in user, so it can link home and offer
+sign-out without hard-coding either. What an app has to do is in
 [`outpost-service-spec.md`](outpost-service-spec.md) §18, and why it works
 this way is in [`docs/design/themes.md`](docs/design/themes.md).
 

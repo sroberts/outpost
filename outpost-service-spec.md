@@ -627,6 +627,10 @@ A service conforms when all of these are true.
 - [ ] Draws icons in outline with `currentColor`, sized and stroked from the `--op-icon-*` tokens, each with a word
 - [ ] Times its transitions with `--op-duration-fast`, `--op-duration` and `--op-ease`, never waits on `transitionend`, and stops any other motion under `prefers-reduced-motion: reduce`
 
+**Frame** (if it has a web interface, §18)
+- [ ] SHOULD link back to the portal from every page, at the start, from `portal.url` in `/.outpost/frame.json` rather than a hard-coded URL
+- [ ] SHOULD show the signed-in user and sign-out at the end, posting to `sign_out.url`
+
 **Logging**
 - [ ] Logs to stdout and stderr only
 - [ ] Does not buffer log output for long periods
@@ -1670,6 +1674,63 @@ or terminal client following its own platform's appearance takes the
 rendition that matches when the mode is `auto`, and the named one otherwise.
 A terminal client can't use the sizes, but can read `density` to choose
 between a roomy layout and a tight one.
+
+### Linking back to the portal
+
+The theme makes apps look alike; the frame makes them work alike. Your
+layout stays yours, but the edges of a page are where someone looks for the
+way out, so put the same things there that every other app does:
+
+- **At the start:** your app's name, and a link home to the portal. The
+  name can be the link, or the link can be a small "← apps" ahead of it;
+  either way, one tap takes the user back to the catalog.
+- **At the end:** who is signed in, and sign-out. Show the display name, or
+  the username when there's none.
+- **On a phone:** keep the name and the way home in view at the start of a
+  single bar; fold your own navigation and the user's name and sign-out into
+  one menu at the end. Make each tap target `--op-control-height` tall.
+
+Don't hard-code any of it. On your own host, behind the gateway, the gateway
+serves `/.outpost/frame.json`:
+
+```json
+{"portal": {"name": "Outpost", "url": "https://outpost.example.ts.net/"},
+ "app": {"name": "tasking", "title": "Tasking"},
+ "user": {"username": "alice", "name": "Alice Liddell"},
+ "sign_out": {"url": "/.outpost/logout", "method": "POST"}}
+```
+
+| Field | |
+|---|---|
+| `portal.name` | the operator's name for their Outpost, for the link's label |
+| `portal.url` | the catalog's absolute URL, for the link home |
+| `app.name` | your service's name |
+| `app.title` | your manifest's `title`, or the name; what the catalog calls you |
+| `user.username` | as `X-Outpost-User` |
+| `user.name` | as `X-Outpost-Name`; may be empty |
+| `sign_out.url` | where to post a sign-out; same-origin, on your host |
+| `sign_out.method` | always `POST`: sign-out is a form, never a link |
+
+It's same-origin, read-only (`GET` or `HEAD`), and `Cache-Control:
+no-store`, since it describes whoever is asking. Fetch it from your pages
+with the browser's cookies, or read the same identity from the headers on
+your server and only the `portal` and `app` fields from here. Who it names
+comes from the gateway's own session, after the inbound `X-Outpost-*` strip,
+and only when the same request would have reached you with that identity;
+a client can't choose it.
+
+With no session, on a public path or your own sign-in-free error page,
+it's still served, with `user` and `sign_out` `null`: link home, and show
+no user. An access token is refused there, as everywhere under
+`/.outpost/`: a client with a token is not a page that draws a header.
+Fields may be added; read the ones you know.
+
+**When it's absent:** with the gateway off, or outside Outpost, there's no
+portal to go back to. Leave the link out, rather than guessing at one.
+
+An app with no web pages (a TUI, an MCP server) has no frame, and this
+doesn't apply. A proxied app that wasn't written for Outpost can ignore it:
+nothing changes for it, and the gateway never adds a bar to its pages.
 
 ---
 

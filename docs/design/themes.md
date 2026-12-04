@@ -204,6 +204,11 @@ already answers before proxying (`internal/gateway/app.go`):
   no restart.
 - `GET /.outpost/theme.json`: the same tokens as JSON, for apps that render
   server-side, native apps, or TUIs.
+- `GET /.outpost/frame.json`: not the theme, but its companion for the frame
+  (issue #185): the portal's name and URL, the app's title, and, with a
+  session for this app, the user and the sign-out form. It's per user, so
+  `no-store`, with no CORS header, and `user` is `null` without a session.
+  A token is refused there like anywhere under `/.outpost/`.
 - The proxy's `Rewrite` sets `X-Outpost-Theme: <name>; mode=<auto|light|dark>`
   on the outgoing request, so a server can pick a class or skip the fetch.
   It goes with the identity headers, after the inbound `X-Outpost-*` strip,
