@@ -308,9 +308,12 @@ Answered by the owner on 2026-12-03: yes to all four.
   `rename_person` changes only the name, because an email is where reset mail
   will go (PR 6). Arguments a tool doesn't take are refused, not ignored, so a
   model that sends `admin` hears no.
-- **PR 2: the HTTP API is the CLI's equal** and does return links, to an
-  admin's token for every app, on POST only; a session reads but can't
-  change anything.
+- **PR 2: the HTTP API lists and edits, and makes no link.** The admin
+  token an assistant needs for the people MCP server works on the API too,
+  so an assistant with an HTTP tool could have asked it for an invite or
+  reset link. Links come from the People page, the dashboard, or the CLI
+  over the local socket. Edits take an admin's token for every app, on POST
+  only; a session reads but can't change anything.
 - **PR 2: the link pages throttle by their own key,** `link-ip:`, not
   sign-in's, so a dead link opened twice doesn't slow that address's
   sign-ins.

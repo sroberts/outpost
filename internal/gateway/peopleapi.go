@@ -16,12 +16,14 @@ import (
 // People over HTTP, for an admin's scripts, and over MCP, for an admin's
 // assistant.
 //
-// The HTTP API is the CLI's equal and hands back links. The MCP server
-// doesn't, and changes no email: an assistant reads text it didn't choose,
-// from other servers in the same conversation, and a link or a reset
-// address it could be talked into handing out is someone's account. So over
-// MCP someone can be added and renamed, and the link that lets them in is
-// made by a person, on the People page or with the CLI.
+// Neither hands back a link. The MCP server also changes no email: an
+// assistant reads text it didn't choose, from other servers in the same
+// conversation, and a link or a reset address it could be talked into
+// handing out is someone's account. The HTTP API makes no link either,
+// because the admin token an assistant needs for the MCP server works on it
+// too, and an assistant with an HTTP tool could reach it. So the link that
+// lets someone in is made by a person: on the People page, with the CLI over
+// the local socket, or in the dashboard.
 const (
 	peopleAPIPath = "/.outpost/api/people"
 	peopleMCPPath = "/.outpost/mcp/people"
@@ -83,8 +85,6 @@ func (g *Gateway) peopleJSON() ([]personJSON, error) {
 // servePeopleAPI answers /.outpost/api/people and its MCP server.
 //
 //	GET  /.outpost/api/people         {"people": [...]}
-//	POST /.outpost/api/people/invite  Invite → {"person": ..., "link": {...}}
-//	POST /.outpost/api/people/reset   {"username"} → {"link": {...}}
 //	POST /.outpost/api/people/edit    {"username", "display_name"?, "email"?} → {"person": ...}
 //
 // GET takes an admin's session or token; POST only an admin's token, as the
@@ -142,24 +142,8 @@ func (g *Gateway) servePeopleAPI(rw http.ResponseWriter, r *http.Request) {
 	by, via := a.user.Username, "via the API"
 
 	switch strings.TrimPrefix(r.URL.Path, peopleAPIPath+"/") {
-	case "invite":
-		u, link, err := g.invitePerson(body.Invite, by, via)
-		if err != nil {
-			peopleAPIError(w, err)
-			return
-		}
-		writeBusJSON(w, http.StatusOK, map[string]any{"person": toPersonJSON(u, g.now()), "link": link})
-	case "reset":
-		if body.hasProfile() {
-			http.Error(w, "reset takes a username alone", http.StatusBadRequest)
-			return
-		}
-		link, err := g.resetLink(body.Username, by, via)
-		if err != nil {
-			peopleAPIError(w, err)
-			return
-		}
-		writeBusJSON(w, http.StatusOK, map[string]any{"link": link})
+	case "invite", "reset":
+		http.Error(w, "invite and reset links are made on the People page or with outpost user, not over the API", http.StatusForbidden)
 	case "edit":
 		if body.Admin || len(body.Groups) > 0 {
 			http.Error(w, "edit changes display_name and email only", http.StatusBadRequest)

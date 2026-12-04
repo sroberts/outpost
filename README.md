@@ -1526,15 +1526,17 @@ browser's history. If the portal can only be reached on the tailnet, the
 person needs to be on it too. `outpost user invite`, `user reset` and
 `user edit` do the same from a terminal, and so does the dashboard.
 
-The same is there for scripts, with an admin's access token for every app:
+Scripts can list and edit people with an admin's access token for every app:
 
 ```
 GET  /.outpost/api/people           {"people": [...]}
-POST /.outpost/api/people/invite    {"username", "display_name", "email", "admin", "groups"}
-                                    → {"person": ..., "link": {"url", "expires_at"}}
-POST /.outpost/api/people/reset     {"username"} → {"link": ...}
 POST /.outpost/api/people/edit      {"username", "display_name"?, "email"?} → {"person": ...}
 ```
+
+The API makes no invite or reset link: the token an assistant needs for the
+MCP server below works on it too, and an assistant with an HTTP tool could
+reach it. Links come from the People page, the dashboard, or `outpost user`
+over the local socket.
 
 A GET also takes an admin's session; a POST takes only a token, so no form on
 another site can make one with a browser's cookie. A field `edit` leaves out

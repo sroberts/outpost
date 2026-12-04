@@ -402,31 +402,33 @@ func TestPeopleAPI(t *testing.T) {
 	h.addUser(auth.User{Username: "jo"})
 	tok := bearer(h.pat("root"))
 
-	resp := peopleAPI(h, tok, "/invite", `{"username":"sam","display_name":"Sam","groups":["family"]}`)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("invite = %d: %s", resp.StatusCode, body(t, resp))
-	}
-	var inv struct {
-		Person personJSON `json:"person"`
-		Link   IssuedLink `json:"link"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&inv); err != nil {
+	// No link over the API: the token an assistant holds for the people MCP
+	// server works here too.
+	if _, _, _, err := InvitePerson(h.store, Invite{Username: "sam"}, "root"); err != nil {
 		t.Fatal(err)
 	}
-	if inv.Person.Status != "invited" || !strings.HasPrefix(inv.Link.URL, portal+welcomePath+"?t=") || inv.Link.ExpiresAt.IsZero() {
-		t.Errorf("invite = %+v", inv)
+	if err := h.store.SetPassword("jo", "jo has a long password"); err != nil {
+		t.Fatal(err)
 	}
-
-	resp = peopleAPI(h, tok, "/reset", `{"username":"jo"}`)
-	if b := body(t, resp); resp.StatusCode != http.StatusOK || !strings.Contains(b, resetPath+"?t=") {
-		t.Errorf("reset = %d: %s", resp.StatusCode, b)
+	for _, c := range []struct{ path, body string }{
+		{"/invite", `{"username":"pat","display_name":"Pat"}`},
+		{"/invite", `{"username":"sam"}`},
+		{"/reset", `{"username":"jo"}`},
+	} {
+		resp := peopleAPI(h, tok, c.path, c.body)
+		if b := body(t, resp); resp.StatusCode != http.StatusForbidden || strings.Contains(b, "t=") {
+			t.Errorf("%s = %d: %s; want 403 and no link", c.path, resp.StatusCode, b)
+		}
+	}
+	if _, err := h.store.GetUser("pat"); err == nil {
+		t.Error("an invite over the API added someone")
 	}
 
 	// edit changes only what it names.
 	if err := h.store.SetProfile("jo", "Jo", "jo@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	resp = peopleAPI(h, tok, "/edit", `{"username":"jo","display_name":"Joanna"}`)
+	resp := peopleAPI(h, tok, "/edit", `{"username":"jo","display_name":"Joanna"}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("edit = %d: %s", resp.StatusCode, body(t, resp))
 	}
@@ -437,16 +439,15 @@ func TestPeopleAPI(t *testing.T) {
 	for _, c := range []struct{ path, body string }{
 		{"/edit", `{"username":"jo"}`},
 		{"/edit", `{"username":"jo","admin":true}`},
-		{"/invite", `{"username":"x","is_admin":true}`},
-		{"/reset", `{"username":"jo","admin":true}`},
-		{"/invite", `not json`},
+		{"/edit", `{"username":"jo","is_admin":true}`},
+		{"/edit", `not json`},
 	} {
 		if resp := peopleAPI(h, tok, c.path, c.body); resp.StatusCode != http.StatusBadRequest {
 			t.Errorf("%s %s = %d; want 400", c.path, c.body, resp.StatusCode)
 		}
 	}
-	if resp := peopleAPI(h, tok, "/reset", `{"username":"nobody"}`); resp.StatusCode != http.StatusNotFound {
-		t.Errorf("reset for nobody = %d; want 404", resp.StatusCode)
+	if resp := peopleAPI(h, tok, "/edit", `{"username":"nobody","display_name":"N"}`); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("edit for nobody = %d; want 404", resp.StatusCode)
 	}
 
 	resp = h.send(http.MethodGet, portal+peopleAPIPath, tok)
@@ -471,23 +472,23 @@ func TestPeopleAPI_Refusals(t *testing.T) {
 	if resp := h.get(admin, portal+peopleAPIPath); resp.StatusCode != http.StatusOK {
 		t.Errorf("GET with a session = %d", resp.StatusCode)
 	}
-	resp := h.sendJSON(admin, http.MethodPost, portal+peopleAPIPath+"/reset", portal, "application/json", `{"username":"jo"}`)
+	resp := h.sendJSON(admin, http.MethodPost, portal+peopleAPIPath+"/edit", portal, "application/json", `{"username":"jo"}`)
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("POST with a session = %d; want 401", resp.StatusCode)
 	}
 
 	scoped := bearer(h.pat("root", "yarr"))
-	if resp := peopleAPI(h, scoped, "/reset", `{"username":"jo"}`); resp.StatusCode != http.StatusForbidden {
+	if resp := peopleAPI(h, scoped, "/edit", `{"username":"jo","display_name":"X"}`); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("scoped token = %d; want 403", resp.StatusCode)
 	}
-	if resp := peopleAPI(h, bearer(h.pat("jo")), "/reset", `{"username":"root"}`); resp.StatusCode != http.StatusForbidden {
+	if resp := peopleAPI(h, bearer(h.pat("jo")), "/edit", `{"username":"root","display_name":"X"}`); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("non-admin token = %d; want 403", resp.StatusCode)
 	}
-	if resp := peopleAPI(h, nil, "/reset", `{"username":"jo"}`); resp.StatusCode != http.StatusUnauthorized {
+	if resp := peopleAPI(h, nil, "/edit", `{"username":"jo","display_name":"X"}`); resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("no credential = %d; want 401", resp.StatusCode)
 	}
-	if u, _ := h.store.GetUser("jo"); u.InviteExpiresAt.IsZero() == false {
-		t.Error("a refused call made a link")
+	if u, _ := h.store.GetUser("jo"); u.DisplayName == "X" {
+		t.Error("a refused call changed someone")
 	}
 }
 
@@ -700,5 +701,37 @@ func TestPeople_RevealedPasswordLeavesAsPassword(t *testing.T) {
 	js := body(t, h.get(c, portal+peopleURL))
 	if !strings.Contains(js, `form.addEventListener("submit"`) || !strings.Contains(js, "show(false)") {
 		t.Error("people.js doesn't turn revealed fields back into passwords on submit")
+	}
+}
+
+// A username that can't be one is refused in words, at the username field,
+// and an edit's confirmation lands in the edited row, where the page scrolls.
+func TestPeople_ErrorsAndNoticesWhereTheyBelong(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(auth.User{Username: "root", Admin: true})
+	h.addUser(auth.User{Username: "jo", DisplayName: "Jo"})
+	admin := h.signedIn("root")
+
+	resp := h.post(admin, portal+"/people", portal, url.Values{"action": {"invite"}, "display_name": {"Bad"}, "username": {"bad user!"}})
+	page := body(t, resp)
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(page, "A username is up to 32") || strings.Contains(page, "invalid username") {
+		t.Errorf("bad username = %d\n%s", resp.StatusCode, page)
+	}
+	if !strings.Contains(page, `aria-describedby="inv-user-hint invite-error" aria-invalid="true"`) {
+		t.Error("the username error isn't tied to the username field")
+	}
+	if _, err := h.store.GetUser("bad user!"); err == nil {
+		t.Error("a bad username was added")
+	}
+
+	resp = h.post(admin, portal+"/people", portal, url.Values{"action": {"edit"}, "username": {"jo"}, "display_name": {"Joanna"}})
+	page = body(t, h.get(admin, portal+resp.Header.Get("Location")))
+	row := page[strings.Index(page, `<li id="p-jo">`):]
+	row = row[:strings.Index(row, "</li>")]
+	if !strings.Contains(row, "Saved Joanna&#39;s details.") {
+		t.Errorf("the edit's notice isn't in jo's row:\n%s", row)
+	}
+	if n := strings.Count(page, "Saved Joanna&#39;s details."); n != 1 {
+		t.Errorf("the edit's notice is shown %d times; want once, in the row", n)
 	}
 }
