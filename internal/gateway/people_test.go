@@ -658,3 +658,47 @@ func TestPeopleMCP_AddPersonTakesNoEmail(t *testing.T) {
 		}
 	}
 }
+
+// The admin's own row hides its reset link, but only on the page: a reset
+// they ask for themselves is made exactly as before.
+func TestPeople_SelfResetIsPresentationOnly(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(auth.User{Username: "root", Admin: true})
+	admin := h.signedIn("root")
+	page := body(t, h.get(admin, portal+"/people"))
+	if strings.Contains(page, `name="person-root"><summary class="pill"><span>Reset password`) {
+		t.Error("the admin's own row offers a reset link")
+	}
+	if !strings.Contains(page, `href="/account"`) {
+		t.Error("the admin's own row doesn't point at their account page")
+	}
+	resp := h.post(admin, portal+"/people", portal, url.Values{"action": {"reset"}, "username": {"root"}})
+	page = body(t, resp)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(issuedLink(t, page), resetPath+"?t=") {
+		t.Errorf("self reset = %d\n%s", resp.StatusCode, page)
+	}
+}
+
+// The welcome page's "Show password" stays hidden without script, and the
+// script puts the fields back to passwords before the form goes, so a
+// revealed password isn't filed in the browser's form history.
+func TestPeople_RevealedPasswordLeavesAsPassword(t *testing.T) {
+	h := newHarness(t)
+	_, tok, _, err := InvitePerson(h.store, Invite{Username: "jo"}, "root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := h.client(false)
+	h.get(c, portal+welcomePath+"?t="+tok)
+	page := body(t, h.get(c, portal+welcomePath))
+	if !strings.Contains(page, `data-reveal hidden>`) || !strings.Contains(page, `src="`+html.EscapeString(peopleURL)+`"`) {
+		t.Fatalf("welcome page lacks the hidden reveal or its script:\n%s", page)
+	}
+	if strings.Contains(page, "<script>") || strings.Contains(page, " style=") {
+		t.Error("welcome page has inline script or style, which its CSP refuses")
+	}
+	js := body(t, h.get(c, portal+peopleURL))
+	if !strings.Contains(js, `form.addEventListener("submit"`) || !strings.Contains(js, "show(false)") {
+		t.Error("people.js doesn't turn revealed fields back into passwords on submit")
+	}
+}

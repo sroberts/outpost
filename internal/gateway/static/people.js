@@ -7,10 +7,19 @@
   // gets stuck; this shows both fields while it's ticked.
   document.querySelectorAll("label[data-reveal]").forEach(function (l) {
     var box = l.querySelector("input");
-    var fields = l.closest("form").querySelectorAll('input[type="password"]');
+    var form = l.closest("form");
+    var fields = form.querySelectorAll('input[type="password"]');
+    var show = function (on) {
+      fields.forEach(function (f) { f.type = on ? "text" : "password"; });
+    };
     l.hidden = false;
-    box.addEventListener("change", function () {
-      fields.forEach(function (f) { f.type = box.checked ? "text" : "password"; });
+    box.addEventListener("change", function () { show(box.checked); });
+    // Submitted as text, the password would be filed in the browser's
+    // ordinary form history, offered back in plain sight, and a password
+    // manager wouldn't recognise it to save. It leaves as a password.
+    form.addEventListener("submit", function () {
+      box.checked = false;
+      show(false);
     });
   });
   // The phone's share sheet sends the message straight to Messages or a
