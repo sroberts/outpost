@@ -1144,9 +1144,9 @@ letters, digits, `-` or `_` (and not `dlq`) for it to get the bus.
 
 Events are kept for 7 days. Each declared subscription gets a durable
 consumer, which has 30 seconds to acknowledge an event before it's delivered
-again. An event over 1 MiB is refused. The event stream is capped at 1 GiB
-and the dead-letter stream at 256 MiB; past its cap, a stream drops its
-oldest first.
+again. By default an event over 1 MiB is refused, the event stream is capped
+at 1 GiB and the dead-letter stream at 256 MiB; past its cap, a stream drops
+its oldest first. All three can be changed under `[bus]`, below.
 
 **Dead letters.** An event an app fails to take in 5 tries, or refuses
 outright with a reason (`TermWithReason`), moves to `outpost.dlq.<app>`. A
@@ -1191,6 +1191,11 @@ replaying dead letters, and publishing a test event) is in each of:
   - `GET dlq`, with `app` and `limit` (default 50): `{"entries":[…]}`, each
     with its `id`, `app`, `consumer`, `original_subject`, `deliveries`,
     `failed_at`, `reason` if the app gave one, and `event`.
+
+    A browse of `events` or `dlq` reads for at most 5 seconds. If it runs out
+    of time it answers with what it found and
+    `"partial":{"stream":…,"through":N}`: messages older than sequence `N`
+    weren't searched. A narrower subject or time range searches further.
   - `POST dlq/replay` with `{"id":"…"}`, a dead letter's `id` or its event's.
   - `POST publish` with `{"subject":…,"data":…}`, and optionally `user`,
     `type`, `source` and `subject_id`. The subject has to be an app's
@@ -1214,16 +1219,17 @@ Configure it in `~/.outpost/config.toml` if needed:
 # listen = "127.0.0.1:47904"   # loopback, with a fixed port
 # retention_days = 7           # 1 to 365
 # max_deliver = 5              # tries before a dead letter, 1 to 100
-# max_events_mb = 1024         # disk for stored events; the oldest go first past it
+# max_events_mb = 1024         # disk for stored events, in MiB; the oldest go first past it
 # max_dead_letter_mb = 256     # the same for dead letters
-# max_event_kb = 1024          # the largest one event may be, up to 8192
+# max_event_kb = 1024          # the largest one event may be, in KiB, up to 8192
 ```
 
-A changed size cap takes effect at the next daemon restart. If the bus can't
-start, for instance because its port is taken, the daemon says so and runs on
-without it: apps get no `OUTPOST_BUS_*` variables until it's fixed and the
-daemon restarts. Go apps can test against an in-process bus with
-`github.com/sroberts/outpost/pkg/bustest`.
+A changed cap takes effect at the next daemon restart.
+
+If the bus can't start, for instance because its port is taken, the daemon
+says so and runs on without it: apps get no `OUTPOST_BUS_*` variables until
+it's fixed and the daemon restarts. Go apps can test against an in-process
+bus with `github.com/sroberts/outpost/pkg/bustest`.
 
 ## Themes
 

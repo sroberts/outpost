@@ -1707,7 +1707,8 @@ Keep the credentials path private and do not log its contents. When
 Subjects follow `outpost.<app>.<object>.<action>` (for example
 `outpost.domestique.workout.moved`), with at most two more words after the
 action; the bus keeps nothing shorter or longer, so such a publish fails.
-`outpost.dlq.*` is reserved for dead letters. An event is at most 1 MiB.
+`outpost.dlq.*` is reserved for dead letters. An event is at most 1 MiB
+unless the operator raises it (see below).
 Payloads use CloudEvents 1.0 in JSON structured mode:
 
 | Field | Use |
