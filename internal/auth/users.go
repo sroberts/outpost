@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,11 @@ type User struct {
 	Require2FA bool
 	// SecurityKeys is how many security keys they have enrolled.
 	SecurityKeys int
+
+	// InviteExpiresAt is when their invite link expires, zero if they have
+	// none. It may be in the past: an expired invite is kept until it's
+	// replaced, so a list can say "invite expired" rather than nothing.
+	InviteExpiresAt time.Time
 }
 
 var (
@@ -200,6 +206,49 @@ func (s *Store) SetAdmin(username string, admin bool) error {
 		}
 	}
 	if _, err := tx.Exec(`UPDATE users SET is_admin = ? WHERE id = ?`, admin, id); err != nil {
+		return fmt.Errorf("update %s: %w", username, err)
+	}
+	return tx.Commit()
+}
+
+// SetProfile replaces a user's display name and email.
+//
+// An email another user already has is refused. Reset links are sent to it,
+// and a tailnet login matches a user by it (UserForTailnetLogin), so two
+// users sharing one would make both ambiguous. AddUser doesn't check this,
+// so an older database may already hold a shared email; keeping it is fine,
+// only changing to one is refused.
+func (s *Store) SetProfile(username, displayName, email string) error {
+	if err := validText("display name", displayName); err != nil {
+		return err
+	}
+	if err := validText("email", email); err != nil {
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer rollback(tx)
+
+	r, err := s.getUser(tx, username)
+	if err != nil {
+		return err
+	}
+	if norm := strings.ToLower(strings.TrimSpace(email)); norm != "" &&
+		norm != strings.ToLower(strings.TrimSpace(r.Email)) {
+		var other string
+		err := tx.QueryRow(`SELECT username FROM users WHERE lower(trim(email)) = ? AND id != ? LIMIT 1`,
+			norm, r.id).Scan(&other)
+		switch {
+		case err == nil:
+			return fmt.Errorf("%s already has the email %s", other, email)
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("check email: %w", err)
+		}
+	}
+	if _, err := tx.Exec(`UPDATE users SET display_name = ?, email = ? WHERE id = ?`,
+		displayName, email, r.id); err != nil {
 		return fmt.Errorf("update %s: %w", username, err)
 	}
 	return tx.Commit()
@@ -409,6 +458,13 @@ func (s *Store) fillUser(q querier, r *userRow) error {
 	if err := q.QueryRow(`SELECT COUNT(*) FROM security_keys WHERE user_id = ?`, r.id).Scan(&r.SecurityKeys); err != nil {
 		return fmt.Errorf("count security keys for %s: %w", r.Username, err)
 	}
+	var invite int64
+	err = q.QueryRow(`SELECT expires_at FROM user_links WHERE user_id = ? AND purpose = ?`,
+		r.id, string(LinkInvite)).Scan(&invite)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read invite for %s: %w", r.Username, err)
+	}
+	r.InviteExpiresAt = fromUnix(invite)
 	return nil
 }
 

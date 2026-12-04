@@ -134,6 +134,19 @@ CREATE TABLE IF NOT EXISTS recovery_codes (
 
 CREATE INDEX IF NOT EXISTS recovery_codes_user ON recovery_codes(user_id);
 
+-- One-time invite and reset links. Only the token's hash is kept, and a user
+-- has at most one of each purpose: making a new one replaces the old.
+CREATE TABLE IF NOT EXISTS user_links (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused, like tokens
+    token_hash TEXT NOT NULL UNIQUE,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose    TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    UNIQUE (user_id, purpose)
+);
+
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
