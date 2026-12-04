@@ -7,19 +7,21 @@
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{with .Issued}}<section class="panel issued" aria-labelledby="issued-title" id="issued">
 <h2 id="issued-title">{{if .Reset}}Reset link for {{.Name}}{{else}}Invite link for {{.Name}}{{end}}</h2>
-<p class="lede">Send this to {{.Name}} however suits: a text, a chat, an email. It's good for one use, and {{.Expires}}. It isn't shown again: if it goes astray, make a new one and this one stops working.</p>
+<p class="lede">Send this to {{.Name}} however suits: a text, a chat, an email. Good for one use; it {{.Expires}}. It won't be shown again, even if you reload: if it goes astray, make a new one and this one stops working.</p>
 <label for="issued-message">Message to send</label>
-<textarea id="issued-message" class="copyable" rows="4" readonly>{{.Message}}</textarea>
+<textarea id="issued-message" class="copyable" rows="8" readonly>{{.Message}}</textarea>
+<button type="button" class="pill" data-share="issued-message" hidden><span>Send…</span></button>
 <button type="button" class="pill" data-copy="issued-message" hidden><span>Copy message</span></button>
 <label for="issued-url">Just the link</label>
 <input id="issued-url" class="copyable" type="text" value="{{.URL}}" readonly spellcheck="false">
 <button type="button" class="pill quiet" data-copy="issued-url" hidden><span>Copy link</span></button>
 <p class="hint">They need to be able to reach this address. If Outpost is only on your tailnet, share this machine with them in Tailscale first.</p>
+<p><a class="pill quiet" href="/people"><span>Done</span></a></p>
 </section>{{end}}
 {{if and .Error (not .Form.Username) (not .Form.DisplayName)}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <section class="panel fold" aria-labelledby="invite-title" id="invite">
 <h2 id="invite-title">Invite someone</h2>
-<details class="ref"{{if or .Form.Username .Form.DisplayName .Error (le (len .Rows) 1)}} open{{end}}><summary><span class="count">A name, and you get a link to send them</span></summary>
+<details class="ref"{{if or .Form.Username .Form.DisplayName .Error (le (len .Rows) 1)}} open{{end}}><summary><span class="count">New invite</span></summary>
 {{if and .Error (or .Form.Username .Form.DisplayName)}}<p class="error" id="invite-error" role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="/people#issued">
 <input type="hidden" name="action" value="invite">
@@ -41,14 +43,17 @@
 </section>
 <ul class="rows">
 {{range .Rows}}<li id="p-{{.Username}}">
-<div class="top"><span class="smark {{if eq .Status "active"}}up{{else}}off{{end}}" aria-hidden="true"></span><h2 class="name">{{.Name}}</h2>{{if ne .Name .Username}}<code>{{.Username}}</code>{{end}}</div>
+<div class="top"><span class="smark {{if eq .Status "active"}}up{{else if eq .Status "invited"}}starting{{else}}off{{end}}" aria-hidden="true"></span><h2 class="name">{{.Name}}</h2>{{if ne .Name .Username}}<code>{{.Username}}</code>{{end}}</div>
 <p class="meta">{{if eq .Status "invited"}}Invited; the link {{.Invite}}{{else if eq .Status "invite expired"}}Invite expired{{else if eq .Status "not set up"}}Not set up yet{{else if eq .Status "turned off"}}Turned off{{else}}{{if .LastSeen}}Last signed in {{.LastSeen}}{{else}}Hasn't signed in yet{{end}}{{end}}{{if .Admin}} · admin{{end}}{{if .Groups}} · {{.Groups}}{{end}}{{if .Email}} · {{.Email}}{{end}}</p>
 <div class="row-acts">
-{{if .CanInvite}}<form method="post" action="/people#issued">
+{{if .CanInvite}}<details class="confirm" name="person-{{.Username}}"><summary class="pill"><span>{{if eq .Status "invited"}}New invite link{{else}}Make invite link{{end}}<span class="sr"> for {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
+<p>You get a link to send {{.Name}}.{{if eq .Status "invited"}} The one you sent before stops working.{{end}}</p>
+<form method="post" action="/people#issued">
 <input type="hidden" name="action" value="resend">
 <input type="hidden" name="username" value="{{.Username}}">
-<button class="pill" type="submit"><span>{{if eq .Status "invited"}}New invite link{{else}}Send invite{{end}}<span class="sr"> for {{.Name}}</span></span></button>
-</form>{{end}}
+<button type="submit"><span>Make the link</span></button>
+</form>
+</details>{{end}}
 {{if .CanReset}}<details class="confirm" name="person-{{.Username}}"><summary class="pill"><span>Reset password<span class="sr"> for {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
 <p>You get a link to send {{.Name}}. Their current password keeps working until they use it{{if .HasKey}}. They still need their security key to sign in{{end}}.</p>
 <form method="post" action="/people#issued">
@@ -57,6 +62,7 @@
 <button type="submit"><span>Make a reset link</span></button>
 </form>
 </details>{{end}}
+{{if .Self}}<a class="pill" href="/account"><span>Change your password</span></a>{{end}}
 <details class="confirm" name="person-{{.Username}}"{{if .Error}} open{{end}}><summary class="pill quiet"><span>Edit<span class="sr"> {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
 {{if .Error}}<p class="error" role="alert" id="err-p-{{.Username}}">{{.Error}}</p>{{end}}
 <form method="post" action="/people#p-{{.Username}}">
@@ -65,7 +71,8 @@
 <label>Name
 <input name="display_name" type="text" value="{{.DisplayName}}" autocomplete="off"{{if .Error}} aria-describedby="err-p-{{.Username}}"{{end}}>
 </label>
-<label>Email <span class="hint">optional; where reset links can go</span>
+{{if eq .Status "invited"}}<p class="hint">Changing the email cancels the invite link you sent; you can make a new one after.</p>{{end}}
+<label>Email <span class="hint">optional</span>
 <input name="email" type="email" value="{{.Email}}" autocomplete="off" spellcheck="false">
 </label>
 <button type="submit"><span>Save</span></button>
@@ -74,6 +81,7 @@
 </div>
 </li>
 {{end}}</ul>
+<p class="hint">To turn someone off, remove them, or change their groups or admin rights, use <code class="cmd">outpost user</code> on the machine Outpost runs on.</p>
 {{end}}
 </main>
 {{end}}

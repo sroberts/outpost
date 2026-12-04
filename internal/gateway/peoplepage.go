@@ -49,7 +49,10 @@ type personRow struct {
 	HasKey      bool // a reset still leaves them needing their security key
 	// CanInvite and CanReset say which link they can be sent.
 	CanInvite, CanReset bool
-	Error               string // from a form on this row
+	// Self is the admin looking at the page, who changes their own
+	// password on their account page rather than by link.
+	Self  bool
+	Error string // from a form on this row
 }
 
 // issuedView is a link just made, with a message to send it in.
@@ -104,7 +107,8 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 			Groups:    strings.Join(p.Groups, ", "),
 			HasKey:    p.SecurityKeys > 0,
 			CanInvite: !p.HasPassword && !p.Disabled,
-			CanReset:  p.HasPassword && !p.Disabled,
+			CanReset:  p.HasPassword && !p.Disabled && p.Username != u.Username,
+			Self:      p.Username == u.Username,
 		}
 		if row.Status == "invited" {
 			row.Invite = expiresWords(now, p.InviteExpiresAt)
@@ -169,7 +173,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 		// again is the button on their row.
 		if _, err := g.auth.GetUser(strings.ToLower(in.Username)); err == nil {
 			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form,
-				Error: "Someone called " + strings.ToLower(in.Username) + " is already here. Choose another username, or send them a new link from their row."})
+				Error: "Someone called " + strings.ToLower(in.Username) + " is already here. Choose another username; their own row below has their links."})
 			return
 		}
 		p, link, err := g.invitePerson(in, u.Username, via)

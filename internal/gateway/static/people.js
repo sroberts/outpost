@@ -1,8 +1,34 @@
-// The People page's copy buttons. They're hidden until this runs, so a
-// browser without script, or without clipboard access, shows only the
-// read-only fields, which can be selected and copied by hand.
+// The People page's copy and send buttons, and the welcome and reset page's
+// "Show password". Each is hidden until this runs, so a browser without
+// script, or without the API it needs, shows only what works by hand.
 (function () {
   "use strict";
+  // Typing a long password twice, unseen, on a phone is where a new person
+  // gets stuck; this shows both fields while it's ticked.
+  document.querySelectorAll("label[data-reveal]").forEach(function (l) {
+    var box = l.querySelector("input");
+    var fields = l.closest("form").querySelectorAll('input[type="password"]');
+    l.hidden = false;
+    box.addEventListener("change", function () {
+      fields.forEach(function (f) { f.type = box.checked ? "text" : "password"; });
+    });
+  });
+  // The phone's share sheet sends the message straight to Messages or a
+  // chat, where copying means switching apps and pasting.
+  if (navigator.share) {
+    document.querySelectorAll("button[data-share]").forEach(function (b) {
+      var field = document.getElementById(b.dataset.share);
+      if (!field) return;
+      b.hidden = false;
+      b.addEventListener("click", function () {
+        // A dismissed share sheet rejects; there's nothing to do about it.
+        navigator.share({ text: field.value }).catch(function () {});
+      });
+    });
+  }
+  document.querySelectorAll(".copyable").forEach(function (f) {
+    f.addEventListener("focus", function () { f.select(); });
+  });
   if (!navigator.clipboard) return;
   document.querySelectorAll("button[data-copy]").forEach(function (b) {
     var field = document.getElementById(b.dataset.copy);
@@ -18,10 +44,5 @@
         field.select();
       });
     });
-  });
-  // Selecting the whole link or message on focus saves fiddling with a
-  // selection on a phone.
-  document.querySelectorAll(".copyable").forEach(function (f) {
-    f.addEventListener("focus", function () { f.select(); });
   });
 })();

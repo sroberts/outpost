@@ -148,6 +148,7 @@ func (g *Gateway) renderLink(w http.ResponseWriter, r *http.Request, status int,
 		Error:       msg,
 		MinPassword: auth.MinPasswordLen,
 		Username:    l.User.Username,
+		PeopleJS:    peopleURL,
 		PersonLink: &linkView{
 			Reset:   p == auth.LinkReset,
 			Name:    displayName(l.User),
