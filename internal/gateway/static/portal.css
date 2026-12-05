@@ -855,6 +855,9 @@ form > .hint.field-hint { margin: -0.65rem 0 0; }
 /* The status line sits under the name, not under the mark beside it. */
 .people .rows .meta, .people .rows > li > .notice { padding-left: calc(16px + 0.6rem); }
 .issued .pill { margin-top: 0.5rem; }
+/* .pill's display would otherwise beat [hidden]: people.js shows Send only
+   where there's a share sheet, and Copy only with a clipboard. */
+.issued .pill[hidden] { display: none; }
 .issued > .required { margin-top: 0.6rem; }
 /* A row's link button is a form beside the menus; it sits on their line. */
 .people .row-acts { align-items: center; }
