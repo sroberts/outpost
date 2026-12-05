@@ -27,7 +27,7 @@ func TestSessionCookieNames_CoverEveryPortalCookie(t *testing.T) {
 }
 
 // An app's response planting a reset link's cookie on the portal loses it.
-func TestRemoveSetCookies_DropsLinkCookies(t *testing.T) {
+func TestRemoveSetCookies_DropsLinkCookiesEitherScheme(t *testing.T) {
 	hdr := http.Header{"Set-Cookie": {
 		"outpost-reset=planted; Domain=outpost.test; Path=/",
 		"a=1",

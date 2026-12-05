@@ -130,9 +130,11 @@ func removeCookie(h http.Header, name string) {
 // None may come from an app, whichever ones this gateway uses: an app
 // setting the session could replace or clear it, or, under http with a
 // Domain, plant its own on sibling apps; one setting the stamp could clear
-// a handshake in flight. The same goes for a sign-in waiting on its key and
-// for the token an invite or reset link leaves: under http with a Domain, an
-// app could otherwise plant its own link on the portal, or clear one in use.
+// a handshake in flight, and the same goes for a sign-in waiting on its key.
+// The invite and reset cookies are here for the same reason: under http,
+// one planted with a Domain and a narrower Path is sent ahead of the
+// person's own, so their new password would go to the account the app chose
+// and sign them in to it.
 var sessionCookieNames = []string{"outpost", "__Host-outpost", "outpost-state", "__Host-outpost-state",
 	"outpost-2fa", "__Host-outpost-2fa",
 	"outpost-invite", "__Host-outpost-invite", "outpost-reset", "__Host-outpost-reset"}
