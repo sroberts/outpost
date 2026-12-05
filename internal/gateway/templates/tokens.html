@@ -27,9 +27,10 @@
 <input type="hidden" name="user" value="{{.User}}">
 <input type="hidden" name="app" value="{{.App}}">
 </form>
+<p class="hint" id="tokens-pick-hint">Pick tokens to revoke them together.</p>
 <ul class="devices">
 {{range .List}}<li class="device">
-<input type="checkbox" class="pick" name="id" value="{{.ID}}" form="tokens-revoke" id="token-{{.ID}}" aria-label="Pick {{.Name}} for {{.Username}}">
+<input type="checkbox" class="pick" name="id" value="{{.ID}}" form="tokens-revoke" id="token-{{.ID}}" aria-label="Pick {{.Name}} for {{.Username}}" aria-describedby="tokens-pick-hint">
 <div class="body">
 <label class="device-name" for="token-{{.ID}}">{{.Name}}</label>
 <p class="device-meta">{{.Username}} · {{.Apps}}{{if .Internet}} · also from the internet{{end}}</p>
@@ -37,7 +38,11 @@
 </div>
 </li>
 {{end}}</ul>
-<p class="onward"><button class="ghost" type="submit" form="tokens-revoke">Revoke the ones picked</button></p>
+<details class="confirm"><summary class="pill danger"><span>Revoke the ones picked<span aria-hidden="true">…</span></span></summary>
+<p>Revoking takes effect at once: anything using one gets turned away.</p>
+<button class="ghost" type="submit" form="tokens-revoke">Revoke the ones picked</button>
+<noscript><p class="hint">Tap Revoke the ones picked… again to cancel.</p></noscript>
+</details>
 {{else}}<p class="empty">{{if .Filtered}}No tokens match.{{else}}No one has an access token.{{end}}</p>
 {{end}}</section>
 {{end}}</main>

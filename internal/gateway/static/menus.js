@@ -14,13 +14,17 @@
     var forms = Array.prototype.filter.call(d.querySelectorAll("form"), function (f) {
       return f.closest("details") === d;
     });
-    if (!forms.length && !d.querySelector("form")) return;
+    // A confirm can also post a form kept outside it, as revoking the
+    // access tokens picked in a list does, through a button[form].
+    var outside = d.querySelector(":scope > button[form]");
+    if (!forms.length && !outside && !d.querySelector("form")) return;
     var cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "plain cancel";
     cancel.textContent = "Cancel";
     cancel.addEventListener("click", function () { close(d); });
     if (forms.length) forms[forms.length - 1].after(cancel);
+    else if (outside) outside.after(cancel);
     else d.append(cancel);
   });
   document.addEventListener("keydown", function (e) {

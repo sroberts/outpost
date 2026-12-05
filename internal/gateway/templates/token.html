@@ -13,10 +13,9 @@
 </div>
 <p class="hint">Keep it somewhere safe, such as a password manager. Anyone who has it can reach these apps as you until it expires or you revoke it.</p>
 <h3>Using it</h3>
-<p class="hint">Send it in the <code>Authorization</code> header to an app's own address:</p>
-<pre class="cmd"><code>Authorization: Bearer {{.Secret}}</code></pre>
-{{if .Example}}<p class="hint">For example, with it in <code>$TOKEN</code>:</p>
-<pre class="cmd"><code>curl -H "Authorization: Bearer $TOKEN" {{.Example}}/</code></pre>{{end}}
+{{/* The secret is on screen once, above; the example names it by a
+variable rather than printing it a second time. */}}<p class="hint">Send it to an app's own address in an <code>Authorization: Bearer</code> header{{if .Example}}. For example, with it in <code>$TOKEN</code>:{{else}}.{{end}}</p>
+{{if .Example}}<pre class="cmd"><code>curl -H "Authorization: Bearer $TOKEN" {{.Example}}/</code></pre>{{end}}
 {{/* The query is what makes this a real navigation: this page is the
 answer to a POST to /account, so a link that changed only the #fragment
 would leave the secret on screen. */}}<p class="onward"><a class="button" href="/account?token=saved#tokens">I've saved it</a></p>

@@ -192,9 +192,10 @@
 {{if .List}}<form method="post" action="/account#tokens" id="tokens-revoke">
 <input type="hidden" name="action" value="token-revoke">
 </form>
+<p class="hint" id="tokens-pick-hint">Pick tokens to revoke them together.</p>
 <ul class="devices">
 {{range .List}}{{$err := and (eq $.Tokens.ErrorIn "rotate") (eq $.Tokens.ErrorID .ID)}}<li class="device">
-<input type="checkbox" class="pick" name="id" value="{{.ID}}" form="tokens-revoke" id="token-{{.ID}}" aria-label="Pick {{.Name}}">
+<input type="checkbox" class="pick" name="id" value="{{.ID}}" form="tokens-revoke" id="token-{{.ID}}" aria-label="Pick {{.Name}}" aria-describedby="tokens-pick-hint">
 <div class="body">
 <label class="device-name" for="token-{{.ID}}">{{.Name}}</label>
 <p class="device-meta">{{.Apps}}{{if .Internet}} · also from the internet{{end}}</p>
@@ -216,11 +217,22 @@
 </details>{{end}}
 </li>
 {{end}}</ul>
-<p class="onward"><button class="ghost" type="submit" form="tokens-revoke">Revoke the ones picked</button></p>
-<p class="hint">Revoking takes effect at once: anything using the token gets turned away.</p>
+{{/* Revoking can't be undone, so it waits behind a confirm like every
+other change on this page that can't. */}}<details class="confirm" name="tokens"><summary class="pill danger"><span>Revoke the ones picked<span aria-hidden="true">…</span></span></summary>
+<p>Revoking takes effect at once: anything using one gets turned away.</p>
+<button class="ghost" type="submit" form="tokens-revoke">Revoke the ones picked</button>
+<noscript><p class="hint">Tap Revoke the ones picked… again to cancel.</p></noscript>
+</details>
+<details class="confirm token-add" name="tokens" id="token-make"{{if eq .ErrorIn "create"}} open{{end}}><summary class="pill"><span>Make a token<span aria-hidden="true">…</span></span></summary>
+{{template "token-make" $}}
+<noscript><p class="hint">Tap Make a token… again to cancel.</p></noscript>
+</details>
 {{else}}<p class="empty">You have no access tokens.</p>
-{{end}}<h3 id="token-make">Make a token</h3>
-{{if eq .ErrorIn "create"}}<p class="error" id="token-create-error" role="alert">{{.Error}}</p>
+<h3 id="token-make">Make a token</h3>
+{{template "token-make" $}}
+{{end}}</section>
+{{end}}{{end}}
+{{define "token-make"}}{{with .Tokens}}{{if eq .ErrorIn "create"}}<p class="error" id="token-create-error" role="alert">{{.Error}}</p>
 {{end}}<form method="post" action="/account#token-make">
 <input type="hidden" name="action" value="token-create">
 <input type="hidden" name="username" value="{{$.Username}}" autocomplete="username">
@@ -242,5 +254,4 @@
 </label>
 <button type="submit">Make token</button>
 </form>
-</section>
 {{end}}{{end}}

@@ -462,13 +462,35 @@ form[data-keys="create"] > .hint { margin: 0; }
 .device > .confirm[open] { flex-basis: 100%; }
 /* Access tokens: a box to pick each by for revoking, the secret shown once,
    and the admin's filters. */
+/* The box sits in a column of its own, so the name, its lines and the
+   Rotate pill all start at one edge; the pill sits under the name at every
+   width, as a key's Remove does, so opening it moves nothing. */
+.device:has(> input.pick) {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start;
+}
+.device:has(> input.pick) > .confirm { grid-column: 2; justify-self: start; }
+.device:has(> input.pick) > .confirm[open] { justify-self: stretch; }
+/* 24px, the smallest target WCAG allows; the name beside it is the bigger
+   one. The search page's .pick block is a different thing with the same
+   word, so its rule is undone here. */
 .device > input.pick {
-  flex: none; width: 20px; height: 20px; min-height: 0; padding: 0; margin: 0;
+  width: 24px; height: 24px; min-height: 0; padding: 0; margin: 0; border: 0;
   accent-color: var(--lamp);
 }
 .device label.device-name { cursor: pointer; }
+#tokens > .devices { margin-top: 0.5rem; border-bottom: var(--hair) solid var(--rule); }
+#tokens > .confirm { margin-top: 0.75rem; }
+/* Revoke acts on the list it closes; making one is a step of its own. */
+#tokens > .token-add { margin-top: 1.5rem; }
+#tokens .confirm form > label, #tokens .confirm form > fieldset { width: 100%; }
+/* Revoke's button posts the list's form from inside the confirm, so it
+   has no form of its own to space it off the line above. */
+.confirm > button[form="tokens-revoke"] { margin-top: 0.6rem; }
+.confirm > button[form="tokens-revoke"] + .cancel { display: block; }
+/* Read back by hand at a pinch, so it breaks evenly at the edge rather
+   than at a hyphen, where the line end would read as part of it. */
 .token-secret {
-  display: block; padding: 0.6rem 0.75rem; font-size: var(--t15); overflow-wrap: anywhere;
+  display: block; padding: 0.6rem 0.75rem; font-size: var(--t15); line-break: anywhere; word-break: break-all;
   background: var(--enamel-hi); border: var(--hair) solid var(--rule); border-radius: 4px;
   user-select: all;
 }
