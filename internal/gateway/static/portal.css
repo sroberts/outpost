@@ -185,6 +185,8 @@ h2 { font-size: var(--t19); font-weight: 680; }
 /* Prose keeps a reading measure inside the 40rem column, and doesn't leave
    one word alone on its last line. */
 .lede, .panel > p, .panel > .hint { max-width: 36rem; text-wrap: pretty; }
+/* At hint size 36rem runs past 90 characters; this keeps it near 80. */
+.panel > .hint { max-width: 33rem; }
 .hint { font-size: var(--t13); font-weight: 400; }
 .empty { margin: 1.5rem 0 0; }
 
@@ -321,7 +323,7 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .confirm .cancel { margin-top: 0.5rem; min-height: var(--control); font-size: var(--t14); }
 .stop:target .why { color: var(--porcelain); }
 .stop:target .name { text-decoration: underline; text-decoration-color: var(--beam); text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.panel > .confirm > .pill.danger { border-color: var(--down-ink); }
+.panel > .confirm > .pill.danger, #keys .device > .confirm > summary.pill.danger { border-color: var(--down-ink); }
 .back { margin: 0 0 calc(var(--space) * 1.5); font-size: var(--t14); }
 .back a { display: inline-flex; align-items: center; min-height: var(--control); color: var(--beam); }
 .cmd {
@@ -462,6 +464,11 @@ form[data-keys="create"] > .hint { margin: 0; }
 .key-wait { margin: 0.75rem 0 0; color: var(--dim); }
 .key-wait:empty { margin: 0; }
 .device > .confirm[open] { flex-basis: 100%; }
+/* The panels' fold pills are row controls, outlined like every other row's
+   (People's, the Manage strip's) rather than in the faint rule. */
+:is(#keys, #tokens) .confirm > summary.pill:not(.danger) { border-color: var(--field-edge); }
+:is(#keys, #tokens) .confirm > summary.pill:hover,
+:is(#keys, #tokens) .confirm[open] > summary.pill { border-color: var(--beam); }
 /* Access tokens: a box to pick each by for revoking, the secret shown once,
    and the admin's filters. */
 /* The box sits in a column of its own, so the name, its lines and the
@@ -536,7 +543,12 @@ pre.cmd { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
    read and select the same without. */
 .codes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 1.25rem; }
 .codes-actions[hidden], .codes-actions [hidden] { display: none; }
-.codes-actions button { min-height: var(--control); }
+/* Copy and Print are row controls, so they're pills, as People's copy
+   buttons are; the one way on stays the filled button. */
+.codes-actions button {
+  min-height: var(--control); padding: 0 0.95rem; border-radius: var(--pill);
+  font-size: var(--t14); font-weight: 400;
+}
 .codes-actions .hint { margin: 0; color: var(--beam); }
 .code-input { font-family: var(--mono); letter-spacing: 0.04em; }
 .key-fallback { margin-top: 1.25rem; }
@@ -556,7 +568,8 @@ pre.cmd { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   .mark { transition: none; }
 }
-.onward { margin-top: 1.25rem; }
+/* Past .panel > p, so the one way on stands clear of what it follows. */
+.onward, .panel > .onward { margin-top: 1.5rem; }
 
 /* The update page. */
 .updates { list-style: none; margin: 1.25rem 0 0; padding: 0; }
@@ -836,11 +849,13 @@ form > .hint.field-hint { margin: -0.65rem 0 0; }
 /* The one thing a new person has to remember, at reading size. */
 .signin-as { margin-top: var(--space); }
 .signin-as .cmd { display: inline-block; font-size: var(--t16); }
-/* On a phone the share sheet is how the message goes, so Send leads. */
-.issued button[data-share] { background: var(--porcelain); border-color: var(--porcelain); color: var(--night); font-weight: 680; }
+/* On a phone the share sheet is how the message goes, so Send leads, as
+   Update all does, in a porcelain outline: Done is the panel's one fill. */
+.issued button[data-share] { border-color: var(--porcelain); font-weight: 600; }
 /* The status line sits under the name, not under the mark beside it. */
 .people .rows .meta, .people .rows > li > .notice { padding-left: calc(16px + 0.6rem); }
 .issued .pill { margin-top: 0.5rem; }
+.issued > .required { margin-top: 0.6rem; }
 /* A row's link button is a form beside the menus; it sits on their line. */
 .people .row-acts { align-items: center; }
 .people .row-acts > form { margin: 0; }
@@ -850,6 +865,8 @@ form > .hint.field-hint { margin: -0.65rem 0 0; }
 .people .rows .top > .smark { margin-top: 0.3em; }
 .people .rows .top > :not(.smark) { grid-column: 2; min-width: 0; }
 .people .rows .top > .name { overflow-wrap: anywhere; }
+/* The username is a machine string under the name, at mono's own size. */
+.people .rows .top > code { font-size: var(--t13); color: var(--dim); overflow-wrap: anywhere; }
 /* Inviting is the page's main action, so its toggle is a pill like the rows'
    actions rather than dim text. */
 .people .fold .ref > summary .count {
