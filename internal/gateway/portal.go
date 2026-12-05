@@ -460,7 +460,7 @@ func (g *Gateway) closeSetup() {
 func (g *Gateway) setupPage(w http.ResponseWriter, r *http.Request) {
 	tok := r.URL.Query().Get("token")
 	if !g.setupValid(tok) {
-		http.NotFound(w, r)
+		g.notFound(w, r)
 		return
 	}
 	g.render(w, r, http.StatusOK, "setup", pageData{Title: "Set up", Token: tok, MinPassword: auth.MinPasswordLen})
@@ -486,7 +486,7 @@ func (g *Gateway) setupSubmit(w http.ResponseWriter, r *http.Request) {
 	defer g.setup.mu.Unlock()
 	want := g.setup.token
 	if want == "" || subtle.ConstantTimeCompare([]byte(tok), []byte(want)) != 1 {
-		http.NotFound(w, r)
+		g.notFound(w, r)
 		return
 	}
 	if users, err := g.auth.ListUsers(); err != nil || len(users) > 0 {
@@ -494,7 +494,7 @@ func (g *Gateway) setupSubmit(w http.ResponseWriter, r *http.Request) {
 			g.lg("err", err).Errorf("gateway: setup: %v", err)
 		}
 		g.setup.token = ""
-		http.NotFound(w, r)
+		g.notFound(w, r)
 		return
 	}
 	if password != r.PostForm.Get("confirm") {

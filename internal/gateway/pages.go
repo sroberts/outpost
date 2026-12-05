@@ -396,6 +396,12 @@ func (g *Gateway) message(w http.ResponseWriter, r *http.Request, status int, ti
 	g.render(w, r, status, "message", pageData{Title: title, Message: msg, Link: link, LinkText: linkText})
 }
 
+// notFound is the portal's styled "Nothing here", for a page a person may
+// have followed a link to; a machine endpoint keeps Go's plain 404.
+func (g *Gateway) notFound(w http.ResponseWriter, r *http.Request) {
+	g.message(w, r, http.StatusNotFound, "Nothing here", "There's no page at this address.", g.portalLink(), "Back to apps")
+}
+
 // PollSeconds is how often a polling page reloads.
 func (d pageData) PollSeconds() int {
 	if d.PollSlow {
