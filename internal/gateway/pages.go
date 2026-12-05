@@ -112,7 +112,7 @@ func loadAsset(file string) (*staticAsset, error) {
 
 func loadPages() (pages, error) {
 	p := pages{}
-	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "people"} {
+	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "people", "token", "tokens"} {
 		t, err := template.New(name).Funcs(template.FuncMap{"lower": strings.ToLower}).
 			ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
@@ -151,21 +151,27 @@ type pageData struct {
 	AddLink     bool // the add page is there for this user
 	Add         *addView
 	SecretsLink bool // the secrets page is there for this user
-	Secrets     *secretsView
-	AILink      bool // the AI models page is there for this user
-	AI          *aiView
-	MailLink    bool // the Mail page is there for this user
-	Mail        *mailView
-	LogsLink    bool // the Logs page is there for this user
-	Logs        *logsView
-	BusLink     bool // the Event Bus page is there for this user
-	Bus         *busView
-	UpdateRows  []updateRow
-	ByHand      string // apps not from a release, in words
-	AllCount    int    // apps "Update all" would update
-	AllRunning  bool   // an update of one or more apps is under way
-	Checked     string // when releases were last checked, in words
-	Refresh     bool   // reload while something on the page is in progress
+	TokensLink  bool // the admin's list of everyone's access tokens
+	// Tokens is the account page's access tokens panel, AllTokens the
+	// admin's page of everyone's, and NewToken a secret shown once.
+	Tokens     *tokensData
+	AllTokens  *tokensAdmin
+	NewToken   *newToken
+	Secrets    *secretsView
+	AILink     bool // the AI models page is there for this user
+	AI         *aiView
+	MailLink   bool // the Mail page is there for this user
+	Mail       *mailView
+	LogsLink   bool // the Logs page is there for this user
+	Logs       *logsView
+	BusLink    bool // the Event Bus page is there for this user
+	Bus        *busView
+	UpdateRows []updateRow
+	ByHand     string // apps not from a release, in words
+	AllCount   int    // apps "Update all" would update
+	AllRunning bool   // an update of one or more apps is under way
+	Checked    string // when releases were last checked, in words
+	Refresh    bool   // reload while something on the page is in progress
 	// Icons draws the sprite the usage figures and actions use, when any show.
 	Icons bool
 	// Poll reloads the catalog while an action runs, by script so an open
@@ -286,6 +292,7 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 		d.AddLink = g.adder != nil
 		d.SecretsLink = g.secrets != nil
 		d.PeopleLink = true
+		d.TokensLink = true
 		d.AILink = g.ai != nil
 		d.MailLink = g.mail != nil
 		d.LogsLink = g.logs != nil

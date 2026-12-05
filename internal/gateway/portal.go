@@ -82,6 +82,12 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 		default:
 			g.addPage(w, r)
 		}
+	case tokensPath:
+		if r.Method == http.MethodPost {
+			g.tokensAdminSubmit(w, r)
+		} else {
+			g.tokensPage(w, r)
+		}
 	case "/secrets":
 		switch {
 		case g.secrets == nil:

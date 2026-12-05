@@ -228,7 +228,7 @@ func (g *Gateway) serveFunnelMCP(w http.ResponseWriter, r *http.Request, rt rout
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, MaxPublicBody)
-	g.touchAccessToken(tok)
+	g.touchAccessToken(client, tok)
 	if tok.InternetUsedAt.IsZero() {
 		if first, err := g.auth.MarkInternetUsed(tok.ID); err != nil {
 			g.lg("service", rt.Name, "err", err).Warnf("gateway: funnel mcp %s: %v", rt.Name, err)

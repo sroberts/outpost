@@ -81,7 +81,7 @@
 </form>
 {{if .Counts}}<p class="hint">{{.Counts}}</p>{{end}}
 </section>
-{{end}}{{if not .Restricted}}{{template "keys" .}}{{end}}
+{{end}}{{if not .Restricted}}{{template "keys" .}}{{template "tokens" .}}{{end}}
 <section class="panel" aria-labelledby="pw">
 <h2 id="pw">Change password</h2>
 {{if .Error}}<p class="error" id="form-error" role="alert">{{.Error}}</p>{{end}}
@@ -183,4 +183,80 @@
 <p class="hint key-wait" data-key-wait role="status"></p>
 <p class="hint" data-show="unsupported" hidden>This browser can't add security keys. Try a current Safari, Chrome, Firefox or Edge.</p>
 <noscript><p class="hint">Adding a key needs JavaScript, which is off in this browser.</p></noscript>
+{{end}}{{end}}
+{{define "tokens"}}{{with .Tokens}}<section class="panel" aria-labelledby="tokens-title" id="tokens">
+<h2 id="tokens-title">Access tokens</h2>
+<p class="hint">A token lets a script or an MCP client, such as Claude Code, reach your apps as you, without signing in. It reaches only apps you can open, and stops when you change your password or sign out everywhere.</p>
+{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+{{if and .Error (eq .ErrorIn "revoke")}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{if .List}}<form method="post" action="/account#tokens" id="tokens-revoke">
+<input type="hidden" name="action" value="token-revoke">
+</form>
+<p class="hint" id="tokens-pick-hint">Pick tokens to revoke them together.</p>
+<ul class="devices">
+{{range .List}}{{$err := and (eq $.Tokens.ErrorIn "rotate") (eq $.Tokens.ErrorID .ID)}}<li class="device">
+<input type="checkbox" class="pick" name="id" value="{{.ID}}" form="tokens-revoke" id="token-{{.ID}}" aria-label="Pick {{.Name}}" aria-describedby="tokens-pick-hint">
+<div class="body">
+<label class="device-name" for="token-{{.ID}}">{{.Name}}</label>
+<p class="device-meta">{{with .Apps}}{{.}}{{else}}Every app you can open{{end}}{{if .Internet}} · also from the internet{{end}}</p>
+<p class="device-meta">{{.Created}}, {{if .Expired}}<strong>{{.Expires}}</strong>{{else}}{{.Expires}}{{end}} · {{.Used}}</p>
+</div>
+{{if not (or .Expired .Replaced)}}<details class="confirm" name="tokens"{{if $err}} open{{end}}><summary class="pill"><span>Rotate<span class="sr"> {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
+<p>A new token replaces {{.Name}}, for the same apps and as long again. This one goes on working for {{$.Tokens.GraceWords}}, so you can move whatever uses it across.</p>
+{{if $err}}<p class="error" id="token-error-{{.ID}}" role="alert">{{$.Tokens.Error}}</p>
+{{end}}<form method="post" action="/account#tokens">
+<input type="hidden" name="action" value="token-rotate">
+<input type="hidden" name="id" value="{{.ID}}">
+<input type="hidden" name="username" value="{{$.Username}}" autocomplete="username">
+<label>Current password
+<input name="current" type="password" autocomplete="current-password" required{{if $err}} aria-invalid="true" aria-describedby="token-error-{{.ID}}"{{end}}>
+</label>
+<button class="plain" type="submit">Rotate {{.Name}}</button>
+</form>
+<noscript><p class="hint">Tap Rotate… again to cancel.</p></noscript>
+</details>{{end}}
+</li>
+{{end}}</ul>
+{{/* Revoking can't be undone, so it waits behind a confirm like every
+other change on this page that can't. */}}<details class="confirm" name="tokens"><summary class="pill danger"><span>Revoke the ones picked<span aria-hidden="true">…</span></span></summary>
+<p>Revoking takes effect at once: anything using one gets turned away.</p>
+<p class="hint" data-pick-count role="status" hidden></p>
+<button class="ghost" type="submit" form="tokens-revoke">Revoke the ones picked</button>
+<noscript><p class="hint">Tap Revoke the ones picked… again to cancel.</p></noscript>
+</details>
+<details class="confirm token-add" name="tokens" id="token-make"{{if eq .ErrorIn "create"}} open{{end}}><summary class="pill"><span>Make a token<span aria-hidden="true">…</span></span></summary>
+{{template "token-make" $}}
+<noscript><p class="hint">Tap Make a token… again to cancel.</p></noscript>
+</details>
+{{else}}<p class="empty">You have no access tokens.</p>
+<h3 id="token-make">Make a token</h3>
+{{template "token-make" $}}
+{{end}}</section>
+{{end}}{{end}}
+{{define "token-make"}}{{with .Tokens}}{{if eq .ErrorIn "create"}}<p class="error" id="token-create-error" role="alert">{{.Error}}</p>
+{{end}}<form method="post" action="/account#token-make">
+<input type="hidden" name="action" value="token-create">
+<input type="hidden" name="username" value="{{$.Username}}" autocomplete="username">
+<label>Name <span class="hint">what will use it</span>
+<input name="name" value="{{.Name}}" maxlength="64" placeholder="Claude Code on my laptop" autocomplete="off" required>
+</label>
+{{if .Apps}}<fieldset class="apps" data-token-scope>
+<legend>Apps it reaches</legend>
+<label class="check"><input type="radio" name="scope" value="all"{{if not .Some}} checked{{end}}> Every app you can open, now and later</label>
+<label class="check"><input type="radio" name="scope" value="some"{{if .Some}} checked{{end}}> Only these:</label>
+<div class="scope-apps">
+{{range .Apps}}<label class="check"><input type="checkbox" name="app" value="{{.Name}}"{{if .Checked}} checked{{end}}> {{.Title}}</label>
+{{end}}</div>
+</fieldset>
+{{end}}<label>Expires
+<select name="expires">
+{{range .Expiries}}<option value="{{.Value}}"{{if eq .Value $.Tokens.Expiry}} selected{{end}}>{{.Label}}</option>
+{{end}}</select>
+</label>
+<p class="hint">A token that never expires works until you revoke it, so pick Never only for something you'll remember to look after.</p>
+<label>Current password
+<input name="current" type="password" autocomplete="current-password" required{{if eq .ErrorIn "create"}} aria-invalid="true" aria-describedby="token-create-error"{{end}}>
+</label>
+<button type="submit">Make token</button>
+</form>
 {{end}}{{end}}

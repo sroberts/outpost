@@ -24,12 +24,13 @@
 </head>
 <body{{if .PushKey}} data-push-key="{{.PushKey}}"{{end}}>
 {{template "body" .}}
-{{if or .UpdatesLink .AddLink .PeopleLink .SecretsLink .AILink .MailLink .ThemeLink .LogsLink .BusLink}}<nav class="places" aria-label="Outpost">
+{{if or .UpdatesLink .AddLink .PeopleLink .SecretsLink .TokensLink .AILink .MailLink .ThemeLink .LogsLink .BusLink}}<nav class="places" aria-label="Outpost">
 <ul>
 {{if .UpdatesLink}}<li><a href="/updates"{{if eq .Page "updates"}} aria-current="page"{{end}}>Updates</a></li>
 {{end}}{{if .AddLink}}<li><a href="/add"{{if eq .Page "add"}} aria-current="page"{{end}}>Add an app</a></li>
 {{end}}{{if .PeopleLink}}<li><a href="/people"{{if eq .Page "people"}} aria-current="page"{{end}}>People</a></li>
 {{end}}{{if .SecretsLink}}<li><a href="/secrets"{{if eq .Page "secrets"}} aria-current="page"{{end}}>Secrets</a></li>
+{{end}}{{if .TokensLink}}<li><a href="/tokens"{{if eq .Page "tokens"}} aria-current="page"{{end}}>Access tokens</a></li>
 {{end}}{{if .AILink}}<li><a href="/ai"{{if eq .Page "ai"}} aria-current="page"{{end}}>AI models</a></li>
 {{end}}{{if .MailLink}}<li><a href="/mail"{{if eq .Page "mail"}} aria-current="page"{{end}}>Mail</a></li>
 {{end}}{{if .ThemeLink}}<li><a href="/theme"{{if eq .Page "theme"}} aria-current="page"{{end}}>Theme</a></li>
