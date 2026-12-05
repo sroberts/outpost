@@ -505,6 +505,7 @@ pre.cmd { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 #tokens select:hover, .filters select:hover { border-color: var(--beam); }
 #tokens select:focus-visible, .filters select:focus-visible { outline-offset: 1px; border-color: var(--lamp); }
 #token-make { scroll-margin-top: 1rem; }
+.scope-apps { display: grid; padding-left: 2rem; }
 /* What must not be missed (a key the account still needs, codes shown only
    once) leads in full porcelain weight. It's a requirement, not a failure,
    so it spends no red, and it's not status, so it spends no beam either. */

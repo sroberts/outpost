@@ -211,6 +211,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := addTokenRotatedTo(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if _, err := db.Exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)`, schemaVersion); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("record auth schema version: %w", err)
@@ -369,6 +373,23 @@ func addTokenLastIP(db *sql.DB) error {
 	}
 	if _, err := db.Exec(`ALTER TABLE access_tokens ADD COLUMN last_used_ip TEXT NOT NULL DEFAULT ''`); err != nil {
 		return fmt.Errorf("add access_tokens.last_used_ip: %w", err)
+	}
+	return nil
+}
+
+// addTokenRotatedTo marks which token replaced a rotated one, so it isn't
+// rotated a second time while it works out its grace. Every token from
+// before rotation existed reads as never rotated, which it wasn't.
+func addTokenRotatedTo(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('access_tokens') WHERE name = 'rotated_to'`).Scan(&n); err != nil {
+		return fmt.Errorf("read access_tokens columns: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE access_tokens ADD COLUMN rotated_to INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return fmt.Errorf("add access_tokens.rotated_to: %w", err)
 	}
 	return nil
 }

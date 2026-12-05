@@ -214,3 +214,70 @@ func TestTokensAdminPage(t *testing.T) {
 		t.Errorf("alice has %d tokens after the admin revoked one", len(list))
 	}
 }
+
+// The scope is chosen outright: every app, or only the ones ticked, and a
+// form that says both, or "only" with none, is refused rather than guessed.
+func TestAccountTokens_ScopeChoice(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(auth.User{Username: "alice"})
+	c := h.client(true)
+	h.login(c, "alice", "", "/")
+	make := func(scope string, apps ...string) *http.Response {
+		f := url.Values{"action": {"token-create"}, "name": {"t-" + scope}, "expires": {"7d"}, "current": {pw}, "scope": {scope}, "app": apps}
+		return h.post(c, portal+"/account", portal, f)
+	}
+	if resp := make("all", "yarr"); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("every app with yarr ticked = %d; want 400", resp.StatusCode)
+	}
+	if resp := make("some"); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("only these with none ticked = %d; want 400", resp.StatusCode)
+	}
+	if list, _ := h.store.ListAccessTokens("alice"); len(list) != 0 {
+		t.Fatalf("refused forms made %d tokens", len(list))
+	}
+	if b := body(t, make("all")); !strings.Contains(b, "every app you can open") {
+		t.Errorf("an every-app token's page doesn't say so:\n%s", b)
+	}
+	if b := body(t, make("some", "yarr")); !strings.Contains(b, "only yarr") {
+		t.Errorf("a yarr-only token's page doesn't say so:\n%s", b)
+	}
+	list, _ := h.store.ListAccessTokens("alice")
+	if len(list) != 2 || len(list[0].Apps) != 0 || len(list[1].Apps) != 1 {
+		t.Fatalf("tokens = %+v", list)
+	}
+	page := body(t, h.get(c, portal+"/account"))
+	if !strings.Contains(page, "Every app you can open") || !strings.Contains(page, "Only yarr") {
+		t.Errorf("the list doesn't word the two scopes")
+	}
+}
+
+// A token a rotation replaced shows when it stops, offers no Rotate, and
+// can't be rotated by a form that asks anyway.
+func TestAccountTokens_ReplacedTokenIsNotRotatedAgain(t *testing.T) {
+	h := newHarness(t)
+	h.addUser(auth.User{Username: "alice"})
+	_, old, err := h.store.CreateAccessToken("alice", "laptop", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := h.store.RotateAccessToken("alice", old.ID, tokenGrace); err != nil {
+		t.Fatal(err)
+	}
+	c := h.client(true)
+	h.login(c, "alice", "", "/")
+	page := body(t, h.get(c, portal+"/account"))
+	if !strings.Contains(page, "replaced; works until") {
+		t.Error("the replaced token doesn't say when it stops")
+	}
+	oldForm := `value="token-rotate">` + "\n" + `<input type="hidden" name="id" value="` + strconv.FormatInt(old.ID, 10) + `"`
+	if strings.Contains(page, oldForm) {
+		t.Error("the replaced token still offers Rotate")
+	}
+	resp := h.post(c, portal+"/account", portal, url.Values{"action": {"token-rotate"}, "id": {strconv.FormatInt(old.ID, 10)}, "current": {pw}})
+	if b := body(t, resp); resp.StatusCode != http.StatusConflict || secretRE.MatchString(b) {
+		t.Errorf("rotating a replaced token = %d, secret shown %v", resp.StatusCode, secretRE.MatchString(b))
+	}
+	if list, _ := h.store.ListAccessTokens("alice"); len(list) != 2 {
+		t.Errorf("%d tokens after the refused rotate; want 2", len(list))
+	}
+}

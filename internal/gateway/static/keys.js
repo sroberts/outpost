@@ -250,4 +250,38 @@
     });
     copyActions.hidden = false;
   }
+
+  // Revoking access tokens: say how many are picked, and don't offer to
+  // revoke none. The server checks again either way.
+  var revoke = document.getElementById("tokens-revoke");
+  var count = document.querySelector("[data-pick-count]");
+  if (revoke && count) {
+    var go = document.querySelector('button[form="tokens-revoke"]');
+    var tally = function () {
+      var n = document.querySelectorAll('input.pick[form="tokens-revoke"]:checked').length;
+      count.textContent = n === 0 ? "Pick the tokens to revoke above first." :
+        n === 1 ? "1 token picked." : n + " tokens picked.";
+      go.disabled = n === 0;
+    };
+    document.addEventListener("change", function (e) {
+      if (e.target.matches && e.target.matches('input.pick[form="tokens-revoke"]')) tally();
+    });
+    tally();
+    count.hidden = false;
+  }
+
+  // Making a token: the app boxes count only under "Only these", and
+  // ticking one chooses it.
+  var scope = document.querySelector("[data-token-scope]");
+  if (scope) {
+    var all = scope.querySelector('input[name="scope"][value="all"]');
+    var some = scope.querySelector('input[name="scope"][value="some"]');
+    scope.addEventListener("change", function (e) {
+      if (e.target.name === "app" && e.target.checked) some.checked = true;
+      if (e.target === all) {
+        var boxes = scope.querySelectorAll('input[name="app"]');
+        for (var i = 0; i < boxes.length; i++) boxes[i].checked = false;
+      }
+    });
+  }
 })();

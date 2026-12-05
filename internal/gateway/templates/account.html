@@ -198,10 +198,10 @@
 <input type="checkbox" class="pick" name="id" value="{{.ID}}" form="tokens-revoke" id="token-{{.ID}}" aria-label="Pick {{.Name}}" aria-describedby="tokens-pick-hint">
 <div class="body">
 <label class="device-name" for="token-{{.ID}}">{{.Name}}</label>
-<p class="device-meta">{{.Apps}}{{if .Internet}} · also from the internet{{end}}</p>
+<p class="device-meta">{{with .Apps}}{{.}}{{else}}Every app you can open{{end}}{{if .Internet}} · also from the internet{{end}}</p>
 <p class="device-meta">{{.Created}}, {{if .Expired}}<strong>{{.Expires}}</strong>{{else}}{{.Expires}}{{end}} · {{.Used}}</p>
 </div>
-{{if not .Expired}}<details class="confirm" name="tokens"{{if $err}} open{{end}}><summary class="pill"><span>Rotate<span class="sr"> {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
+{{if not (or .Expired .Replaced)}}<details class="confirm" name="tokens"{{if $err}} open{{end}}><summary class="pill"><span>Rotate<span class="sr"> {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
 <p>A new token replaces {{.Name}}, for the same apps and as long again. This one goes on working for {{$.Tokens.GraceWords}}, so you can move whatever uses it across.</p>
 {{if $err}}<p class="error" id="token-error-{{.ID}}" role="alert">{{$.Tokens.Error}}</p>
 {{end}}<form method="post" action="/account#tokens">
@@ -220,6 +220,7 @@
 {{/* Revoking can't be undone, so it waits behind a confirm like every
 other change on this page that can't. */}}<details class="confirm" name="tokens"><summary class="pill danger"><span>Revoke the ones picked<span aria-hidden="true">…</span></span></summary>
 <p>Revoking takes effect at once: anything using one gets turned away.</p>
+<p class="hint" data-pick-count role="status" hidden></p>
 <button class="ghost" type="submit" form="tokens-revoke">Revoke the ones picked</button>
 <noscript><p class="hint">Tap Revoke the ones picked… again to cancel.</p></noscript>
 </details>
@@ -239,10 +240,14 @@ other change on this page that can't. */}}<details class="confirm" name="tokens"
 <label>Name <span class="hint">what will use it</span>
 <input name="name" value="{{.Name}}" maxlength="64" placeholder="Claude Code on my laptop" autocomplete="off" required>
 </label>
-{{if .Apps}}<fieldset class="apps">
-<legend>Apps <span class="hint">pick none for every app you can open, now and later</span></legend>
+{{if .Apps}}<fieldset class="apps" data-token-scope>
+<legend>Apps it reaches</legend>
+<label class="check"><input type="radio" name="scope" value="all"{{if not .Some}} checked{{end}}> Every app you can open, now and later</label>
+<label class="check"><input type="radio" name="scope" value="some"{{if .Some}} checked{{end}}> Only these:</label>
+<div class="scope-apps">
 {{range .Apps}}<label class="check"><input type="checkbox" name="app" value="{{.Name}}"{{if .Checked}} checked{{end}}> {{.Title}}</label>
-{{end}}</fieldset>
+{{end}}</div>
+</fieldset>
 {{end}}<label>Expires
 <select name="expires">
 {{range .Expiries}}<option value="{{.Value}}"{{if eq .Value $.Tokens.Expiry}} selected{{end}}>{{.Label}}</option>

@@ -23,6 +23,11 @@ const AccessTokenTouchEvery = time.Hour
 // a client isn't told which.
 var ErrNoSuchAccessToken = errors.New("no such access token")
 
+// ErrTokenRotated is a token that has already been replaced by rotating it,
+// and is only working out its grace. Rotating it again would make a second
+// live replacement, worked out from the shortened lifetime.
+var ErrTokenRotated = errors.New("access token already rotated")
+
 // AccessToken is one personal access token as callers see it. It carries no
 // hash and no secret.
 type AccessToken struct {
@@ -34,6 +39,9 @@ type AccessToken struct {
 	ExpiresAt  time.Time // zero means never
 	LastUsedAt time.Time // zero means never; up to AccessTokenTouchEvery behind
 	LastUsedIP string    // the address it was last used from; "" if none was kept
+	// RotatedTo is the token that replaced this one, which is then only
+	// working out its grace; zero if it hasn't been rotated.
+	RotatedTo int64
 	// Internet marks a token made to be used from the internet, through an
 	// app's Funnel, as well as on the tailnet. Only such a token is accepted
 	// there, so no token made before it was asked for gains that reach. One is
@@ -240,7 +248,7 @@ func (s *Store) MarkInternetUsed(id int64) (bool, error) {
 // issued are left out: they renew hourly, and ListGrants shows the grant.
 func (s *Store) ListAccessTokens(username string) ([]AccessToken, error) {
 	const cols = `
-SELECT t.id, u.username, t.name, t.created_at, t.expires_at, t.last_used_at, t.last_used_ip, t.internet
+SELECT t.id, u.username, t.name, t.created_at, t.expires_at, t.last_used_at, t.last_used_ip, t.internet, t.rotated_to
 FROM access_tokens t JOIN users u ON u.id = t.user_id WHERE t.grant_id = 0`
 	var (
 		rows *sql.Rows
@@ -263,7 +271,7 @@ FROM access_tokens t JOIN users u ON u.id = t.user_id WHERE t.grant_id = 0`
 			t                      AccessToken
 			created, expires, used int64
 		)
-		if err := rows.Scan(&t.ID, &t.Username, &t.Name, &created, &expires, &used, &t.LastUsedIP, &t.Internet); err != nil {
+		if err := rows.Scan(&t.ID, &t.Username, &t.Name, &created, &expires, &used, &t.LastUsedIP, &t.Internet, &t.RotatedTo); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("list access tokens: %w", err)
 		}
@@ -339,7 +347,8 @@ WHERE t.id = ? AND u.username = ? AND t.grant_id = 0`, id, username).Scan(&t.ID,
 // RotateAccessToken issues a replacement for one of username's tokens, with
 // the same name, apps, reach and lifetime, and leaves the old one working for
 // grace more at most, so whatever uses it can be moved across. A token that
-// has expired, isn't theirs, or came from an OAuth grant is no such token.
+// has expired, isn't theirs, or came from an OAuth grant is no such token;
+// one already replaced is ErrTokenRotated.
 // It returns the new secret, the new token, and the old one as it now is.
 func (s *Store) RotateAccessToken(username string, id int64, grace time.Duration) (string, AccessToken, AccessToken, error) {
 	if grace < 0 {
@@ -363,12 +372,13 @@ func (s *Store) RotateAccessToken(username string, id int64, grace time.Duration
 		userID           int64
 		disabled         bool
 		created, expires int64
+		rotatedTo        int64
 	)
 	err = tx.QueryRow(`
-SELECT t.id, u.id, u.username, u.disabled, t.name, t.created_at, t.expires_at, t.internet
+SELECT t.id, u.id, u.username, u.disabled, t.name, t.created_at, t.expires_at, t.internet, t.rotated_to
 FROM access_tokens t JOIN users u ON u.id = t.user_id
 WHERE t.id = ? AND u.username = ? AND t.grant_id = 0 AND (t.expires_at = 0 OR t.expires_at > ?)`,
-		id, username, now.Unix()).Scan(&old.ID, &userID, &old.Username, &disabled, &old.Name, &created, &expires, &old.Internet)
+		id, username, now.Unix()).Scan(&old.ID, &userID, &old.Username, &disabled, &old.Name, &created, &expires, &old.Internet, &rotatedTo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", AccessToken{}, AccessToken{}, fmt.Errorf("%w: %d", ErrNoSuchAccessToken, id)
 	}
@@ -377,6 +387,9 @@ WHERE t.id = ? AND u.username = ? AND t.grant_id = 0 AND (t.expires_at = 0 OR t.
 	}
 	if disabled {
 		return "", AccessToken{}, AccessToken{}, fmt.Errorf("%s is disabled", username)
+	}
+	if rotatedTo != 0 {
+		return "", AccessToken{}, AccessToken{}, fmt.Errorf("%w: %d", ErrTokenRotated, id)
 	}
 	if old.Apps, err = tokenApps(tx, id); err != nil {
 		return "", AccessToken{}, AccessToken{}, err
@@ -406,11 +419,11 @@ VALUES (?, ?, ?, ?, ?, ?)`, HashToken(secret), userID, old.Name, now.Unix(), new
 	until := now.Add(grace).Unix()
 	if expires == 0 || expires > until {
 		expires = until
-		if _, err := tx.Exec(`UPDATE access_tokens SET expires_at = ? WHERE id = ?`, expires, id); err != nil {
-			return "", AccessToken{}, AccessToken{}, fmt.Errorf("rotate access token %d: %w", id, err)
-		}
 	}
-	old.CreatedAt, old.ExpiresAt = fromUnix(created), fromUnix(expires)
+	if _, err := tx.Exec(`UPDATE access_tokens SET expires_at = ?, rotated_to = ? WHERE id = ?`, expires, newID, id); err != nil {
+		return "", AccessToken{}, AccessToken{}, fmt.Errorf("rotate access token %d: %w", id, err)
+	}
+	old.CreatedAt, old.ExpiresAt, old.RotatedTo = fromUnix(created), fromUnix(expires), newID
 	t := AccessToken{ID: newID, Username: old.Username, Name: old.Name, Apps: old.Apps,
 		CreatedAt: fromUnix(now.Unix()), ExpiresAt: fromUnix(newExpires), Internet: old.Internet}
 	if err := tx.Commit(); err != nil {

@@ -1570,8 +1570,8 @@ network.
 
 **From the portal.** Anyone signed in can manage their own tokens under
 **Access tokens** on the account page:
-- **Make one.** Give it a name, pick apps (none means every app you can open),
-  and pick when it expires, from 7 days to a year, or never. It asks for your
+- **Make one.** Give it a name, choose every app you can open or only the
+  ones you tick, and pick when it expires, from 7 days to a year, or never. It asks for your
   password again, so a session left open can't mint a credential that outlives
   it. The secret is shown once, with a copy button, on a page that isn't
   cached or linked to.
@@ -1580,7 +1580,8 @@ network.
 - **Revoke** any you pick, at once.
 - **Rotate** one, with your password. A new token replaces it, with the same
   name and apps and as long again, and the old one goes on working for a day
-  so whatever uses it can be moved across.
+  so whatever uses it can be moved across. The replaced one is marked as
+  such and can't be rotated again.
 
 An admin's **Access tokens** page, `/tokens`, lists every user's tokens,
 filtered by user or app, and revokes any of them. Making, rotating and

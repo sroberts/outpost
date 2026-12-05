@@ -29,27 +29,33 @@ type tokenExpiry struct {
 	TTL          time.Duration // zero is never
 }
 
-// tokenExpiries are the lifetimes on offer, the default first. Never is last,
+// tokenExpiries are the lifetimes on offer, shortest first. Never is last,
 // and the form warns about it.
 var tokenExpiries = []tokenExpiry{
-	{"30d", "30 days", 30 * 24 * time.Hour},
 	{"7d", "7 days", 7 * 24 * time.Hour},
+	{"30d", "30 days", 30 * 24 * time.Hour},
 	{"90d", "90 days", 90 * 24 * time.Hour},
 	{"365d", "A year", 365 * 24 * time.Hour},
 	{"never", "Never", 0},
 }
+
+// tokenExpiryDefault is the lifetime the create form starts on.
+const tokenExpiryDefault = "30d"
 
 // tokenView is one access token as a page shows it. It never holds a secret.
 type tokenView struct {
 	ID       int64
 	Username string
 	Name     string
-	Apps     string // in words
+	Apps     string // "Only …" in words; "" for every app the user can open
 	Created  string
 	Expires  string
 	Used     string
 	Internet bool
 	Expired  bool
+	// Replaced is set on a token a rotation has replaced, which only works
+	// out its grace and can't be rotated again.
+	Replaced bool
 }
 
 // tokenApp is one app the create form offers to scope a token to.
@@ -65,6 +71,7 @@ type tokensData struct {
 	Expiries []tokenExpiry
 	// What the create form had, when it comes back with an error.
 	Name, Expiry string
+	Some         bool // "Only these apps" was chosen
 	Notice       string
 	Error        string
 	ErrorIn      string // "create", "rotate" or "revoke"
@@ -92,17 +99,16 @@ func tokenWhen(now, at time.Time) string {
 }
 
 func (g *Gateway) tokenView(t auth.AccessToken, now time.Time) tokenView {
-	v := tokenView{ID: t.ID, Username: t.Username, Name: t.Name, Internet: t.Internet, Expired: t.Expired(now)}
+	v := tokenView{ID: t.ID, Username: t.Username, Name: t.Name, Internet: t.Internet, Expired: t.Expired(now), Replaced: t.RotatedTo != 0}
 	if v.Name == "" {
 		v.Name = "Token " + strconv.FormatInt(t.ID, 10)
 	}
-	v.Apps = "Every app"
 	if len(t.Apps) > 0 {
 		titles := make([]string, 0, len(t.Apps))
 		for _, a := range t.Apps {
 			titles = append(titles, g.titleOf(a))
 		}
-		v.Apps = strings.Join(titles, ", ")
+		v.Apps = "Only " + strings.Join(titles, ", ")
 	}
 	v.Created = "Made " + tokenWhen(now, t.CreatedAt)
 	switch {
@@ -110,6 +116,8 @@ func (g *Gateway) tokenView(t auth.AccessToken, now time.Time) tokenView {
 		v.Expires = "never expires"
 	case v.Expired:
 		v.Expires = "expired " + tokenWhen(now, t.ExpiresAt)
+	case v.Replaced:
+		v.Expires = "replaced; works until " + t.ExpiresAt.Local().Format("2 Jan at 15:04")
 	case t.ExpiresAt.Sub(now) < 48*time.Hour:
 		v.Expires = "expires " + t.ExpiresAt.Local().Format("2 Jan at 15:04")
 	default:
@@ -132,7 +140,7 @@ func (g *Gateway) tokenView(t auth.AccessToken, now time.Time) tokenView {
 // tokensData builds u's panel. A failure to list leaves the list empty and
 // says so, rather than losing the page.
 func (g *Gateway) tokensData(u auth.User) *tokensData {
-	d := &tokensData{Expiries: tokenExpiries, Expiry: tokenExpiries[0].Value, GraceWords: "a day"}
+	d := &tokensData{Expiries: tokenExpiries, Expiry: tokenExpiryDefault, GraceWords: "a day"}
 	list, err := g.auth.ListAccessTokens(u.Username)
 	if err != nil {
 		g.lg("err", err).Errorf("gateway: list access tokens: %v", err)
@@ -195,6 +203,12 @@ func (g *Gateway) tokensSubmit(w http.ResponseWriter, r *http.Request, u auth.Us
 				}
 			}
 		}
+		// The scope is chosen outright, so a token is never wider than the
+		// person meant: apps ticked under "every app" are a mistake to say
+		// so about, not a quiet widening. A form without the choice (no
+		// script ever removes it, but an old page might) goes by the boxes.
+		scope := f.Get("scope")
+		t.Some = scope == "some" || (scope == "" && len(apps) > 0)
 		var exp *tokenExpiry
 		for i := range tokenExpiries {
 			if tokenExpiries[i].Value == t.Expiry {
@@ -207,6 +221,12 @@ func (g *Gateway) tokensSubmit(w http.ResponseWriter, r *http.Request, u auth.Us
 			return
 		case len([]rune(t.Name)) > maxTokenName:
 			fail(http.StatusBadRequest, "create", 0, fmt.Sprintf("Keep the name to %d characters.", maxTokenName))
+			return
+		case t.Some && len(apps) == 0:
+			fail(http.StatusBadRequest, "create", 0, "Pick at least one app, or choose every app.")
+			return
+		case scope == "all" && len(apps) > 0:
+			fail(http.StatusBadRequest, "create", 0, "You picked apps but chose every app. Choose only these apps to limit it, or clear the boxes.")
 			return
 		case exp == nil:
 			fail(http.StatusBadRequest, "create", 0, "Pick when the token expires.")
@@ -236,6 +256,10 @@ func (g *Gateway) tokensSubmit(w http.ResponseWriter, r *http.Request, u auth.Us
 			return
 		}
 		secret, tok, old, err := g.auth.RotateAccessToken(u.Username, id, tokenGrace)
+		if errors.Is(err, auth.ErrTokenRotated) {
+			fail(http.StatusConflict, "rotate", id, "That token has already been replaced. Rotate the new one instead.")
+			return
+		}
 		if errors.Is(err, auth.ErrNoSuchAccessToken) {
 			// Revoked or expired in another tab, or not theirs: all the same.
 			fail(http.StatusNotFound, "rotate", id, "That token has expired or been revoked, so there's nothing to rotate. Make a new one instead.")
@@ -299,6 +323,11 @@ func (g *Gateway) renderNewToken(w http.ResponseWriter, r *http.Request, u auth.
 	now := g.now()
 	v := g.tokenView(t, now)
 	nt := &newToken{Secret: secret, Name: v.Name, Apps: v.Apps, Expires: v.Expires}
+	if nt.Apps == "" {
+		nt.Apps = "every app you can open"
+	} else {
+		nt.Apps = "only " + strings.TrimPrefix(nt.Apps, "Only ")
+	}
 	if old.ID != 0 {
 		nt.Rotated = old.ExpiresAt.Local().Format("2 Jan at 15:04")
 	}
@@ -374,7 +403,7 @@ func (g *Gateway) renderTokensAdmin(w http.ResponseWriter, r *http.Request, u au
 	}
 	sort.Slice(v.Apps, func(i, j int) bool { return v.Apps[i].Title < v.Apps[j].Title })
 	g.render(w, r, status, "tokens", pageData{
-		Title: "Access tokens", Who: displayName(u), Username: u.Username, Admin: u.Admin, AllTokens: v,
+		Title: "Access tokens", Who: displayName(u), Username: u.Username, Admin: u.Admin, AllTokens: v, KeysJS: keysURL,
 	})
 }
 

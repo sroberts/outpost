@@ -116,6 +116,21 @@ func TestRotateAccessToken(t *testing.T) {
 	if _, _, err := s.LookupAccessToken(oldSecret); err != nil {
 		t.Errorf("old token during the grace: %v", err)
 	}
+	// Replaced, it can't be rotated again: that would make a second live
+	// replacement, its lifetime worked out from the shortened one.
+	if _, _, _, err := s.RotateAccessToken("alice", old.ID, time.Hour); !errors.Is(err, ErrTokenRotated) {
+		t.Errorf("rotating a replaced token = %v; want ErrTokenRotated", err)
+	}
+	if was.RotatedTo != nt.ID {
+		t.Errorf("old token's RotatedTo = %d; want %d", was.RotatedTo, nt.ID)
+	}
+	listed, err := s.ListAccessTokens("alice")
+	if err != nil || len(listed) != 2 || listed[0].RotatedTo != nt.ID || listed[1].RotatedTo != 0 {
+		t.Errorf("listed after rotating: %+v, %v", listed, err)
+	}
+	if _, _, again, err := s.RotateAccessToken("alice", nt.ID, time.Hour); err != nil || again.RotatedTo == 0 {
+		t.Errorf("rotating the replacement = %+v, %v; want it rotated in turn", again, err)
+	}
 	if _, _, err := s.LookupAccessToken(secret); err != nil {
 		t.Errorf("new token: %v", err)
 	}
