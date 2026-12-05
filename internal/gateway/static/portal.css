@@ -84,6 +84,7 @@
   --g-update: url("/.outpost/static/glyphs/update.svg");
   --g-add: url("/.outpost/static/glyphs/add.svg");
   --g-key: url("/.outpost/static/glyphs/key.svg");
+  --g-people: url("/.outpost/static/glyphs/people.svg");
   --g-spark: url("/.outpost/static/glyphs/spark.svg");
   --g-mail: url("/.outpost/static/glyphs/mail.svg");
   --g-lines: url("/.outpost/static/glyphs/lines.svg");
@@ -378,6 +379,7 @@ h2 { font-size: var(--t19); font-weight: 680; }
 }
 .places a[href="/updates"] { --glyph: var(--g-update); }
 .places a[href="/add"] { --glyph: var(--g-add); }
+.places a[href="/people"] { --glyph: var(--g-people); }
 .places a[href="/secrets"] { --glyph: var(--g-key); }
 .places a[href="/ai"] { --glyph: var(--g-spark); }
 .places a[href="/mail"] { --glyph: var(--g-mail); }
@@ -776,6 +778,38 @@ form > .hint.field-hint { margin: -0.65rem 0 0; }
 .public .tally { margin: 0.75rem 0 0; }
 .rows .meta.why a { color: inherit; text-decoration-color: currentColor; font-weight: 550; }
 #add { scroll-margin-top: 1rem; }
+/* People: a link just made, to copy and send. Each field takes the width,
+   with its copy button under it rather than squeezed beside it. */
+#issued, #invite { scroll-margin-top: 1rem; }
+.issued label { display: block; margin-top: var(--space); font-weight: 550; }
+.issued textarea, .issued input { width: 100%; margin-top: 0.35rem; }
+/* The message is prose for a person; only the bare link is a machine string. */
+.issued textarea { font-family: inherit; }
+/* The one thing a new person has to remember, at reading size. */
+.signin-as { margin-top: var(--space); }
+.signin-as .cmd { display: inline-block; font-size: var(--t16); }
+/* On a phone the share sheet is how the message goes, so Send leads. */
+.issued button[data-share] { background: var(--porcelain); border-color: var(--porcelain); color: var(--night); font-weight: 680; }
+/* The status line sits under the name, not under the mark beside it. */
+.people .rows .meta, .people .rows > li > .notice { padding-left: calc(16px + 0.6rem); }
+.issued .pill { margin-top: 0.5rem; }
+/* A row's link button is a form beside the menus; it sits on their line. */
+.people .row-acts { align-items: center; }
+.people .row-acts > form { margin: 0; }
+/* The mark keeps its own column, so a long name wraps beside it rather than
+   leaving it alone on a line, and the username sits whole underneath. */
+.people .rows .top { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; }
+.people .rows .top > .smark { margin-top: 0.3em; }
+.people .rows .top > :not(.smark) { grid-column: 2; min-width: 0; }
+.people .rows .top > .name { overflow-wrap: anywhere; }
+/* Inviting is the page's main action, so its toggle is a pill like the rows'
+   actions rather than dim text. */
+.people .fold .ref > summary .count {
+  display: inline-flex; align-items: center; min-height: var(--control); padding: 0 0.95rem;
+  border: var(--hair) solid var(--field-edge); border-radius: var(--pill); color: var(--porcelain);
+}
+.people .fold .ref > summary:hover .count { border-color: var(--beam); }
+.link-form .check[hidden] { display: none; }
 fieldset.apps, fieldset.models { display: grid; gap: 0; margin: 0; padding: 0; border: 0; min-width: 0; }
 fieldset.apps legend, fieldset.models legend { padding: 0; margin-bottom: 0.25rem; font-weight: 550; font-size: var(--t15); }
 label.check {

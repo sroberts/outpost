@@ -138,7 +138,8 @@ func (g *Gateway) mustEnrol(u auth.User) bool { return u.SecurityKeys == 0 && g.
 // closed to them until someone decides otherwise.
 func enrolOnly(p string) bool {
 	switch p {
-	case "/account", keysBeginPath, "/login", keyLoginPath, "/logout", "/setup", manifestPath, swPath, jwksPath:
+	case "/account", keysBeginPath, "/login", keyLoginPath, "/logout", "/setup", manifestPath, swPath, jwksPath,
+		welcomePath, resetPath: // a link's token mustn't be lost to a held session in the same browser
 		return true
 	}
 	return strings.HasPrefix(p, "/.outpost/static/")

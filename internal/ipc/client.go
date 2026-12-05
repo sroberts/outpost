@@ -281,6 +281,35 @@ func (c *Client) UserSignIns(username string) ([]SignInInfo, error) {
 	return resp.SignIns, err
 }
 
+// UserInvite adds someone with no password and returns their invite link,
+// or a new link for someone added who hasn't chosen a password. Naming
+// someone who exists along with details about them is refused.
+func (c *Client) UserInvite(r UserRequest) (string, LinkInfo, error) {
+	resp, err := c.do(Request{Command: CmdUserInvite, User: &r})
+	return resp.Message, linkOf(resp), err
+}
+
+// UserResetLink returns a link a user can choose a new password with.
+func (c *Client) UserResetLink(username string) (string, LinkInfo, error) {
+	resp, err := c.do(Request{Command: CmdUserResetLink, User: &UserRequest{Username: username}})
+	return resp.Message, linkOf(resp), err
+}
+
+// UserEdit changes a user's display name, email or both; nil leaves one as
+// it is.
+func (c *Client) UserEdit(username string, displayName, email *string) (string, error) {
+	resp, err := c.do(Request{Command: CmdUserEdit,
+		User: &UserRequest{Username: username, SetDisplayName: displayName, SetEmail: email}})
+	return resp.Message, err
+}
+
+func linkOf(resp Response) LinkInfo {
+	if resp.Link == nil {
+		return LinkInfo{}
+	}
+	return *resp.Link
+}
+
 // AuthRotateKey replaces the identity-token signing key.
 func (c *Client) AuthRotateKey() (string, error) {
 	resp, err := c.do(Request{Command: CmdAuthRotate})

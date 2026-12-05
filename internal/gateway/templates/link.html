@@ -1,0 +1,29 @@
+{{define "body"}}
+<main class="door">
+<div class="hub">
+<span class="lamp" aria-hidden="true"></span>
+<h1>{{.Portal}}</h1>
+<p class="tally">{{.Host}}</p>
+</div>
+{{with .PersonLink}}<section class="panel" aria-labelledby="link-title">
+{{if .Reset}}<h2 id="link-title">Choose a new password, {{.Name}}</h2>
+<p class="lede">Your old password stops working, and you're signed out everywhere else. This link {{.Expires}}.</p>
+{{else}}<h2 id="link-title">Welcome, {{.Name}}</h2>
+<p class="lede">Choose a password, and you're in. This link {{.Expires}}.</p>
+{{end}}{{end}}
+<p class="signin-as">You'll sign in as <code class="cmd">{{.Username}}</code></p>
+{{if .Error}}<p class="error" id="form-error" role="alert">{{.Error}}</p>{{end}}
+<form method="post" class="link-form">
+{{/* For password managers: they file the new password under this name. */}}<input type="text" name="username" value="{{.Username}}" autocomplete="username" readonly hidden>
+<label>Password <span class="hint" id="pw-hint">at least {{.MinPassword}} characters; a short sentence works well</span>
+<input name="password" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required autofocus aria-describedby="pw-hint{{if .Error}} form-error{{end}}">
+</label>
+<label>Password again
+<input name="confirm" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+</label>
+<label class="check" data-reveal hidden><input type="checkbox"> Show password</label>
+<button type="submit">{{if .PersonLink.Reset}}Save and sign in{{else}}Choose password and sign in{{end}}</button>
+</form>
+</section>
+</main>
+{{end}}

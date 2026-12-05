@@ -83,6 +83,15 @@ func (g *Gateway) serveOwnMCP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
+	g.serveRPC(w, r, "Outpost's MCP server", false, g.ownMCPCall)
+}
+
+// serveRPC is the part of an MCP server Outpost's own servers share: the
+// checks on who's calling, and reading one JSON-RPC message. unscoped
+// refuses a token limited to some apps, for a server about something no
+// app owns.
+func (g *Gateway) serveRPC(w *jsonErrors, r *http.Request, what string, unscoped bool,
+	call func(context.Context, logsAccess, rpcRequest) (any, *rpcError)) {
 	if r.Method != http.MethodPost {
 		removeAccessTokens(r.Header)
 		// No event stream to GET and no session to DELETE.
@@ -98,8 +107,12 @@ func (g *Gateway) serveOwnMCP(rw http.ResponseWriter, r *http.Request) {
 		http.Error(w, "origin not allowed", http.StatusForbidden)
 		return
 	}
-	a, ok := g.logsCaller(w, r, "Outpost's MCP server", false)
+	a, ok := g.logsCaller(w, r, what, false)
 	if !ok {
+		return
+	}
+	if unscoped && a.scope != nil {
+		http.Error(w, "an access token for every app is needed for "+what, http.StatusForbidden)
 		return
 	}
 	a.passed()
@@ -131,7 +144,7 @@ func (g *Gateway) serveOwnMCP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := rpcResponse{ID: req.ID}
-	resp.Result, resp.Error = g.ownMCPCall(r.Context(), a, req)
+	resp.Result, resp.Error = call(r.Context(), a, req)
 	g.rpcReply(w, resp)
 }
 
