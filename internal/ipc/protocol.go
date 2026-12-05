@@ -57,6 +57,13 @@ const (
 	CmdUserSignIns = "user.sessions"
 	CmdUserTailnet = "user.tailnet"
 	CmdAuthRotate  = "auth.rotate-key"
+	// CmdUserInvite adds someone with no password and makes their invite
+	// link, or makes a new one for someone added who hasn't used theirs;
+	// CmdUserResetLink makes a password reset link; CmdUserEdit changes a
+	// name or email. The links come back in Response.Link.
+	CmdUserInvite    = "user.invite"
+	CmdUserResetLink = "user.reset-link"
+	CmdUserEdit      = "user.edit"
 
 	// CmdUser2FAReset takes away a user's security keys and recovery codes
 	// and ends their access; CmdUser2FARequire sets or clears whether they
@@ -182,6 +189,17 @@ type UserRequest struct {
 	TailnetLogin string `json:"tailnet_login,omitempty"`
 	// Require2FA is user.2fa.require's setting.
 	Require2FA bool `json:"require_2fa,omitempty"`
+	// SetDisplayName and SetEmail are user.edit's changes; nil leaves a
+	// field as it is, and "" clears it.
+	SetDisplayName *string `json:"set_display_name,omitempty"`
+	SetEmail       *string `json:"set_email,omitempty"`
+}
+
+// LinkInfo is an invite or reset link. URL is a credential until it's used
+// or expires: it's shown to the admin who asked, and never logged.
+type LinkInfo struct {
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // UserInfo is a user as the CLI sees one. It has no hash fields, so nothing
@@ -205,6 +223,9 @@ type UserInfo struct {
 	// KeyRequired also when [gateway] require_2fa requires it of everyone.
 	Require2FA  bool `json:"require_2fa,omitempty"`
 	KeyRequired bool `json:"key_required,omitempty"`
+	// InviteExpiresAt is when their invite link expires, zero if they have
+	// none; it may be past.
+	InviteExpiresAt time.Time `json:"invite_expires_at,omitzero"`
 }
 
 // KeyWords says where a user stands with security keys, for a table:
@@ -244,6 +265,7 @@ func userInfo(u auth.User, everyone bool) UserInfo {
 		CreatedAt: u.CreatedAt, LastLoginAt: u.LastLoginAt, Sessions: u.Sessions,
 		TailnetLogin: u.TailnetLogin,
 		SecurityKeys: u.SecurityKeys, Require2FA: u.Require2FA, KeyRequired: u.Require2FA || everyone,
+		InviteExpiresAt: u.InviteExpiresAt,
 	}
 }
 
@@ -280,6 +302,7 @@ type Response struct {
 	Archives []backup.Archive           `json:"archives,omitempty"`
 	Message  string                     `json:"message,omitempty"`
 	Users    []UserInfo                 `json:"users,omitempty"`
+	Link     *LinkInfo                  `json:"link,omitempty"`
 	SignIns  []SignInInfo               `json:"sign_ins,omitempty"`
 	Gateway  *gateway.Status            `json:"gateway,omitempty"`
 	Tokens   []TokenInfo                `json:"tokens,omitempty"`

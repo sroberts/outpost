@@ -489,6 +489,11 @@ func endUserAccess(q querier, id int64, username string) error {
 	if _, err := q.Exec(`DELETE FROM oauth_grants WHERE user_id = ?`, id); err != nil {
 		return fmt.Errorf("revoke connected clients for %s: %w", username, err)
 	}
+	// An invite or reset link sets a password without knowing the old one, so
+	// one made before a password change mustn't still work after it.
+	if _, err := q.Exec(`DELETE FROM user_links WHERE user_id = ?`, id); err != nil {
+		return fmt.Errorf("revoke invite and reset links for %s: %w", username, err)
+	}
 	return nil
 }
 

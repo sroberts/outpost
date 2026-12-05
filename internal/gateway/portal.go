@@ -164,6 +164,18 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		g.selfStatusJSON(w, r)
+	case welcomePath:
+		g.serveLinkPage(w, r, auth.LinkInvite)
+	case resetPath:
+		g.serveLinkPage(w, r, auth.LinkReset)
+	case peoplePath:
+		if r.Method == http.MethodPost {
+			g.peopleSubmit(w, r)
+		} else {
+			g.peoplePage(w, r)
+		}
+	case peopleJSPath:
+		g.serveAsset(w, r, "static/people.js", "text/javascript; charset=utf-8")
 	case "/setup":
 		if r.Method == http.MethodPost {
 			g.setupSubmit(w, r)
@@ -258,6 +270,9 @@ func (g *Gateway) loginPage(w http.ResponseWriter, r *http.Request) {
 	d := pageData{Title: "Sign in", App: app, AppTitle: g.titleOf(app), Next: next}
 	if q.Get("out") == "1" {
 		d.Notice = "You're signed out of every app."
+	}
+	if q.Get("changed") == "1" {
+		d.Notice = "Your password is changed. Sign in with it and your security key."
 	}
 	g.render(w, r, http.StatusOK, "login", d)
 }
@@ -451,7 +466,7 @@ func (g *Gateway) closeSetup() {
 func (g *Gateway) setupPage(w http.ResponseWriter, r *http.Request) {
 	tok := r.URL.Query().Get("token")
 	if !g.setupValid(tok) {
-		http.NotFound(w, r)
+		g.notFound(w, r)
 		return
 	}
 	g.render(w, r, http.StatusOK, "setup", pageData{Title: "Set up", Token: tok, MinPassword: auth.MinPasswordLen})
@@ -477,7 +492,7 @@ func (g *Gateway) setupSubmit(w http.ResponseWriter, r *http.Request) {
 	defer g.setup.mu.Unlock()
 	want := g.setup.token
 	if want == "" || subtle.ConstantTimeCompare([]byte(tok), []byte(want)) != 1 {
-		http.NotFound(w, r)
+		g.notFound(w, r)
 		return
 	}
 	if users, err := g.auth.ListUsers(); err != nil || len(users) > 0 {
@@ -485,7 +500,7 @@ func (g *Gateway) setupSubmit(w http.ResponseWriter, r *http.Request) {
 			g.lg("err", err).Errorf("gateway: setup: %v", err)
 		}
 		g.setup.token = ""
-		http.NotFound(w, r)
+		g.notFound(w, r)
 		return
 	}
 	if password != r.PostForm.Get("confirm") {
@@ -510,6 +525,10 @@ func (g *Gateway) setupSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.setup.token = ""
+	// Signed in below without Authenticate, which is what records a sign-in.
+	if err := g.auth.NoteSignIn(username); err != nil {
+		g.lg("err", err).Warnf("gateway: setup: %v", err)
+	}
 	g.lg("user", username).Infof("gateway: first admin %q created through the setup link", username)
 	g.activity.record(EventSetup, "first admin %s created through the setup link from %s", username, g.clientIP(r))
 

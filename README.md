@@ -487,6 +487,13 @@ from the CLI, through the daemon:
 outpost user add <name> [--admin] [--group G] [--email E] [--display-name N]
                                  add a user; prompts for a password, or takes
                                  --password-stdin or --no-password
+outpost user invite <name> [--admin] [--group G] [--email E] [--display-name N]
+                                 add someone with no password and print a link
+                                 for them to choose one; named alone, a new link
+                                 for someone who hasn't used theirs
+outpost user reset <name>        print a link to choose a new password
+outpost user edit <name> [--display-name N] [--email E]
+                                 change a name or email; only the flags given change
 outpost user passwd <name>       set a password and end the user's sessions
 outpost user rm <name>           remove a user
 outpost user list                users, their groups and live sessions
@@ -1494,6 +1501,54 @@ public_paths = ["/webhook/*", "/feed.xml"] # served without a login
   error unless `subdomain` or `hostname` gives it an address.
 
 Not built yet: app icons. The catalog marks each app with its station.
+
+### People
+
+An admin's **People** page (`/people`) lists everyone who can sign in and
+where each stands: active, invited, invite expired, not set up, or turned off.
+Nobody has to choose a password for anyone else:
+
+- **Invite someone** takes a name (the username is made from it unless you
+  give one), an optional email, groups and whether they're an admin, and
+  shows a link, with a message ready to paste into a text or chat. The link
+  opens a page that greets them by name, asks them to choose a password, and
+  signs them in. It works once, for 7 days; making a new one ends the old.
+- **Reset password** makes a link that works once, for an hour, for someone
+  who has forgotten theirs. Their old password keeps working until they use
+  it; then every session and access token they had ends. A reset never stands
+  in for a security key: someone with one still needs it to sign in.
+- **Edit** changes a name or email. An email another person already has is
+  refused.
+
+A link is shown once and never stored, only its hash. The token in it moves
+into a cookie on arrival and out of the address bar, so it isn't left in the
+browser's history. If the portal can only be reached on the tailnet, the
+person needs to be on it too. `outpost user invite`, `user reset` and
+`user edit` do the same from a terminal, and so does the dashboard.
+
+Scripts can list and edit people with an admin's access token for every app:
+
+```
+GET  /.outpost/api/people           {"people": [...]}
+POST /.outpost/api/people/edit      {"username", "display_name"?, "email"?} → {"person": ...}
+```
+
+The API makes no invite or reset link: the token an assistant needs for the
+MCP server below works on it too, and an assistant with an HTTP tool could
+reach it. Links come from the People page, the dashboard, or `outpost user`
+over the local socket.
+
+A GET also takes an admin's session; a POST takes only a token, so no form on
+another site can make one with a browser's cookie. A field `edit` leaves out
+stays as it is, and `""` clears it.
+
+And for an admin's assistant, an MCP server at `POST /.outpost/mcp/people`,
+apart from the logs and bus server so connecting one doesn't connect the
+other. Its tools are `list_people`, `add_person` and `rename_person`. It
+deliberately can't make invite or reset links, make anyone an admin, or set
+an email, not even a new person's: an assistant reads text it didn't choose,
+and each of those lets someone into an account. Someone `add_person` adds
+can't sign in until a person sends their invite from the People page.
 
 ### Security keys
 

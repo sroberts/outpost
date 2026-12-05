@@ -139,7 +139,23 @@ Precondition: the bus is on (the default) and at least one `fakeservice` app dec
 10. Non-admin (bob) opens `/bus` and POSTs to it. Expected: refused; no "Event bus" in his nav. `/.outpost/api/bus/streams` with bob's cookie: refused.
 11. A cross-origin POST to `/bus`. Expected: refused.
 
-## 20. Access tokens in the portal
+## 20. People (admin)
+Precondition: admin and bob exist (bob has a password). Check at 1280px and 390px.
+1. Admin's places nav. Expected: a "People" link with its icon; `/people` marks it current.
+2. `/people`. Expected: one row per person with a plain status (active, invited, invite expired, not set up, turned off), last sign-in, admin and groups; "Invite someone" sits above the list with a "New invite" toggle, open while the admin is the only person; the admin's own row offers "Change your password" (to `/account`), not a reset link.
+3. Invite with a name only (`Jo Bloggs`, groups `family`). Expected: a panel with a ready-to-send message and the link (`/welcome?t=…`), each with a Copy button (shown by people.js), a Send button where the browser has a share sheet, and Done; Jo listed as invited with when the link stops working; the username made from the name (`jo.bloggs`).
+4. Invite again with a username that exists. Expected: an inline error naming it; the form keeps what was typed; nobody added.
+5. Open the link in another browser. Expected: the address becomes `/welcome` (token gone), "Welcome, Jo Bloggs", "You'll sign in as jo.bloggs" before the form, a password form with the 12-character rule stated up front, and "Show password" (shown by people.js), which switches both fields.
+6. Submit a short or mismatched password. Expected: an inline error; the link still works.
+7. Submit a good password. Expected: signed in, on the catalog; Jo's row reads "Last signed in today".
+8. Open the same link again. Expected: "This link has stopped working", naming nobody, with a way to sign in.
+9. An invited person's "New invite link…" opens a confirm saying the link sent before stops working. Bob's "Reset password…", then "Make a reset link". Expected: a `/reset?t=…` link; bob's old password still works until it's used. Using it: a new password, bob's other sessions end; with a security key, sent to sign in ("…and your security key") rather than signed in.
+10. Bob's "Edit…": set an email. Expected: "Saved Bob's details."; an email another person has is refused inline.
+11. As bob: `/people` refused (403), no People in his nav; a cross-origin POST to `/people` refused.
+12. API: `GET /.outpost/api/people` with the admin's session works; `POST /.outpost/api/people/edit` with the session is 401, with an admin token for every app changes the name, with a scoped or non-admin token is 403; `POST …/invite` and `…/reset` are 403 with no link, whatever the token.
+13. MCP: `POST /.outpost/mcp/people` `tools/list` with an admin token. Expected: `list_people`, `add_person`, `rename_person`; `add_person` adds someone with no link and no password; `admin` or `email` in arguments is refused.
+
+## 21. Access tokens in the portal
 Precondition: an admin and a user (bob) with a password; bob has a CLI token (`outpost token create bob --name backup-cron --app <app> --expires 90d`). Check at 1280px and 390px.
 1. bob opens `/account#tokens`. Expected: an "Access tokens" panel listing backup-cron with its apps, when made, when it expires and "Never used"; no "Access tokens" link in his places nav.
 2. Make a token (Make a token… when he already has one) with a name, one app, 7 days, and a wrong password. Expected: an inline error; the form stays open and keeps what was typed; no token is made.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"golang.org/x/term"
 
@@ -30,6 +31,9 @@ var (
 
 const userUsage = `usage:
   outpost user add <name> [--admin] [--email E] [--display-name N] [--group G]... [--no-password | --password-stdin]
+  outpost user invite <name> [--admin] [--email E] [--display-name N] [--group G]...
+  outpost user reset <name>
+  outpost user edit <name> [--display-name N] [--email E]
   outpost user passwd <name> [--password-stdin]
   outpost user rm <name>
   outpost user list
@@ -53,6 +57,12 @@ func (a *app) cmdUser(args []string) error {
 	switch sub {
 	case "add":
 		return a.cmdUserAdd(rest)
+	case "invite":
+		return a.cmdUserInvite(rest)
+	case "reset":
+		return a.cmdUserReset(rest)
+	case "edit":
+		return a.cmdUserEdit(rest)
 	case "passwd":
 		return a.cmdUserPasswd(rest)
 	case "rm", "remove":
@@ -148,6 +158,102 @@ func (a *app) cmdUserAdd(args []string) error {
 		Username: name, DisplayName: *display, Email: *email,
 		Admin: *admin, Password: password, AddGroups: groups,
 	})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(a.out, msg)
+	return nil
+}
+
+// cmdUserInvite adds someone and prints the link they choose a password
+// with, so nobody has to pick one for them. Named alone, someone already
+// added who hasn't chosen a password gets a new link.
+func (a *app) cmdUserInvite(args []string) error {
+	fs := flag.NewFlagSet("user invite", flag.ContinueOnError)
+	fs.SetOutput(a.err)
+	admin := fs.Bool("admin", false, "make them an admin")
+	email := fs.String("email", "", "email address, passed to apps")
+	display := fs.String("display-name", "", "display name, passed to apps")
+	var groups repeated
+	fs.Var(&groups, "group", "add them to a group (repeatable)")
+	name, err := parseNamed(fs, "user invite", args)
+	if err != nil {
+		return err
+	}
+	c, err := a.daemon()
+	if err != nil {
+		return err
+	}
+	msg, link, err := c.UserInvite(ipc.UserRequest{
+		Username: name, DisplayName: *display, Email: *email,
+		Admin: *admin, AddGroups: groups,
+	})
+	if err != nil {
+		return err
+	}
+	a.printLink(msg, link)
+	return nil
+}
+
+// cmdUserReset prints a link someone chooses a new password with, for a
+// forgotten one. Their current password works until they use it.
+func (a *app) cmdUserReset(args []string) error {
+	fs := flag.NewFlagSet("user reset", flag.ContinueOnError)
+	fs.SetOutput(a.err)
+	name, err := parseNamed(fs, "user reset", args)
+	if err != nil {
+		return err
+	}
+	c, err := a.daemon()
+	if err != nil {
+		return err
+	}
+	msg, link, err := c.UserResetLink(name)
+	if err != nil {
+		return err
+	}
+	a.printLink(msg, link)
+	return nil
+}
+
+// printLink shows a link the way it's meant to be used: on a line of its
+// own, to copy and send.
+func (a *app) printLink(msg string, link ipc.LinkInfo) {
+	fmt.Fprintln(a.out, msg)
+	fmt.Fprintln(a.out)
+	fmt.Fprintln(a.out, "  "+link.URL)
+	fmt.Fprintln(a.out)
+	fmt.Fprintf(a.out, "Send it to them however suits. It expires %s.\n", link.ExpiresAt.Local().Format("Mon 2 Jan 15:04"))
+}
+
+// cmdUserEdit changes a name or an email. Only the flags given change, so
+// --email "" clears an email and leaving --email out keeps it.
+func (a *app) cmdUserEdit(args []string) error {
+	fs := flag.NewFlagSet("user edit", flag.ContinueOnError)
+	fs.SetOutput(a.err)
+	display := fs.String("display-name", "", "new display name")
+	email := fs.String("email", "", "new email address")
+	name, err := parseNamed(fs, "user edit", args)
+	if err != nil {
+		return err
+	}
+	var setName, setEmail *string
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "display-name":
+			setName = display
+		case "email":
+			setEmail = email
+		}
+	})
+	if setName == nil && setEmail == nil {
+		return errors.New("user edit: give --display-name, --email or both")
+	}
+	c, err := a.daemon()
+	if err != nil {
+		return err
+	}
+	msg, err := c.UserEdit(name, setName, setEmail)
 	if err != nil {
 		return err
 	}
@@ -262,6 +368,10 @@ func writeUserTable(w io.Writer, users []ipc.UserInfo) error {
 		switch {
 		case u.Disabled:
 			status = "disabled"
+		case !u.HasPassword && !u.InviteExpiresAt.IsZero() && u.InviteExpiresAt.After(time.Now()):
+			status = "invited"
+		case !u.HasPassword && !u.InviteExpiresAt.IsZero():
+			status = "invite expired"
 		case !u.HasPassword:
 			status = "no password"
 		}

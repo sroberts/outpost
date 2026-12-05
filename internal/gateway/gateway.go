@@ -411,6 +411,8 @@ func (g *Gateway) route(w http.ResponseWriter, r *http.Request, host string) {
 				g.serveOwnMCP(w, r)
 			case isBusAPIPath(r.URL.Path):
 				g.serveBusAPI(w, r)
+			case isPeopleAPIPath(r.URL.Path):
+				g.servePeopleAPI(w, r)
 			default:
 				g.serveLogsAPI(w, r)
 			}
@@ -442,8 +444,21 @@ func (g *Gateway) route(w http.ResponseWriter, r *http.Request, host string) {
 			g.serveApp(w, r, rt)
 			return
 		}
-		// No detail: a probe shouldn't learn which apps exist.
-		http.NotFound(w, r)
+		// No detail: a probe shouldn't learn which apps exist. The page is
+		// the same for every unknown host, and its stylesheets are served
+		// here too, as on any app's host, since the page links them there.
+		switch r.URL.Path {
+		case cssPath:
+			g.serveCSS(w, r)
+		case themeCSSPath:
+			g.serveTheme(w, r)
+		default:
+			if strings.HasPrefix(r.URL.Path, reservedPrefix) || oauthDiscovery(r.URL.Path) {
+				http.NotFound(w, r)
+				return
+			}
+			g.notFound(w, r)
+		}
 	}
 }
 

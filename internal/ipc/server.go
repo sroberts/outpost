@@ -283,7 +283,7 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 
 	case CmdUserAdd, CmdUserPasswd, CmdUserRemove, CmdUserList, CmdUserGroups,
 		CmdUserDisable, CmdUserEnable, CmdUserLogout, CmdUserAdmin, CmdUserSignIns, CmdUserTailnet, CmdAuthRotate,
-		CmdUser2FAReset, CmdUser2FARequire:
+		CmdUser2FAReset, CmdUser2FARequire, CmdUserInvite, CmdUserResetLink, CmdUserEdit:
 		return s.dispatchAuth(ctx, req)
 
 	case CmdTokenCreate, CmdTokenList, CmdTokenRevoke, CmdTokenClients, CmdTokenRevokeClient:
@@ -327,6 +327,40 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 	default:
 		return errorResponse(fmt.Errorf("unknown command %q", req.Command))
 	}
+}
+
+// dispatchLink makes an invite or reset link. It needs the gateway: the link
+// opens one of its pages, and its address comes from the gateway's.
+func (s *Server) dispatchLink(ctx context.Context, cmd string, u UserRequest) Response {
+	if s.gateway == nil {
+		return errorResponse(errors.New("invite and reset links open a page on the gateway, which is off; turn it on with [gateway] enabled = true in config.toml, then run `outpost daemon restart`"))
+	}
+	origin := s.gateway.Status().PublicURL
+	if cmd == CmdUserResetLink {
+		name := strings.ToLower(strings.TrimSpace(u.Username))
+		tok, exp, err := s.auth.CreateLink(name, auth.LinkReset, "")
+		if err != nil {
+			return errorResponse(err)
+		}
+		s.feed(ctx, gateway.EventPeople, "a password reset link for "+name+" made from the CLI")
+		return Response{OK: true,
+			Message: "reset link for " + name + "; it works once, and their current password keeps working until they use it",
+			Link:    &LinkInfo{URL: gateway.LinkURL(origin, auth.LinkReset, tok), ExpiresAt: exp}}
+	}
+	p, tok, exp, err := gateway.InvitePerson(s.auth, gateway.Invite{
+		Username: u.Username, DisplayName: u.DisplayName, Email: u.Email,
+		Admin: u.Admin, Groups: u.AddGroups,
+	}, "")
+	if err != nil {
+		return errorResponse(err)
+	}
+	s.feed(ctx, gateway.EventPeople, "an invite link for "+p.Username+" made from the CLI")
+	msg := "invite link for " + p.Username
+	if p.Admin {
+		msg += " (admin)"
+	}
+	return Response{OK: true, Message: msg + "; it works once, for them to choose a password",
+		Link: &LinkInfo{URL: gateway.LinkURL(origin, auth.LinkInvite, tok), ExpiresAt: exp}}
 }
 
 // errNoAuth is what user management says on a daemon without an auth store,
@@ -382,6 +416,20 @@ func (s *Server) dispatchAuth(ctx context.Context, req Request) Response {
 			msg += "; they can't log in until `outpost user passwd " + u.Username + "` sets a password"
 		}
 		return Response{OK: true, Message: msg}
+
+	case CmdUserInvite, CmdUserResetLink:
+		return s.dispatchLink(ctx, req.Command, u)
+
+	case CmdUserEdit:
+		if u.SetDisplayName == nil && u.SetEmail == nil {
+			return errorResponse(errors.New("user edit: give --display-name, --email or both"))
+		}
+		p, err := gateway.EditPerson(s.auth, u.Username, u.SetDisplayName, u.SetEmail)
+		if err != nil {
+			return errorResponse(err)
+		}
+		s.feed(ctx, gateway.EventPeople, fmt.Sprintf("%s's details changed from the CLI", p.Username))
+		return Response{OK: true, Message: fmt.Sprintf("%s: name %q, email %q", p.Username, p.DisplayName, p.Email)}
 
 	case CmdUserPasswd:
 		tokens := s.liveTokens(u.Username)
