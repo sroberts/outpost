@@ -138,3 +138,17 @@ Precondition: the bus is on (the default) and at least one `fakeservice` app dec
 9. Dead letters with an entry (a consumer that never acks past max_deliver). Expected: listed with subject, app, tries, time, short event id and payload; the owning subscription is marked with a link to them; Replay… opens a confirm, and replaying redirects with a notice naming the subject and short event id ("Replayed <subject> (event <id>) to every app subscribed to it.").
 10. Non-admin (bob) opens `/bus` and POSTs to it. Expected: refused; no "Event bus" in his nav. `/.outpost/api/bus/streams` with bob's cookie: refused.
 11. A cross-origin POST to `/bus`. Expected: refused.
+
+## 20. Access tokens in the portal
+Precondition: an admin and a user (bob) with a password; bob has a CLI token (`outpost token create bob --name backup-cron --app <app> --expires 90d`). Check at 1280px and 390px.
+1. bob opens `/account#tokens`. Expected: an "Access tokens" panel listing backup-cron with its apps, when made, when it expires and "Never used"; no "Access tokens" link in his places nav.
+2. Make a token (Make a token… when he already has one) with a name, one app, 7 days, and a wrong password. Expected: an inline error; the form stays open and keeps what was typed; no token is made.
+3. The same with his password. Expected: a page titled "Your new access token" showing the `opat_` secret once (and nowhere else on the page); `Cache-Control: no-store`; Copy puts it on the clipboard.
+4. Use it: `curl -H "Authorization: Bearer <secret>" http://<app>.<host>/up`. Expected: 200 for the app it was scoped to; 401 for another app.
+5. I've saved it. Expected: a real page load (`/account?token=saved#tokens`) that no longer shows the secret; the token is listed as "Used in the last hour from <address>".
+6. Rotate… on it, with his password. Expected: a new secret, a note saying when the replaced one stops working (a day on); the old secret still works until then.
+7. Pick a token and Revoke the ones picked… then confirm. Expected: "1 token revoked."; it's gone from the list; anything using it gets 401.
+8. bob opens `/tokens` and POSTs to it. Expected: refused (403); nothing revoked.
+9. Admin opens `/tokens`. Expected: "Access tokens" current in the places nav; every user's tokens with the user's name; User and App filters narrow the list (a token for every app is kept by any app filter).
+10. Admin picks one of bob's tokens and revokes it (behind the confirm). Expected: "1 token revoked."; the filter is kept; the feed records who revoked it.
+11. A cross-origin POST to `/account` (action token-revoke) or `/tokens`. Expected: refused.
