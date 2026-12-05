@@ -162,8 +162,14 @@
 </form>
 <noscript><p class="hint">Tap New recovery codes… again to cancel.</p></noscript>
 </details>
-{{else}}<h3>Add a security key</h3>
+{{else if .Missing}}<h3>Add a security key</h3>
 {{template "key-add" $}}
+{{else}}{{/* Folded like the rest of the panel, so a new account's page isn't
+a stack of forms each asking for the password; opened only when a key is
+what the account needs. */}}<details class="confirm key-add" name="keys"{{if eq .ErrorIn "add"}} open{{end}}><summary class="pill"><span>Add a security key<span aria-hidden="true">…</span></span></summary>
+{{template "key-add" $}}
+<noscript><p class="hint">Tap Add a security key… again to cancel.</p></noscript>
+</details>
 {{end}}</section>
 {{end}}{{end}}
 {{define "key-add"}}{{with .Keys}}<p class="error" id="keys-add-error" data-key-status role="alert"{{if ne .ErrorIn "add"}} hidden{{end}}>{{if eq .ErrorIn "add"}}{{.Error}}{{end}}</p>
@@ -229,8 +235,10 @@ other change on this page that can't. */}}<details class="confirm" name="tokens"
 <noscript><p class="hint">Tap Make a token… again to cancel.</p></noscript>
 </details>
 {{else}}<p class="empty">You have no access tokens.</p>
-<h3 id="token-make">Make a token</h3>
+<details class="confirm token-add" name="tokens" id="token-make"{{if eq .ErrorIn "create"}} open{{end}}><summary class="pill"><span>Make a token<span aria-hidden="true">…</span></span></summary>
 {{template "token-make" $}}
+<noscript><p class="hint">Tap Make a token… again to cancel.</p></noscript>
+</details>
 {{end}}</section>
 {{end}}{{end}}
 {{define "token-make"}}{{with .Tokens}}{{if eq .ErrorIn "create"}}<p class="error" id="token-create-error" role="alert">{{.Error}}</p>

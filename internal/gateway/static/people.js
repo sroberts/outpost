@@ -39,6 +39,9 @@
     f.addEventListener("focus", function () { f.select(); });
   });
   if (!navigator.clipboard) return;
+  // The pill's own words change, which a screen reader doesn't announce;
+  // the status line beside them says it once.
+  var said = document.querySelector("[data-copied]");
   document.querySelectorAll("button[data-copy]").forEach(function (b) {
     var field = document.getElementById(b.dataset.copy);
     if (!field) return;
@@ -48,7 +51,11 @@
     b.addEventListener("click", function () {
       navigator.clipboard.writeText(field.value).then(function () {
         label.textContent = "Copied";
-        setTimeout(function () { label.textContent = words; }, 2000);
+        if (said) said.textContent = "Copied";
+        setTimeout(function () {
+          label.textContent = words;
+          if (said) said.textContent = "";
+        }, 2000);
       }, function () {
         field.select();
       });

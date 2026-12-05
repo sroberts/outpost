@@ -240,6 +240,10 @@ func failureWords(kind string) string {
 		return "failed security key check"
 	case EventRecoveryFail:
 		return "wrong recovery code"
+	case EventLinkFail:
+		// Nobody signed in or tried to: someone opened a link that had
+		// stopped working.
+		return "dead invite or reset link"
 	}
 	return "failed sign-in"
 }
