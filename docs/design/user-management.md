@@ -1,6 +1,6 @@
 # Design: managing people from the portal
 
-Status: being built. PR 1 (auth: one-time links and profile edits, #202) open; PR 2 (every interface) written.
+Status: being built. PRs 1 (#202) and 2 (#203) merged; PR 4 (a person's page) written.
 Branch: `feat/user-management`
 Date: 2026-12-03
 
@@ -303,6 +303,17 @@ Answered by the owner on 2026-12-03: yes to all four.
   which anyone who can make an app log a line can write, and account tools
   next to it would be one prompt injection away. On its own, connecting it is
   a separate choice.
+- **PR 4: each person has their own page,** `/people/<username>`, rather
+  than every action on the list's rows. Turning off, removing, admin rights,
+  key resets and setting a password are what shut someone out or take over
+  an account, and a page away from the list they're a deliberate visit rather
+  than a slip on a long page. The list keeps invites, reset links and edits.
+  Your own page leaves out what would shut you out (another admin can) and
+  sends you to `/account` for your own password, keys and sign-ins.
+- **PR 4 leaves out** the invite link's QR code (it needs a dependency), the
+  list's "number of apps they can open" (it comes with PR 7's access
+  overrides), and a person's connected clients, which their access tokens
+  count covers for now and `outpost token clients` lists.
 - **PR 2: MCP never hands out a credential.** `add_person` adds someone with
   no link; a person sends the invite. There's no reset tool, no admin flag, and
   `rename_person` changes only the name, because an email is where reset mail

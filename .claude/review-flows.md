@@ -142,7 +142,7 @@ Precondition: the bus is on (the default) and at least one `fakeservice` app dec
 ## 20. People (admin)
 Precondition: admin and bob exist (bob has a password). Check at 1280px and 390px.
 1. Admin's places nav. Expected: a "People" link with its icon; `/people` marks it current.
-2. `/people`. Expected: one row per person with a plain status (active, invited, invite expired, not set up, turned off), last sign-in, admin and groups; "Invite someone" sits above the list with a "New invite" toggle, open while the admin is the only person; the admin's own row offers "Change your password" (to `/account`), not a reset link.
+2. `/people`. Expected: each name links to that person's page (flow 22); one row per person with a plain status (active, invited, invite expired, not set up, turned off), last sign-in, admin and groups; "Invite someone" sits above the list with a "New invite" toggle, open while the admin is the only person; the admin's own row offers "Change your password" (to `/account`), not a reset link.
 3. Invite with a name only (`Jo Bloggs`, groups `family`). Expected: a panel with a ready-to-send message and the link (`/welcome?t=…`), each with a Copy button (shown by people.js), a Send button where the browser has a share sheet, and Done; Jo listed as invited with when the link stops working; the username made from the name (`jo.bloggs`).
 4. Invite again with a username that exists. Expected: an inline error naming it; the form keeps what was typed; nobody added.
 5. Open the link in another browser. Expected: the address becomes `/welcome` (token gone), "Welcome, Jo Bloggs", "You'll sign in as jo.bloggs" before the form, a password form with the 12-character rule stated up front, and "Show password" (shown by people.js), which switches both fields.
@@ -168,3 +168,17 @@ Precondition: an admin and a user (bob) with a password; bob has a CLI token (`o
 9. Admin opens `/tokens`. Expected: "Access tokens" current in the places nav; every user's tokens with the user's name; User and App filters narrow the list (a token for every app is kept by any app filter).
 10. Admin picks one of bob's tokens and revokes it (behind the confirm). Expected: "1 token revoked."; the filter is kept; the feed records who revoked it.
 11. A cross-origin POST to `/account` (action token-revoke) or `/tokens`. Expected: refused.
+
+## 22. A person's page (admin)
+Precondition: admin and bob exist (bob has a password, groups `family`, and is signed in in another browser). Check at 1280px and 390px.
+1. `/people`: bob's name is a link. Expected: `/people/bob`, "Bob" as the heading, "Back to people", People current in the places nav; sections Access, Where they're signed in, Security keys, Password, Remove.
+2. Groups: set `friends, book-club`, Save groups. Expected: "Saved Bob's groups." in Access; a bad group (`no/slashes`) is refused inline.
+3. Make an admin… with a wrong password. Expected: "That isn't your current password." in Access; bob unchanged. With the right one: "Bob is now an admin."; Stop being an admin… undoes it.
+4. Where they're signed in: bob's other browser listed, none marked "You're using this one"; Sign out on it. Expected: "That sign-in is over…"; bob's browser goes to sign-in on its next page.
+5. Sign out everywhere…, then confirm. Expected: the notice names revoked tokens if bob had any; the admin stays signed in.
+6. Require a key. Expected: the notice says what it means; Stop requiring a key undoes it. With `[gateway] require_2fa` on, the button isn't offered.
+7. Set a password for them…: a mismatch is caught before it's sent (people.js); with the right admin password it works, and bob is signed out everywhere.
+8. Turn off…, then confirm. Expected: "Bob is turned off…", bob's row on `/people` reads Turned off, bob can't sign in; Turn back on restores it.
+9. Remove Bob… with a wrong typed name, then a wrong password: each refused inline, the confirm left open. With both right: back on `/people` with "Removed bob."; `/people/bob` is 404.
+10. The admin's own page (`/people/admin`): "This is you", with a link to the account page; no Turn off, Remove, admin change, sign-ins, key reset or password. A POST of any of those is refused.
+11. As bob: `/people/admin` refused (403); a cross-origin POST refused.

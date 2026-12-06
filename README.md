@@ -1520,6 +1520,29 @@ Nobody has to choose a password for anyone else:
 - **Edit** changes a name or email. An email another person already has is
   refused.
 
+Each name opens that person's own page (`/people/<username>`), which holds
+everything that changes their access:
+
+- **Groups**, and **make an admin** or **stop being an admin**.
+- **Turn off** signs them out everywhere, revokes their access tokens and
+  cancels any invite or reset link, until they're turned back on. Nothing of
+  theirs is removed.
+- **Where they're signed in**, with a Sign out for each device and **Sign out
+  everywhere**, which revokes their access tokens too.
+- **Security keys**: require one of them, or **reset** them for someone who
+  has lost theirs (their keys and recovery codes go, and they sign in with
+  their password next).
+- **Set a password for them**, for someone sitting next to you. A reset link
+  is the usual way, so you never know it.
+- **Remove**, for good: you type their username to confirm.
+
+Making someone an admin, resetting their keys, setting their password and
+removing them each ask for your own password again, under the sign-in
+throttle. You can't turn yourself off, remove yourself or change your own
+admin rights there (another admin can), and your own password, keys and
+sign-ins stay on your account page. Every change is recorded in the activity
+feed with the admin who made it.
+
 A link is shown once and never stored, only its hash. The token in it moves
 into a cookie on arrival and out of the address bar, so it isn't left in the
 browser's history. If the portal can only be reached on the tailnet, the

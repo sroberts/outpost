@@ -850,6 +850,12 @@ form > .hint.field-hint { margin: -0.65rem 0 0; }
 .people .rows .top > .smark { margin-top: 0.3em; }
 .people .rows .top > :not(.smark) { grid-column: 2; min-width: 0; }
 .people .rows .top > .name { overflow-wrap: anywhere; }
+/* A name opens that person's page: underlined quietly, so the list still
+   reads as names, but it's plain that it goes somewhere. */
+.people .rows .name a { color: inherit; text-decoration: underline; text-decoration-color: var(--field-edge); text-underline-offset: 0.2em; }
+.people .rows .name a:hover { text-decoration-color: var(--beam); }
+.person .panel > form + .row-acts { margin-top: 1rem; }
+.person .panel > .confirm, .person .panel > form + form { margin-top: 0.75rem; }
 /* Inviting is the page's main action, so its toggle is a pill like the rows'
    actions rather than dim text. */
 .people .fold .ref > summary .count {
