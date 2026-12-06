@@ -619,7 +619,7 @@ A service conforms when all of these are true.
 - [ ] Gives every `--op-*` it reads a fallback, so it looks right with no Outpost
 - [ ] Fills its primary action with `--op-text`, labelled `--op-bg`, and keeps the accent for marks
 - [ ] Draws focus with `--op-focus`, never the accent, as an outline of `--op-focus-width` offset by `--op-focus-offset`
-- [ ] Takes borders, shadows and the dialog scrim from `--op-border-width`, `--op-shadow-1`, `--op-shadow-2` and `--op-overlay`, and sets a floating layer on `--op-surface-raised` with a rule, so it stands off in a flat theme
+- [ ] Takes borders, shadows and the dialog scrim from `--op-border-width`, `--op-shadow-1`, `--op-shadow-2` and `--op-overlay`, and sets a floating layer on `--op-surface-raised` with a `--op-layer-edge` border, so it stands off in a flat theme
 - [ ] Uses the danger tokens only for broken, destructive or alarming, with `--op-danger-plate` and `--op-on-danger` for fills
 - [ ] Lets the theme's fonts, colours and corners win, and keeps only colours that encode data as its own
 - [ ] Reads the rendition and the mode as §18 says, and looks right in both renditions of every theme
@@ -1576,6 +1576,7 @@ for something else breaks under the theme it wasn't tried in.
 | `--op-text-press` | that button pressed or hovered |
 | `--op-text-dim` | secondary text |
 | `--op-field-edge` | an input's border at rest |
+| `--op-layer-edge` | a floating layer's border: a menu, popover or dialog |
 | `--op-accent` | the theme's colour: links, selected things, what's working |
 | `--op-on-accent` | text on an accent fill |
 | `--op-focus` | the focus ring, the caret, the selection |
@@ -1622,8 +1623,8 @@ operator may choose one for every preset. Sizes are the same in both
 renditions unless the operator overrides one in only one of them.
 
 Some themes are flat: their shadows are `none`. So a floating layer always
-takes `--op-surface-raised` and a `--op-border-width` border in `--op-rule`,
-and adds `--op-shadow-2`; then it stands off in every theme, and you never
+takes `--op-surface-raised` and a `--op-border-width` border in
+`--op-layer-edge`, and adds `--op-shadow-2`; then it stands off in every theme, and you never
 need to test for `none`. Keep a field's or a control's own edge at least
 1px (`max(var(--op-border-width), 1px)`), since a theme may set the hairline
 to `0px`. Draw focus as an outline of `--op-focus-width` in `--op-focus`,
@@ -1652,7 +1653,8 @@ or a Unicode glyph, which takes neither the stroke nor the colour.
 Every theme meets WCAG AA for `--op-text`, `--op-text-dim` and
 `--op-danger-ink` on `--op-bg`, for the `on-` pairs on their fills, and for
 `--op-bg` on `--op-text`; `--op-accent`, `--op-focus` and `--op-field-edge`
-reach 3:1 on `--op-bg`. Nothing is promised on the surfaces, so check any
+reach 3:1 on `--op-bg`; `--op-layer-edge` is at least 1.6:1 on `--op-bg`
+and on `--op-surface-raised`. Nothing else is promised on the surfaces, so check any
 pair you set there. `--op-radius`, `--op-radius-pill`, the `--op-text-*` sizes, `--op-space`,
 `--op-control-height`, `--op-border-width` and the `--op-focus-*` lengths are always lengths
 with a unit, `0px` included, so they work in `calc()`.
