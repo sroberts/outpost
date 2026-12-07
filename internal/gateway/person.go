@@ -196,16 +196,6 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 		g.lg("err", err, "for", who).Errorf("gateway: %s %s: %v", action, who, err)
 		fail(http.StatusInternalServerError, at, "Something went wrong. Try again.")
 	}
-	// refused is the store saying no: the last-admin guard is the admin's
-	// to fix and said in the page's words, anything else is a failure that
-	// isn't theirs to read.
-	refused := func(at string, err error) {
-		if isLastAdmin(err) {
-			fail(http.StatusBadRequest, at, "They're the only admin who can sign in. Make someone else an admin first, so someone can still manage Outpost.")
-			return
-		}
-		broke(at, err)
-	}
 	if personSelfOnly[action] && p.Username == u.Username {
 		// Not a form on the page that failed: your own page has none of
 		// these, so the refusal goes atop Access.
@@ -236,7 +226,7 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 			return
 		}
 		if err := g.auth.SetAdmin(who, on); err != nil {
-			refused("access", err)
+			g.storeRefused(err, fail, broke, "access")
 			return
 		}
 		if on {
@@ -279,6 +269,14 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 
 	case "require":
 		on := f.Get("require") == "on"
+		// Requiring a key of yourself with none to use would hold you to
+		// your account page, People included, until one is added, and
+		// where a key can't be added that's the admin locked out of
+		// Outpost's pages. Add one first, then require it.
+		if on && p.Username == u.Username && p.SecurityKeys == 0 && !p.Require2FA {
+			fail(http.StatusBadRequest, "keys", "Add a security key on your account page first, then require it here.")
+			return
+		}
 		if err := g.auth.SetRequire2FA(who, on); err != nil {
 			broke("keys", err)
 			return
@@ -294,7 +292,7 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 	case "disable":
 		n := liveTokens()
 		if err := g.auth.SetDisabled(who, true); err != nil {
-			refused("access", err)
+			g.storeRefused(err, fail, broke, "access")
 			return
 		}
 		g.activity.record(EventPeople, "%s turned %s off from %s", u.Username, who, ip)
@@ -385,7 +383,7 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 		}
 		n := liveTokens()
 		if err := g.auth.RemoveUser(who); err != nil {
-			refused("remove", err)
+			g.storeRefused(err, fail, broke, "remove")
 			return
 		}
 		g.activity.record(EventPeople, "%s removed %s from %s", u.Username, who, ip)
@@ -397,8 +395,14 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 	}
 }
 
-// isLastAdmin says err is the store's last-admin guard. The store has no
-// sentinel for it, so it's known by its words.
-func isLastAdmin(err error) bool {
-	return strings.Contains(err.Error(), "last enabled admin")
+// storeRefused answers a refusal from the store: the last-admin guard, the
+// one an admin can expect to meet here, in the page's words, and anything
+// else as a failure that's logged rather than shown, since the store's own
+// words can carry database detail the page has no business repeating.
+func (g *Gateway) storeRefused(err error, fail func(int, string, string), broke func(string, error), at string) {
+	if strings.Contains(err.Error(), "last enabled admin") {
+		fail(http.StatusBadRequest, at, "They're the only admin who can sign in. Make someone else an admin first, so someone can still manage Outpost.")
+		return
+	}
+	broke(at, err)
 }

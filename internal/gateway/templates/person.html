@@ -73,7 +73,7 @@
 {{if and (eq .ErrorAt "keys") (not .Rechecked)}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <p>{{if .Keys}}{{.Keys}} security {{if eq .Keys 1}}key{{else}}keys{{end}} added.{{else}}No security keys yet.{{end}} {{if .Everyone}}Everyone here needs one to sign in.{{else if .Require2FA}}They need one to sign in.{{else}}They don't need one to sign in.{{end}}</p>
 <div class="row-acts">
-{{if not .Everyone}}<form method="post" action="/people/{{.Username}}#keys">
+{{if and (not .Everyone) (or (not .Self) .Keys .Require2FA)}}<form method="post" action="/people/{{.Username}}#keys">
 <input type="hidden" name="action" value="require">
 <input type="hidden" name="require" value="{{if .Require2FA}}off{{else}}on{{end}}">
 <button class="pill" type="submit"><span>{{if .Require2FA}}Stop requiring a key{{else}}Require a key{{end}}</span></button>
