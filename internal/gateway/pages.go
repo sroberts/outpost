@@ -285,9 +285,10 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 	}
 	// Every page an admin sees links to the same places, from the same list
 	// at its foot, so getting from one to another never goes through home.
-	// Not under recovery codes either: shown once, they're the one page
-	// that shouldn't offer a way off it but the button that says they're kept.
-	if d.Admin && d.Who != "" && !d.Restricted && name != "codes" {
+	// Not under recovery codes or a new access token either: shown once,
+	// they're the pages that shouldn't offer a way off them but the button
+	// that says they're kept.
+	if d.Admin && d.Who != "" && !d.Restricted && !shownOnce(name) {
 		d.UpdatesLink = g.updater != nil
 		d.AddLink = g.adder != nil
 		d.SecretsLink = g.secrets != nil
@@ -311,6 +312,11 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 	w.WriteHeader(status)
 	_, _ = buf.WriteTo(w) // a client that hung up has nothing to be told
 }
+
+// shownOnce names the pages that show a secret for the only time: their
+// rail drops Sign out and the account link, and they list no places, so the
+// one way off is the button that says it's kept.
+func shownOnce(name string) bool { return name == "codes" || name == "token" }
 
 // pageHeaders lock the gateway's own pages down. They go on nothing proxied:
 // an app's headers are the app's business.

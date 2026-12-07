@@ -214,11 +214,6 @@ func (g *Gateway) linkSubmit(w http.ResponseWriter, r *http.Request, p auth.Link
 		http.Redirect(w, r, "/login?"+url.Values{"changed": {"1"}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	if err := g.auth.NoteSignIn(u.Username); err != nil {
-		// The sign-in still happens; only the "last signed in" shown for
-		// them is out of date.
-		g.lg("err", err).Warnf("gateway: %v", err)
-	}
 	how := "with their invite link "
 	if p == auth.LinkReset {
 		how = "with a reset link "

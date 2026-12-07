@@ -605,6 +605,11 @@ func (g *Gateway) startSession(w http.ResponseWriter, r *http.Request, u auth.Us
 		g.render(w, r, http.StatusInternalServerError, "login", form)
 		return
 	}
+	if err := g.auth.NoteSignIn(u.Username); err != nil {
+		// The sign-in still happens; only the "last signed in" shown for
+		// them is out of date.
+		g.lg("err", err).Warnf("gateway: %v", err)
+	}
 	g.activity.record(EventSignIn, "%s signed in %sfrom %s", u.Username, how, ip)
 	g.setCookie(w, tok)
 	g.continueTo(w, r, tok, u, app, next)
@@ -936,7 +941,7 @@ func (g *Gateway) recheck(r *http.Request, u auth.User, current string) (int, st
 		return http.StatusTooManyRequests, "Too many attempts. Try again in " + waitWords(d) + "."
 	}
 	g.checks <- struct{}{}
-	_, err := g.auth.Authenticate(u.Username, current)
+	_, err := g.auth.CheckPassword(u.Username, current) // a confirmation, not a sign-in
 	<-g.checks
 	if err != nil {
 		if !errors.Is(err, auth.ErrBadCredentials) {
