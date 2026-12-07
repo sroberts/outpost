@@ -28,11 +28,28 @@
   document.querySelectorAll("input[data-match]").forEach(function (c) {
     var first = c.form.elements[c.dataset.match];
     if (!first) return;
+    // Said in words beside the field as well as in red, once there's a
+    // mismatch to say, and linked so a screen reader hears why.
+    var said = document.getElementById(c.id + "-error");
+    var mark = function (on) {
+      if (on) c.setAttribute("aria-invalid", "true");
+      else c.removeAttribute("aria-invalid");
+      if (!said) return;
+      said.hidden = !on;
+      if (on) c.setAttribute("aria-describedby", said.id);
+      else c.removeAttribute("aria-describedby");
+    };
     var check = function () {
       c.setCustomValidity(c.value && c.value !== first.value ? "The two passwords don't match." : "");
+      if (!c.validationMessage) mark(false);
     };
     c.addEventListener("input", check);
     first.addEventListener("input", check);
+    // Marked once they've left the field, not at the first keystroke, so a
+    // half-typed confirmation doesn't go red.
+    c.addEventListener("blur", function () {
+      mark(!!(c.validationMessage && c.value));
+    });
   });
   // The phone's share sheet sends the message straight to Messages or a
   // chat, where copying means switching apps and pasting.
