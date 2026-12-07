@@ -291,7 +291,7 @@ func (s *Service) Events(ctx context.Context, q EventQuery) ([]EventRecord, erro
 		}
 
 		rec := decodeEventRecord(streamName, raw.Sequence, raw.Subject, raw.Time, raw.Data)
-		rec.ReplayedFrom = raw.Header.Get(hdrReplayedFromDLQ)
+		rec.ReplayedFrom = s.auth.replayedFrom(raw.Subject, raw.Header)
 		if q.User != "" && rec.Event.OutpostUser != q.User {
 			if seq == 0 {
 				break
@@ -344,7 +344,7 @@ func (s *Service) Tail(ctx context.Context, subject string, fn func(EventRecord)
 			InactiveThreshold: 30 * time.Second,
 		})
 		if err == nil {
-			return tailOrdered(ctx, cons, fn)
+			return s.tailOrdered(ctx, cons, fn)
 		}
 		s.logf("bus: tail %s from the stream: %v; following live messages without sequence numbers", subject, err)
 	}
@@ -370,7 +370,7 @@ func (s *Service) Tail(ctx context.Context, subject string, fn func(EventRecord)
 				return nil
 			}
 			rec := decodeEventRecord(StreamEvents, 0, m.Subject, time.Now().UTC(), m.Data)
-			rec.ReplayedFrom = m.Header.Get(hdrReplayedFromDLQ)
+			rec.ReplayedFrom = s.auth.replayedFrom(m.Subject, m.Header)
 			if err := fn(rec); err != nil {
 				return err
 			}
@@ -380,7 +380,7 @@ func (s *Service) Tail(ctx context.Context, subject string, fn func(EventRecord)
 
 // tailOrdered hands fn each new message from cons until ctx ends or fn
 // fails.
-func tailOrdered(ctx context.Context, cons jetstream.Consumer, fn func(EventRecord) error) error {
+func (s *Service) tailOrdered(ctx context.Context, cons jetstream.Consumer, fn func(EventRecord) error) error {
 	it, err := cons.Messages()
 	if err != nil {
 		return fmt.Errorf("bus: tail: %w", err)
@@ -409,7 +409,7 @@ func tailOrdered(ctx context.Context, cons jetstream.Consumer, fn func(EventReco
 			seq, at = md.Sequence.Stream, md.Timestamp.UTC()
 		}
 		rec := decodeEventRecord(StreamEvents, seq, m.Subject(), at, m.Data())
-		rec.ReplayedFrom = m.Headers().Get(hdrReplayedFromDLQ)
+		rec.ReplayedFrom = s.auth.replayedFrom(m.Subject(), m.Headers())
 		if err := fn(rec); err != nil {
 			return err
 		}
