@@ -1,5 +1,5 @@
-// The People page's copy and send buttons, and the welcome and reset page's
-// "Show password". Each is hidden until this runs, so a browser without
+// The People page's copy and send buttons, the welcome and reset page's
+// "Show password", and the check that a password was typed the same twice. Each is hidden until this runs, so a browser without
 // script, or without the API it needs, shows only what works by hand.
 (function () {
   "use strict";
@@ -21,6 +21,17 @@
       box.checked = false;
       show(false);
     });
+  });
+  // A mismatch is caught here, before the trip to the server and back
+  // empties both fields; the server still checks.
+  document.querySelectorAll("input[data-match]").forEach(function (c) {
+    var first = c.form.elements[c.dataset.match];
+    if (!first) return;
+    var check = function () {
+      c.setCustomValidity(c.value && c.value !== first.value ? "The two passwords don't match." : "");
+    };
+    c.addEventListener("input", check);
+    first.addEventListener("input", check);
   });
   // The phone's share sheet sends the message straight to Messages or a
   // chat, where copying means switching apps and pasting.

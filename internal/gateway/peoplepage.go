@@ -90,12 +90,28 @@ func (g *Gateway) peoplePage(w http.ResponseWriter, r *http.Request) {
 // verb and a username come from the URL, and the name shown is the store's.
 func (g *Gateway) peopleNotice(r *http.Request) (username, notice string) {
 	q := r.URL.Query()
+	if q.Get("done") == "removed" {
+		// Said only of a username that could be someone's and is nobody's
+		// now, so a crafted link can't announce a removal that didn't happen
+		// to someone who's still here.
+		name := q.Get("user")
+		if auth.ValidUsername(name) != nil {
+			return "", ""
+		}
+		if _, err := g.auth.GetUser(name); !errors.Is(err, auth.ErrNoSuchUser) {
+			return "", ""
+		}
+		return "", "Removed " + name + ". Their sign-ins, access tokens and keys went with them."
+	}
 	if q.Get("done") != "edited" {
 		return "", ""
 	}
 	p, err := g.auth.GetUser(q.Get("user"))
 	if err != nil {
 		return "", ""
+	}
+	if p.DisplayName == "" {
+		return p.Username, "Saved " + p.Username + "'s details. With no name, they're shown by their username."
 	}
 	return p.Username, "Saved " + displayName(p) + "'s details."
 }

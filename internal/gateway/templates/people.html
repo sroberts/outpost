@@ -47,7 +47,7 @@
 <h2 class="sr">Everyone who can sign in here</h2>
 <ul class="rows">
 {{range .Rows}}<li id="p-{{.Username}}">
-<div class="top"><span class="smark {{if eq .Status "active"}}up{{else if eq .Status "invited"}}starting{{else}}off{{end}}" aria-hidden="true"></span><h3 class="name">{{.Name}}</h3>{{if ne .Name .Username}}<code>{{.Username}}</code>{{end}}</div>
+<div class="top"><span class="smark {{if eq .Status "active"}}up{{else if eq .Status "invited"}}starting{{else}}off{{end}}" aria-hidden="true"></span><h3 class="name"><a href="/people/{{.Username}}">{{.Name}}</a></h3>{{if ne .Name .Username}}<code>{{.Username}}</code>{{end}}</div>
 <p class="meta">{{if eq .Status "invited"}}Invited; the link {{.Invite}}{{else if eq .Status "invite expired"}}Invite expired{{else if eq .Status "not set up"}}Not set up yet{{else if eq .Status "turned off"}}Turned off{{else}}{{if .LastSeen}}Last signed in {{.LastSeen}}{{else}}Hasn't signed in yet{{end}}{{end}}{{if .Admin}} · admin{{end}}{{if .Groups}} · {{.Groups}}{{end}}{{if .Email}} · {{.Email}}{{end}}</p>
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 <div class="row-acts">
@@ -84,7 +84,7 @@
 </div>
 </li>
 {{end}}</ul>
-<p class="hint">To turn someone off, remove them, or change their groups or admin rights, use <code class="cmd">outpost user</code> on the machine Outpost runs on.</p>
+<p class="hint">Open someone's name to turn them off, remove them, change their groups or admin rights, see where they're signed in, or reset their security keys.</p>
 {{end}}
 </main>
 {{end}}

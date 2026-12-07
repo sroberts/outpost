@@ -23,6 +23,10 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 	if g.enrolGate(w, r) {
 		return
 	}
+	if name, ok := strings.CutPrefix(r.URL.Path, peoplePath+"/"); ok && name != "" {
+		g.servePerson(w, r, name)
+		return
+	}
 	switch r.URL.Path {
 	case "/":
 		g.home(w, r)

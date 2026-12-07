@@ -112,8 +112,12 @@ func loadAsset(file string) (*staticAsset, error) {
 
 func loadPages() (pages, error) {
 	p := pages{}
-	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "people", "token", "tokens"} {
-		t, err := template.New(name).Funcs(template.FuncMap{"lower": strings.ToLower}).
+	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "people", "person", "token", "tokens"} {
+		t, err := template.New(name).Funcs(template.FuncMap{
+			"lower": strings.ToLower,
+			// args hands a defined template more than one value.
+			"args": func(v ...any) []any { return v },
+		}).
 			ParseFS(assets, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
@@ -203,7 +207,9 @@ type pageData struct {
 	PersonLink *linkView
 	// People is the People page, and PeopleLink its place in the admin's
 	// list.
-	People     *peopleView
+	People *peopleView
+	// Person is one person's page under People.
+	Person     *personView
 	PeopleLink bool
 	PeopleJS   string
 	// Restricted marks a user who must add a security key before reaching
