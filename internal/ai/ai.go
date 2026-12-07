@@ -114,6 +114,11 @@ type Service struct {
 	logger   *log.Logger
 	now      func() time.Time
 
+	// declared is the apps whose manifests ask for each kind, replaced on
+	// every apply; declMu guards it alone, since Choice reads it.
+	declMu   sync.Mutex
+	declared map[string][]string
+
 	mu sync.Mutex
 	// issued is which app each handed-out token belongs to.
 	issued *apptoken.Issued
@@ -207,6 +212,9 @@ type Choice struct {
 	Apps  []string `json:"apps,omitempty"`
 	// AppsFromPortal says the portal chose the apps, over config.toml's.
 	AppsFromPortal bool `json:"apps_from_portal,omitempty"`
+	// FromManifest are those of Apps that have it because their manifest
+	// asks for it, with no admin leaving them out.
+	FromManifest []string `json:"from_manifest,omitempty"`
 	// APIs are the paths apps can reach it through; for an OpenAI LLM, not
 	// the Anthropic one.
 	APIs []string `json:"apis,omitempty"`
@@ -229,6 +237,14 @@ func (s *Service) Choice(kind string) Choice {
 	}
 	if c.Every {
 		c.Apps = nil
+	} else {
+		for _, app := range s.declaredFor(kind) {
+			if !slices.Contains(c.Apps, app) && !s.store.isRefused(kind, app) {
+				c.Apps = append(c.Apps, app)
+				c.FromManifest = append(c.FromManifest, app)
+			}
+		}
+		sort.Strings(c.Apps)
 	}
 	if c.Model != "" {
 		c.APIs = providers[c.Provider].apis(kind)
@@ -470,7 +486,29 @@ func (s *Service) Reset(kind, by string) error {
 	return nil
 }
 
-// SetApps chooses which apps may use kind: every app, or those named.
+// SetDeclared replaces, on every apply, the apps whose manifests ask for
+// each kind. They get it on top of config.toml's or the portal's choice,
+// unless an admin has left them out.
+func (s *Service) SetDeclared(declared map[string][]string) {
+	s.declMu.Lock()
+	defer s.declMu.Unlock()
+	s.declared = declared
+}
+
+// declaredFor is the apps whose manifests ask for kind, sorted.
+func (s *Service) declaredFor(kind string) []string {
+	s.declMu.Lock()
+	defer s.declMu.Unlock()
+	return append([]string(nil), s.declared[kind]...)
+}
+
+// ForgetApp drops an admin's refusals of an app that has been removed, so
+// one added again under its name starts from its manifest.
+func (s *Service) ForgetApp(app string) error { return s.store.forgetApp(app) }
+
+// SetApps chooses which apps may use kind: every app, or those named. An
+// app whose manifest asks for kind and isn't named is recorded as left out,
+// which wins over its manifest; one named is no longer.
 func (s *Service) SetApps(kind string, every bool, apps []string, by string) error {
 	if !ValidKind(kind) {
 		return badKind(kind)
@@ -486,6 +524,11 @@ func (s *Service) SetApps(kind string, every bool, apps []string, by string) err
 			}
 		}
 		sort.Strings(clean)
+	}
+	for _, app := range s.declaredFor(kind) {
+		if err := s.store.setRefused(kind, app, !every && !slices.Contains(clean, app)); err != nil {
+			return err
+		}
 	}
 	if err := s.store.setAccess(kind, every, clean, by); err != nil {
 		return err

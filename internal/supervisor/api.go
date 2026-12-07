@@ -468,7 +468,13 @@ func (s *Supervisor) Forget(ctx context.Context, name string) error {
 		}
 		// The row leaving the list is a change, though nothing is persisted.
 		defer s.changes.notify()
-		return nil, s.store.DeleteService(name)
+		if err := s.store.DeleteService(name); err != nil {
+			return nil, err
+		}
+		if s.onForget != nil {
+			s.onForget(name)
+		}
+		return nil, nil
 	})
 	return err
 }

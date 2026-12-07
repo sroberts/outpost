@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS access (
     updated_at INTEGER NOT NULL,
     updated_by TEXT NOT NULL
 );
+-- An admin leaving out an app whose manifest asks for a kind. It wins over
+-- the manifest until the admin gives the kind to the app again.
+CREATE TABLE IF NOT EXISTS refusals (
+    kind TEXT NOT NULL,
+    app  TEXT NOT NULL,
+    PRIMARY KEY (kind, app)
+);
 `
 
 // migrations bring an ai.db from an earlier release up to date. Each is
@@ -88,6 +95,7 @@ type store struct {
 	settings map[string]Setting
 	access   map[string]Access
 	gens     map[string]int64
+	refused  map[string]map[string]bool // kind → app
 }
 
 func openStore(path string) (*store, error) {
@@ -244,8 +252,28 @@ func (s *store) reload() error {
 		return err
 	}
 
+	refused := map[string]map[string]bool{}
+	rrows, err := s.db.Query(`SELECT kind, app FROM refusals`)
+	if err != nil {
+		return fmt.Errorf("read ai refusals: %w", err)
+	}
+	defer func() { _ = rrows.Close() }() // read-only
+	for rrows.Next() {
+		var kind, app string
+		if err := rrows.Scan(&kind, &app); err != nil {
+			return err
+		}
+		if refused[kind] == nil {
+			refused[kind] = map[string]bool{}
+		}
+		refused[kind][app] = true
+	}
+	if err := rrows.Err(); err != nil {
+		return err
+	}
+
 	s.mu.Lock()
-	s.settings, s.access, s.gens = settings, access, gens
+	s.settings, s.access, s.gens, s.refused = settings, access, gens, refused
 	s.mu.Unlock()
 	return nil
 }
@@ -306,6 +334,36 @@ func (s *store) setAccess(kind string, every bool, apps []string, by string) err
 func (s *store) resetAccess(kind string) error {
 	if _, err := s.db.Exec(`DELETE FROM access WHERE kind = ?`, kind); err != nil {
 		return fmt.Errorf("reset ai access: %w", err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM refusals WHERE kind = ?`, kind); err != nil {
+		return fmt.Errorf("reset ai access: %w", err)
+	}
+	return s.reload()
+}
+
+// isRefused reports whether an admin left app out of kind over its manifest.
+func (s *store) isRefused(kind, app string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.refused[kind][app]
+}
+
+// setRefused records, or clears, an admin leaving app out of kind.
+func (s *store) setRefused(kind, app string, refused bool) error {
+	q := `DELETE FROM refusals WHERE kind = ? AND app = ?`
+	if refused {
+		q = `INSERT OR IGNORE INTO refusals (kind, app) VALUES (?, ?)`
+	}
+	if _, err := s.db.Exec(q, kind, app); err != nil {
+		return fmt.Errorf("save ai access: %w", err)
+	}
+	return nil
+}
+
+// forgetApp drops an admin's refusals of an app that is gone.
+func (s *store) forgetApp(app string) error {
+	if _, err := s.db.Exec(`DELETE FROM refusals WHERE app = ?`, app); err != nil {
+		return fmt.Errorf("forget %s's ai access: %w", app, err)
 	}
 	return s.reload()
 }
