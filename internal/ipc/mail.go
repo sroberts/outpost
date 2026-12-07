@@ -21,6 +21,9 @@ type MailRequest struct {
 	Note string `json:"note,omitempty"`
 	// Send is mail.send's: whether the app may send as the account.
 	Send bool `json:"send,omitempty"`
+	// Reset is mail.send's other form: forget the admin's decision, so the
+	// app's manifest decides whether it may send.
+	Reset bool `json:"reset,omitempty"`
 	// Address and Password are mail.account's Gmail login. The password is
 	// an app password; like a secret's value it crosses the 0600 socket in
 	// clear, and the server never logs a request.
@@ -129,6 +132,24 @@ func (s *Server) dispatchMail(ctx context.Context, req Request) Response {
 		s.feed(ctx, gateway.EventMail, "took the mail address +"+r.Route+" away from "+app+" from the CLI")
 		return Response{OK: true, Message: "removed +" + r.Route + "; mail to it now stays in the inbox"}
 	case CmdMailSend:
+		if r.Reset {
+			// Optional, so the gateway's Mail interface (and every fake of it)
+			// needn't grow for a CLI-only command.
+			rs, ok := s.mail.(interface {
+				ResetSend(service, by string) error
+			})
+			if !ok {
+				return errorResponse(errors.New("this daemon can't leave sending to a manifest"))
+			}
+			if err := rs.ResetSend(app, cliUser); err != nil {
+				return errorResponse(err)
+			}
+			s.feed(ctx, gateway.EventMail, "left "+app+"'s sending to its manifest from the CLI")
+			if s.mail.CanSend(app) {
+				return Response{OK: true, Message: app + "'s manifest decides now: it may send mail"}
+			}
+			return Response{OK: true, Message: app + "'s manifest decides now: it can't send mail"}
+		}
 		if err := s.mail.SetSend(app, r.Send, cliUser); err != nil {
 			return errorResponse(err)
 		}
@@ -207,6 +228,13 @@ func (c *Client) MailAliasRemove(service, route string) (string, error) {
 // MailSend says whether service may send mail as the account.
 func (c *Client) MailSend(service string, allowed bool) (string, error) {
 	resp, err := c.do(Request{Command: CmdMailSend, Mail: &MailRequest{Service: service, Send: allowed}})
+	return resp.Message, err
+}
+
+// MailSendReset forgets the admin's decision about service sending, so its
+// manifest decides.
+func (c *Client) MailSendReset(service string) (string, error) {
+	resp, err := c.do(Request{Command: CmdMailSend, Mail: &MailRequest{Service: service, Reset: true}})
 	return resp.Message, err
 }
 

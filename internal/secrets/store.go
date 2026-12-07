@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS bindings (
     PRIMARY KEY (secret, service)
 );
 
+-- An admin taking a secret away from a service whose manifest asks for it.
+-- It wins over the manifest until the admin binds the secret to it again.
+CREATE TABLE IF NOT EXISTS denials (
+    secret  TEXT NOT NULL REFERENCES secrets(name) ON DELETE CASCADE,
+    service TEXT NOT NULL,
+    PRIMARY KEY (secret, service)
+);
+
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
@@ -95,15 +103,23 @@ type Secret struct {
 	UpdatedAt time.Time
 	// Global is whether it's bound to every service.
 	Global bool
-	// Services are the services it's bound to by name, sorted.
+	// Services are the services it's bound to by name, sorted: by an admin,
+	// or by a service's manifest asking for it.
 	Services []string
+	// FromManifest are those of Services that have it only because their
+	// manifest asks for it, sorted.
+	FromManifest []string
 }
 
-// entry is a secret with its value, in memory only.
+// entry is a secret with its value, in memory only. Its Services are the
+// bindings an admin made; what manifests add is worked out on reading.
 type entry struct {
 	Secret
 	value string
 }
+
+// denial is a service an admin took a secret away from.
+type denial struct{ secret, service string }
 
 // Store is the secrets database. It is safe for concurrent use. It keeps every
 // secret in memory, decrypted, so the reconcile loop can ask about a service
@@ -115,6 +131,10 @@ type Store struct {
 
 	mu    sync.RWMutex
 	cache map[string]*entry
+	// declared is the secrets each service's manifest asks for, replaced on
+	// every apply; denied is where an admin has said no to one of them.
+	declared map[string][]string
+	denied   map[denial]bool
 }
 
 // Open opens (creating if needed) the database at path and its key at
@@ -298,8 +318,24 @@ func (s *Store) reload() error {
 	if err := brows.Err(); err != nil {
 		return err
 	}
+	denied := map[denial]bool{}
+	drows, err := s.db.Query(`SELECT secret, service FROM denials`)
+	if err != nil {
+		return fmt.Errorf("read denials: %w", err)
+	}
+	defer drows.Close()
+	for drows.Next() {
+		var d denial
+		if err := drows.Scan(&d.secret, &d.service); err != nil {
+			return fmt.Errorf("read denials: %w", err)
+		}
+		denied[d] = true
+	}
+	if err := drows.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
-	s.cache = cache
+	s.cache, s.denied = cache, denied
 	s.mu.Unlock()
 	return nil
 }
@@ -464,6 +500,10 @@ func (s *Store) Bind(name, service string) (Secret, error) {
 	if _, err := tx.Exec(`INSERT OR IGNORE INTO bindings (secret, service) VALUES (?, ?)`, name, service); err != nil {
 		return Secret{}, fmt.Errorf("bind secret: %w", err)
 	}
+	// Binding it again undoes an earlier no to the service's manifest.
+	if _, err := tx.Exec(`DELETE FROM denials WHERE secret = ? AND service = ?`, name, service); err != nil {
+		return Secret{}, fmt.Errorf("bind secret: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return Secret{}, err
 	}
@@ -471,7 +511,8 @@ func (s *Store) Bind(name, service string) (Secret, error) {
 }
 
 // Unbind takes the secret away from service, or from every service when
-// service is "" (its by-name bindings stay).
+// service is "" (its by-name bindings stay). Taking it from a service whose
+// manifest asks for it is recorded, and wins over the manifest.
 func (s *Store) Unbind(name, service string) (Secret, error) {
 	if _, ok := s.Get(name); !ok {
 		return Secret{}, ErrNotFound
@@ -479,7 +520,64 @@ func (s *Store) Unbind(name, service string) (Secret, error) {
 	if _, err := s.db.Exec(`DELETE FROM bindings WHERE secret = ? AND service = ?`, name, service); err != nil {
 		return Secret{}, fmt.Errorf("unbind secret: %w", err)
 	}
+	if service != "" && s.declares(service, name) {
+		if _, err := s.db.Exec(`INSERT OR IGNORE INTO denials (secret, service) VALUES (?, ?)`, name, service); err != nil {
+			return Secret{}, fmt.Errorf("unbind secret: %w", err)
+		}
+	}
 	return s.after(name)
+}
+
+// declares reports whether service's manifest asks for the secret.
+func (s *Store) declares(service, name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, n := range s.declared[service] {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// SetDeclared replaces the secrets each service's manifest asks for, on
+// every apply. A service gets one unless an admin has taken it away, and a
+// secret an admin bound to it by name wins over one its manifest asks for
+// that sets the same variable. It returns a warning for each it can't give.
+func (s *Store) SetDeclared(declared map[string][]string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.declared = declared
+	var warns []string
+	services := make([]string, 0, len(declared))
+	for svc := range declared {
+		services = append(services, svc)
+	}
+	sort.Strings(services)
+	for _, svc := range services {
+		envs := map[string]string{}
+		for _, name := range declared[svc] {
+			e, ok := s.cache[name]
+			if !ok {
+				warns = append(warns, fmt.Sprintf("%s asks for secret %s, which doesn't exist yet; set it with `outpost secret set %s`", svc, name, name))
+				continue
+			}
+			if other, ok := envs[e.Env]; ok {
+				warns = append(warns, fmt.Sprintf("%s asks for secrets %s and %s, which both set %s; it gets %s", svc, other, name, e.Env, min(other, name)))
+			}
+			envs[e.Env] = name
+		}
+	}
+	return warns
+}
+
+// ForgetService drops an admin's refusals of secrets to a service that is
+// gone, so an app added again under its name starts from its manifest.
+func (s *Store) ForgetService(service string) error {
+	if _, err := s.db.Exec(`DELETE FROM denials WHERE service = ?`, service); err != nil {
+		return fmt.Errorf("forget %s's secrets: %w", service, err)
+	}
+	return s.reload()
 }
 
 // after reloads the cache after a write and returns the secret as it now is.
@@ -502,13 +600,46 @@ func (s *Store) Get(name string) (Secret, bool) {
 	if !ok {
 		return Secret{}, false
 	}
-	return e.public(), true
+	return s.publicLocked(e), true
 }
 
-func (e *entry) public() Secret {
+// publicLocked is e as callers see it, with the services whose manifests
+// ask for it, and an admin hasn't refused, among its Services.
+func (s *Store) publicLocked(e *entry) Secret {
 	sec := e.Secret
 	sec.Services = append([]string(nil), e.Services...)
+	for svc := range s.declared {
+		if s.manifestBindsLocked(e, svc) && !contains(e.Services, svc) {
+			sec.Services = append(sec.Services, svc)
+			sec.FromManifest = append(sec.FromManifest, svc)
+		}
+	}
+	sort.Strings(sec.Services)
+	sort.Strings(sec.FromManifest)
 	return sec
+}
+
+// manifestBindsLocked reports whether service's manifest gives it e, with
+// no admin refusal.
+func (s *Store) manifestBindsLocked(e *entry, service string) bool {
+	if s.denied[denial{e.Name, service}] {
+		return false
+	}
+	for _, n := range s.declared[service] {
+		if n == e.Name {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
 
 // Value returns a secret's value, for the daemon's own use: the AI
@@ -531,7 +662,7 @@ func (s *Store) List() []Secret {
 	defer s.mu.RUnlock()
 	out := make([]Secret, 0, len(s.cache))
 	for _, e := range s.cache {
-		out = append(out, e.public())
+		out = append(out, s.publicLocked(e))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -582,26 +713,34 @@ func (s *Store) Reaches(name string, services []string) []string {
 	return out
 }
 
-// pickLocked is the secret service gets for each variable. One bound to it by
-// name wins over a global one; Bind keeps there from being two at one level.
+// pickLocked is the secret service gets for each variable. One an admin
+// bound to it by name wins over one its manifest asks for, which wins over
+// a global one; Bind keeps there from being two admin bindings at one level,
+// and between two its manifest asks for, the lower name wins.
 func (s *Store) pickLocked(service string) map[string]*entry {
+	const (
+		global = iota + 1
+		manifest
+		named
+	)
 	picked := map[string]*entry{}
-	named := map[string]bool{}
+	rank := map[string]int{}
 	for _, e := range s.cache {
-		isNamed := false
-		for _, svc := range e.Services {
-			if svc == service {
-				isNamed = true
-				break
-			}
-		}
-		if !isNamed && !e.Global {
+		r := 0
+		switch {
+		case contains(e.Services, service):
+			r = named
+		case s.manifestBindsLocked(e, service):
+			r = manifest
+		case e.Global:
+			r = global
+		default:
 			continue
 		}
-		if _, ok := picked[e.Env]; ok && (named[e.Env] || !isNamed) {
+		if have, ok := picked[e.Env]; ok && (rank[e.Env] > r || (rank[e.Env] == r && have.Name < e.Name)) {
 			continue
 		}
-		picked[e.Env], named[e.Env] = e, isNamed
+		picked[e.Env], rank[e.Env] = e, r
 	}
 	return picked
 }

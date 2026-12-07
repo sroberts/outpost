@@ -339,6 +339,7 @@ func (a *app) cmdServe(args []string) error {
 		// where the keys that verify them are.
 		Env: gateway.ServiceEnv(a.config.Gateway),
 	}
+	grants := &manifestGrants{secrets: secretStore, ai: aiService, mail: mailService, lg: component("manifest")}
 	sup, err := supervisor.New(supervisor.Options{
 		ServicesDir:     a.servicesDir(),
 		BackupDir:       a.backupsDir(),
@@ -351,6 +352,7 @@ func (a *app) cmdServe(args []string) error {
 		Secrets:         withAI{secrets: secretStore, ai: aiService, mail: mailService, push: pushService, bus: busService},
 		Exposure:        exposureStore,
 		OnApply: func(ctx context.Context, services []*manifest.Service) error {
+			grants.apply(services)
 			if busService == nil {
 				return nil
 			}
@@ -368,6 +370,18 @@ func (a *app) cmdServe(args []string) error {
 			sctx, cancel := context.WithTimeout(ctx, busSyncTimeout)
 			defer cancel()
 			return busService.SyncApps(sctx, decls)
+		},
+		OnForget: func(service string) {
+			grants.forget(service)
+			// The portal's say over its funnel and public paths goes too.
+			if exposureStore != nil {
+				if err := exposureStore.Reset(service); err != nil {
+					component("manifest").Error(err.Error())
+				}
+				if err := exposureStore.ResetMCPFunnel(service); err != nil {
+					component("manifest").Error(err.Error())
+				}
+			}
 		},
 		Logger: component("supervisor"),
 	})

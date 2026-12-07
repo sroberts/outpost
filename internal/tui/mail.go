@@ -277,8 +277,8 @@ func mailActions() []action {
 				x, _ := m.mailOps()
 				return m, do("remove address", v["service"], func() (string, error) { return x.MailAliasRemove(v["service"], v["route"]) })
 			}, covers: []string{"ipc:MailAliasRemove"}},
-		{id: "mail-send", group: "Mail", title: "mail sending on/off", about: "whether an app may send as the account, up to 100 a day",
-			fields: []formField{svcField, choice("send", "may send", "on", "off")},
+		{id: "mail-send", group: "Mail", title: "mail sending on/off", about: "whether an app may send as the account, up to 100 a day; reset leaves it to the app's manifest",
+			fields: []formField{svcField, choice("send", "may send", "on", "off", "reset")},
 			prefill: func(m Model) vals {
 				v := mailService(m)
 				v["send"] = "on"
@@ -289,8 +289,18 @@ func mailActions() []action {
 			}, needs: hasMailOps,
 			run: func(m Model, v vals) (Model, tea.Cmd) {
 				x, _ := m.mailOps()
+				if v["send"] == "reset" {
+					// Optional, so a client without it still has the rest.
+					r, ok := m.client.(interface {
+						MailSendReset(service string) (string, error)
+					})
+					if !ok {
+						return m, nil
+					}
+					return m, do("mail sending", v["service"], func() (string, error) { return r.MailSendReset(v["service"]) })
+				}
 				return m, do("mail sending", v["service"], func() (string, error) { return x.MailSend(v["service"], v["send"] == "on") })
-			}, covers: []string{"ipc:MailSend", "cli:mail send"}},
+			}, covers: []string{"ipc:MailSend", "ipc:MailSendReset", "cli:mail send"}},
 		{id: "mail-token", group: "Mail", title: "new mail token", about: "give an app a new mail token; it restarts",
 			fields: []formField{svcField}, prefill: mailService, needs: hasMailOps,
 			confirm: func(v vals) string {
