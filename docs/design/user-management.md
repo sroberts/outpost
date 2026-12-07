@@ -325,6 +325,12 @@ Answered by the owner on 2026-12-03: yes to all four.
   reset link. Links come from the People page, the dashboard, or the CLI
   over the local socket. Edits take an admin's token for every app, on POST
   only; a session reads but can't change anything.
+- **The HTTP API changes no email (review of 2026-12-05).** It first could,
+  which gave the token above the power the MCP tools withhold: an unlinked
+  tailnet login matches a person by email, so setting one would let that
+  login through the tailnet's tcp forwards with no invite. `edit` with an
+  `email` answers 403; emails change on the People page, the dashboard or
+  the CLI.
 - **PR 2: the link pages throttle by their own key,** `link-ip:`, not
   sign-in's, so a dead link opened twice doesn't slow that address's
   sign-ins.

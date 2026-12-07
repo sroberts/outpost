@@ -229,8 +229,10 @@ other change on this page that can't. */}}<details class="confirm" name="tokens"
 <noscript><p class="hint">Tap Make a token… again to cancel.</p></noscript>
 </details>
 {{else}}<p class="empty">You have no access tokens.</p>
-<h3 id="token-make">Make a token</h3>
+<details class="confirm token-add" name="tokens" id="token-make"{{if eq .ErrorIn "create"}} open{{end}}><summary class="pill"><span>Make a token<span aria-hidden="true">…</span></span></summary>
 {{template "token-make" $}}
+<noscript><p class="hint">Tap Make a token… again to cancel.</p></noscript>
+</details>
 {{end}}</section>
 {{end}}{{end}}
 {{define "token-make"}}{{with .Tokens}}{{if eq .ErrorIn "create"}}<p class="error" id="token-create-error" role="alert">{{.Error}}</p>

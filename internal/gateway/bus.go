@@ -860,35 +860,30 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 		}
 	}
 	// The page lists the newest 50; past that, a subscription's own count
-	// comes from its app's dead letters, so "50+" isn't put on one that
-	// has three.
+	// comes from one wider read of the dead letters, so "50+" isn't put on
+	// one that has three. One read, not one per app: DLQList walks the
+	// stream back from the newest, and an app with few dead letters would
+	// have it walk the whole stream on every page load.
 	v.DeadTotal = max(v.DeadTotal, len(v.DLQ))
-	capped := len(v.DLQ) >= busDLQShown
-	counted := map[string]bool{}
-	more := map[string]bool{}
-	for _, c := range v.Consumers {
-		if !capped || counted[c.App] {
-			continue
+	more := false
+	if len(v.DLQ) >= busDLQShown {
+		if entries, err := g.bus.DLQList(ctx, "", busDLQCount); err != nil {
+			more = true // the page's count stands, as a floor
+		} else {
+			n := map[string]int{}
+			for _, e := range entries {
+				n[e.Consumer]++
+			}
+			for name, k := range n {
+				dead[name] = max(dead[name], k)
+			}
+			more = len(entries) >= busDLQCount
 		}
-		counted[c.App] = true
-		entries, err := g.bus.DLQList(ctx, c.App, busDLQCount)
-		if err != nil {
-			more[c.App] = true // the page's count stands, as a floor
-			continue
-		}
-		n := map[string]int{}
-		for _, e := range entries {
-			n[e.Consumer]++
-		}
-		for name, k := range n {
-			dead[name] = max(dead[name], k)
-		}
-		more[c.App] = len(entries) >= busDLQCount
 	}
 	for i := range v.Consumers {
 		c := &v.Consumers[i]
 		c.Dead = dead[c.Name]
-		c.DeadMore = c.Dead > 0 && more[c.App]
+		c.DeadMore = c.Dead > 0 && more
 	}
 
 	v.KnownSubjects, v.KnownTypes = busKnown(v)
@@ -907,8 +902,8 @@ func (g *Gateway) renderBus(w http.ResponseWriter, r *http.Request, u auth.User,
 	})
 }
 
-// How many dead letters the page lists, and how many it reads to count one
-// app's when the list is full (DLQList's own ceiling).
+// How many dead letters the page lists, and how many it reads to count each
+// subscription's when the list is full (DLQList's own ceiling).
 const (
 	busDLQShown = 50
 	busDLQCount = 500

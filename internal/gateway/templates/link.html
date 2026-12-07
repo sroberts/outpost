@@ -1,12 +1,13 @@
 {{define "body"}}
-<main class="door">
-<div class="hub">
+<main class="door{{if .ThemeAuto}} by-device{{else if eq .ColorScheme "light"}} by-day{{end}}">
+<img class="plate" src="{{.Art}}" alt="" width="760" height="243">
+<div class="hub bare">
 <span class="lamp" aria-hidden="true"></span>
 <h1>{{.Portal}}</h1>
 <p class="tally">{{.Host}}</p>
 </div>
-{{with .PersonLink}}<section class="panel" aria-labelledby="link-title">
-{{if .Reset}}<h2 id="link-title">Choose a new password, {{.Name}}</h2>
+<section class="panel" aria-labelledby="link-title">
+{{with .PersonLink}}{{if .Reset}}<h2 id="link-title">Choose a new password, {{.Name}}</h2>
 <p class="lede">Your old password stops working, and you're signed out everywhere else. This link {{.Expires}}.</p>
 {{else}}<h2 id="link-title">Welcome, {{.Name}}</h2>
 <p class="lede">Choose a password, and you're in. This link {{.Expires}}.</p>
@@ -16,7 +17,7 @@
 <form method="post" class="link-form">
 {{/* For password managers: they file the new password under this name. */}}<input type="text" name="username" value="{{.Username}}" autocomplete="username" readonly hidden>
 <label>Password <span class="hint" id="pw-hint">at least {{.MinPassword}} characters; a short sentence works well</span>
-<input name="password" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required autofocus aria-describedby="pw-hint{{if .Error}} form-error{{end}}">
+<input name="password" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required autofocus{{if .Error}} aria-invalid="true"{{end}} aria-describedby="pw-hint{{if .Error}} form-error{{end}}">
 </label>
 <label>Password again
 <input name="confirm" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required data-match="password"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}}>

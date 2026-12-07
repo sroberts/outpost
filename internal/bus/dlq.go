@@ -26,6 +26,9 @@ const (
 	hdrReplayedFromDLQ    = "Outpost-Replayed-From-DLQ"
 )
 
+// maxDLQReason is how much of an app's refusal reason a dead letter keeps.
+const maxDLQReason = 500
+
 // Reasons the server gives when it terminates a message itself rather than
 // an app refusing it; such a message is already gone, so it isn't a dead
 // letter. They match ackTermLimitsReason and ackTermUnackedLimitsReason in
@@ -91,6 +94,11 @@ func (s *Service) startDLQRouter() error {
 				adv.Reason = strings.TrimSpace(adv.Reason)
 				if adv.Reason == "" || serverTermReasons[adv.Reason] {
 					return
+				}
+				// The reason is the app's own text, up to a whole payload;
+				// it's shown on a page listing fifty, so it's kept short.
+				if r := []rune(adv.Reason); len(r) > maxDLQReason {
+					adv.Reason = string(r[:maxDLQReason]) + "…"
 				}
 			}
 			select {

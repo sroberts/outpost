@@ -321,7 +321,9 @@ func (g *Gateway) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	g.checks <- struct{}{}
-	u, err := g.auth.Authenticate(username, password)
+	// Checked, not yet a sign-in: with a key, it's only the first step, and
+	// startSession records the sign-in once there is one.
+	u, err := g.auth.CheckPassword(username, password)
 	<-g.checks
 	if err != nil {
 		if !errors.Is(err, auth.ErrBadCredentials) {

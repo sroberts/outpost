@@ -351,6 +351,19 @@ func (s *Store) CountAdmins() (int, error) {
 // same time and returns ErrBadCredentials, so the answer reveals nothing
 // about which accounts exist.
 func (s *Store) Authenticate(username, password string) (User, error) {
+	return s.checkPassword(username, password, true)
+}
+
+// CheckPassword is Authenticate without recording a sign-in: for a password
+// that is only a first step, before a security key, or that confirms a
+// change by someone already signed in. The caller records the sign-in, with
+// NoteSignIn, once there is one, so the last sign-in a list shows is never a
+// password whose key was then refused.
+func (s *Store) CheckPassword(username, password string) (User, error) {
+	return s.checkPassword(username, password, false)
+}
+
+func (s *Store) checkPassword(username, password string, record bool) (User, error) {
 	r, err := s.getUser(s.db, username)
 	if err != nil && !errors.Is(err, ErrNoSuchUser) {
 		return User{}, err
@@ -371,6 +384,9 @@ func (s *Store) Authenticate(username, password string) (User, error) {
 	now := s.now()
 	if NeedsRehash(r.hash, s.Params) {
 		s.rehash(r.id, r.hash, password)
+	}
+	if !record {
+		return r.User, nil
 	}
 	if _, err := s.db.Exec(`UPDATE users SET last_login_at = ? WHERE id = ?`, now.Unix(), r.id); err != nil {
 		return User{}, fmt.Errorf("record login for %s: %w", username, err)

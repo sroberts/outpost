@@ -67,6 +67,7 @@ var Tokens = []string{
 	"text-press",     // the primary button pressed or hovered
 	"text-dim",       // secondary text
 	"field-edge",     // an input's border at rest
+	"layer-edge",     // a floating layer's edge: menus, popovers, dialogs
 	"accent",         // the theme's colour of "working": links, the line, selection marks
 	"on-accent",      // text on an accent fill
 	"focus",          // focus ring, caret, selection: the operator's own instruments

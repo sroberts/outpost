@@ -45,7 +45,7 @@ A fixed, versioned set of CSS custom properties, all `--op-*`:
 
 ```
 --op-bg  --op-surface  --op-surface-raised  --op-rule
---op-text  --op-text-press  --op-text-dim  --op-field-edge
+--op-text  --op-text-press  --op-text-dim  --op-field-edge  --op-layer-edge
 --op-accent  --op-on-accent  --op-focus  --op-focus-core
 --op-danger  --op-danger-plate  --op-on-danger  --op-danger-ink
 --op-ok  --op-warn
@@ -71,7 +71,8 @@ to it, because apps inherit the roles along with the colours:
   ground: amber lamps get an orange warning, the peach and orange lamps a
   yellow one;
 - text, dim text, danger ink and the on- pairs meet AA; the accent, focus
-  and field edge reach 3:1 on the ground;
+  and field edge reach 3:1 on the ground, and the layer edge 1.6:1 on the
+  ground and on surface-raised;
 - lengths carry a unit, `0px` included;
 - night and terminal are flat (both shadows `none`), and every other
   preset lifts a floating layer; the hairline and the focus ring are the
@@ -122,8 +123,13 @@ pick up soft drop shadows in one app and `paper` hairlines in another:
   set both to `none`, DESIGN.md's One Glow Rule; ledger lifts only floating
   layers; paper and graphite lift both. There's no computed fallback for
   `none`: the spec says a floating layer always takes `surface-raised` and
-  a `border-width` rule of `rule`, so it stands off in a flat theme and the
-  shadow adds to that in the others.
+  a `border-width` border of `layer-edge`, so it stands off in a flat theme
+  and the shadow adds to that in the others.
+- **`layer-edge`** is that border. It used to be `rule`, which is a
+  hairline between rows and sits at 1.07:1 on night's dark
+  `surface-raised`: in a flat theme a menu had no visible edge at all.
+  Every preset sets it halfway between `rule` and `field-edge`, about 1.7
+  to 2:1, so it reads without making a menu look like a field.
 - **`overlay`** is the scrim behind a dialog, a colour with alpha.
 - **`focus-width` and `focus-offset`** are the lamp's ring, which apps drew
   at five different weights. The width is never under WCAG 2.2's 2px.

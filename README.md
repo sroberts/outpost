@@ -1553,13 +1553,15 @@ Scripts can list and edit people with an admin's access token for every app:
 
 ```
 GET  /.outpost/api/people           {"people": [...]}
-POST /.outpost/api/people/edit      {"username", "display_name"?, "email"?} → {"person": ...}
+POST /.outpost/api/people/edit      {"username", "display_name"} → {"person": ...}
 ```
 
-The API makes no invite or reset link: the token an assistant needs for the
-MCP server below works on it too, and an assistant with an HTTP tool could
-reach it. Links come from the People page, the dashboard, or `outpost user`
-over the local socket.
+The API makes no invite or reset link and changes no email: the token an
+assistant needs for the MCP server below works on it too, and an assistant
+with an HTTP tool could reach it. An email matters more than it looks, since
+a tailnet login is matched by email to a person who has none linked. Links
+and emails come from the People page, the dashboard, or `outpost user` over
+the local socket; `edit` with an `email` answers 403.
 
 A GET also takes an admin's session; a POST takes only a token, so no form on
 another site can make one with a browser's cookie. A field `edit` leaves out

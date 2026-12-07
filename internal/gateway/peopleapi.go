@@ -145,24 +145,26 @@ func (g *Gateway) servePeopleAPI(rw http.ResponseWriter, r *http.Request) {
 	case "invite", "reset":
 		http.Error(w, "invite and reset links are made on the People page or with outpost user, not over the API", http.StatusForbidden)
 	case "edit":
-		if body.Admin || len(body.Groups) > 0 {
-			http.Error(w, "edit changes display_name and email only", http.StatusBadRequest)
-			return
-		}
-		// Only what the body names changes: absent leaves a field alone, ""
-		// clears it.
-		var name, email *string
-		if _, ok := raw["display_name"]; ok {
-			name = &body.DisplayName
-		}
+		// No email over the API, for the reason it makes no links: a tailnet
+		// login matches a user with none linked by email, so setting one
+		// would let that login through the tailnet's tcp forwards, and the
+		// token an assistant holds for the people MCP server (which takes no
+		// email either) works here too.
 		if _, ok := raw["email"]; ok {
-			email = &body.Email
-		}
-		if name == nil && email == nil {
-			http.Error(w, "edit needs display_name, email or both", http.StatusBadRequest)
+			http.Error(w, "email is changed on the People page or with outpost user, not over the API", http.StatusForbidden)
 			return
 		}
-		u, err := g.editPerson(body.Username, name, email, by, via)
+		if body.Admin || len(body.Groups) > 0 {
+			http.Error(w, "edit changes display_name only", http.StatusBadRequest)
+			return
+		}
+		// Only what the body names changes: absent leaves it alone, ""
+		// clears it.
+		if _, ok := raw["display_name"]; !ok {
+			http.Error(w, "edit needs display_name", http.StatusBadRequest)
+			return
+		}
+		u, err := g.editPerson(body.Username, &body.DisplayName, nil, by, via)
 		if err != nil {
 			peopleAPIError(w, err)
 			return
