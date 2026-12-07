@@ -79,7 +79,7 @@
 <button class="pill" type="submit"><span>{{if .Require2FA}}Stop requiring a key{{else}}Require a key{{end}}</span></button>
 </form>{{end}}
 {{if and .Keys (not .Self)}}<details class="confirm"{{if eq .Action "keys"}} open{{end}}><summary class="pill danger"><span>Reset security keys<span aria-hidden="true">…</span></span></summary>
-<p>For someone who has lost their keys. Removes all {{.Keys}} of {{.Name}}'s keys and their recovery codes, and signs them out everywhere. They sign in with their password next{{if or .Require2FA .Everyone}}, which reaches only their account page until they add a key again{{else}} and can add a key again from their account page{{end}}.</p>
+<p>For someone who has lost their keys. Removes {{if eq .Keys 1}}{{.Name}}'s key{{else}}all {{.Keys}} of {{.Name}}'s keys{{end}} and their recovery codes, and signs them out everywhere. They sign in with their password next{{if or .Require2FA .Everyone}}, which reaches only their account page until they add a key again{{else}} and can add a key again from their account page{{end}}.</p>
 <form method="post" action="/people/{{.Username}}#keys">
 <input type="hidden" name="action" value="keys">
 {{template "current" (args "keys" .)}}
@@ -111,7 +111,7 @@
 <h2 id="remove-title">Remove</h2>
 <details class="confirm"{{if eq .Action "remove"}} open{{end}}><summary class="pill danger"><span>Remove {{.Name}}<span aria-hidden="true">…</span></span></summary>
 <p>{{.Name}} is removed for good, with their sign-ins, access tokens, security keys and connected clients. What they made inside apps stays in those apps. To shut them out for now instead, turn them off.</p>
-<form method="post" action="/people/{{.Username}}">
+<form method="post" action="/people/{{.Username}}#remove">
 <input type="hidden" name="action" value="remove">
 <label for="remove-name">Type <code>{{.Username}}</code> to confirm</label>
 <input id="remove-name" name="confirm_username" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required>
