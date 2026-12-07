@@ -298,7 +298,10 @@ secret instead (`outpost secret set`, or your app's Secrets under its Manage men
 reaches you as an ordinary environment variable, under whatever name you
 document, without being in the manifest. The operator can give a secret to your
 app alone, or share one with every app; when both set the same variable, the
-one given to your app wins.
+one given to your app wins. Your manifest can ask for secrets by name,
+`secrets = ["openai-key"]`, so a new install works from its first start once
+the operator has set them; document which ones you need. That's the
+operator's manifest, not your `outpost.toml` (§14), which can't.
 
 Read it once at startup. When the operator replaces a secret's value, Outpost restarts
 you with the new value rather than changing anything under a running process,
@@ -311,15 +314,17 @@ don't log it and don't echo it back in a response.
 Every service is also started with `OUTPOST_AI_URL` and `OUTPOST_AI_TOKEN`,
 which reach the two models the operator chose for the whole installation: an
 LLM and a System 1 model. You don't need them. If you want them, §15 is how
-to call them and what to expect back.
+to call them and what to expect back. The operator decides which apps may use
+each, and can do it in your manifest with `[ai] llm = true` or
+`system1 = true`.
 
 ### Email
 
 Every service is also started with `OUTPOST_MAIL_URL` and
 `OUTPOST_MAIL_TOKEN`, which reach the mail sent to your own addresses on the
 operator's Gmail account, such as `you+yourservice@gmail.com`, and, if the
-operator allows it, send mail from them. You don't need them either. §16 is
-how to use them.
+operator allows it, send mail from them, which they can do in your manifest
+with `[mail] send = true`. You don't need them either. §16 is how to use them.
 
 ### Notifications
 

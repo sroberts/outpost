@@ -403,6 +403,25 @@ start_grace_seconds = 30
 | `mcp_funnel` | `false` | `true` answers `mcp_path`, and nothing else of the app, from the internet through Tailscale Funnel, for access tokens made with `--internet` for this app. Needs the gateway, a `tailscale_name` and an `mcp_path`. An app's Internet access setting in the portal overrides it; see [Claude's connectors](#claudes-connectors-an-mcp-endpoint-from-the-internet) |
 | `tcp` | — | Tailnet port to loopback port, for protocols that aren't HTTP, such as SSH. Needs a `tailscale_name`; not 80 or 443, and never the service's own `port`; see [Raw TCP forwards](#raw-tcp-forwards) |
 | `[bus]` | — | Event bus declarations (`publishes` relative to `outpost.<app>.`, `subscribes` full `outpost.*` subjects). Outpost mints per-app NATS credentials and durable consumers; see [Event bus](#event-bus) |
+| `secrets` | — | Shared secrets the app is started with, by name, e.g. `["openai-key"]`. Their values are set with `outpost secret set`, never in a manifest; a name with no secret yet is a warning, and the app gets it once it's set. See [Secrets](#secrets) |
+| `[mail]` | — | `send = true` lets the app send mail as the account. Reading its own mail needs nothing. See [Mail](#mail) |
+| `[ai]` | — | `llm = true` and `system1 = true` give the app those models, on top of whichever apps `config.toml` or the portal gives them to. See [AI models](#ai-models) |
+
+**A manifest alone sets an app up.** Everything above takes effect on the
+app's first start, whether it's added to a running daemon or there when the
+daemon starts: its secrets, mail and AI are in place before it's launched,
+and its routes, bus credentials and Funnel follow. `secrets`, `[mail]`,
+`[ai]`, `funnel`, `public_paths` and `mcp_funnel` are defaults. A decision an
+admin makes about one of them for the app, in the portal or the CLI, is kept
+and wins over the manifest from then on, through restarts:
+`outpost mail send <app> reset`, `outpost ai apps <kind> --reset` and
+`outpost expose <app> --reset` hand the decision back. Removing an app
+(`outpost remove`) forgets those decisions, so an app added again under its
+name starts from its manifest. A key the daemon doesn't know is logged as a
+warning, so a misspelt `funel = true` doesn't fail silently. A publisher's
+`outpost.toml` can't declare any of these; only the operator's manifest can.
+Funnel also needs the `funnel` attribute for the app's node in the tailnet
+policy, which only the Tailscale admin console can grant.
 
 `outpost apply` validates the whole set and fails loudly rather than
 half-applying. It checks for duplicate names, ports and Tailscale names,
@@ -554,8 +573,9 @@ outpost mail check               read the inbox now
 outpost mail alias add <service> [--note N]
                                  give an app another address
 outpost mail alias rm <service> <+route>
-outpost mail send <service> on|off
-                                 whether an app may send as the account
+outpost mail send <service> on|off|reset
+                                 whether an app may send as the account;
+                                 reset leaves it to its manifest
 outpost mail token <service>     give an app a new mail token; it restarts
 ```
 
