@@ -91,7 +91,16 @@ func (g *Gateway) servePerson(w http.ResponseWriter, r *http.Request, name strin
 
 // personFor finds the person a page is about, or says there's nobody.
 func (g *Gateway) personFor(w http.ResponseWriter, r *http.Request, name string) (auth.User, bool) {
-	p, err := g.auth.GetUser(strings.ToLower(name))
+	name = strings.ToLower(name)
+	// Anything that can't be a username is nobody too, and isn't repeated
+	// back: the path is the requester's, and a crafted link shouldn't put
+	// its own words on the portal's page.
+	if auth.ValidUsername(name) != nil {
+		g.message(w, r, http.StatusNotFound, "Nobody by that name",
+			"There's nobody by that name here.", peoplePath, "Back to people")
+		return auth.User{}, false
+	}
+	p, err := g.auth.GetUser(name)
 	if err == nil {
 		return p, true
 	}
@@ -187,6 +196,16 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 		g.lg("err", err, "for", who).Errorf("gateway: %s %s: %v", action, who, err)
 		fail(http.StatusInternalServerError, at, "Something went wrong. Try again.")
 	}
+	// refused is the store saying no: the last-admin guard is the admin's
+	// to fix and said in the page's words, anything else is a failure that
+	// isn't theirs to read.
+	refused := func(at string, err error) {
+		if isLastAdmin(err) {
+			fail(http.StatusBadRequest, at, "They're the only admin who can sign in. Make someone else an admin first, so someone can still manage Outpost.")
+			return
+		}
+		broke(at, err)
+	}
 	if personSelfOnly[action] && p.Username == u.Username {
 		// Not a form on the page that failed: your own page has none of
 		// these, so the refusal goes atop Access.
@@ -217,7 +236,7 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 			return
 		}
 		if err := g.auth.SetAdmin(who, on); err != nil {
-			fail(http.StatusBadRequest, "access", lastAdminWords(err))
+			refused("access", err)
 			return
 		}
 		if on {
@@ -275,7 +294,7 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 	case "disable":
 		n := liveTokens()
 		if err := g.auth.SetDisabled(who, true); err != nil {
-			fail(http.StatusBadRequest, "access", lastAdminWords(err))
+			refused("access", err)
 			return
 		}
 		g.activity.record(EventPeople, "%s turned %s off from %s", u.Username, who, ip)
@@ -366,7 +385,7 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 		}
 		n := liveTokens()
 		if err := g.auth.RemoveUser(who); err != nil {
-			fail(http.StatusBadRequest, "remove", lastAdminWords(err))
+			refused("remove", err)
 			return
 		}
 		g.activity.record(EventPeople, "%s removed %s from %s", u.Username, who, ip)
@@ -378,11 +397,8 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 	}
 }
 
-// lastAdminWords is a refusal from the store, in the page's words when it's
-// the last-admin guard, which is the one an admin can expect to meet here.
-func lastAdminWords(err error) string {
-	if strings.Contains(err.Error(), "last enabled admin") {
-		return "They're the only admin who can sign in. Make someone else an admin first, so someone can still manage Outpost."
-	}
-	return err.Error()
+// isLastAdmin says err is the store's last-admin guard. The store has no
+// sentinel for it, so it's known by its words.
+func isLastAdmin(err error) bool {
+	return strings.Contains(err.Error(), "last enabled admin")
 }

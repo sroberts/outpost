@@ -1,6 +1,7 @@
 // The People page's copy and send buttons, the welcome and reset page's
-// "Show password", and the check that a password was typed the same twice. Each is hidden until this runs, so a browser without
-// script, or without the API it needs, shows only what works by hand.
+// "Show password", and the check that a password was typed the same twice.
+// The buttons are hidden until this runs, so a browser without script, or
+// without the API it needs, shows only what works by hand.
 (function () {
   "use strict";
   // Typing a long password twice, unseen, on a phone is where a new person
