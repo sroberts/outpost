@@ -103,7 +103,7 @@ Mail (apps get mail at addresses on one Gmail account, and may send as it):
   mail alias add <service> make an app another address (--note N)
   mail alias rm <service> <+route>
                            take one away
-  mail send <service> on|off
+  mail send <service> on|off|reset
                            whether an app may send as the account
   mail token <service>     give an app a new mail token; it restarts
 

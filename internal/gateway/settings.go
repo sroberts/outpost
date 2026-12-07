@@ -418,14 +418,16 @@ func (g *Gateway) settingsSubmit(w http.ResponseWriter, r *http.Request) {
 			back("secret-replaced", url.Values{"secret": {name}})
 		default:
 			// Taken from this app only; a secret no app is left with goes, so
-			// nothing is kept that no page shows.
+			// nothing is kept that no page shows. One the app has because its
+			// manifest asks for it is refused to it instead, which outlasts
+			// the next apply, and the value stays for whoever binds it again.
 			sec, ok := g.secrets.Get(name)
 			if !ok {
 				fail(secrets.ErrNotFound, settingsFlash{})
 				return
 			}
 			var err error
-			if len(sec.Services) == 1 && sec.Services[0] == app && !sec.Global {
+			if len(sec.Services) == 1 && sec.Services[0] == app && !sec.Global && !slices.Contains(sec.FromManifest, app) {
 				_, err = g.secrets.Delete(name)
 			} else {
 				_, err = g.secrets.Unbind(name, app)

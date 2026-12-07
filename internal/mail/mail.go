@@ -465,8 +465,30 @@ func (s *Service) RemoveAlias(service, route, by string) error {
 	return nil
 }
 
-// CanSend reports whether service may send mail.
+// CanSend reports whether service may send mail: an admin's decision when
+// there is one, and otherwise what its manifest declares.
 func (s *Service) CanSend(service string) bool { return s.store.canSend(service) }
+
+// SendFromManifest reports whether service's sending comes from its
+// manifest, with no admin decision over it.
+func (s *Service) SendFromManifest(service string) bool { return s.store.sendFromManifest(service) }
+
+// SetDeclaredSenders replaces which apps' manifests ask to send mail, on
+// every apply. It decides only for apps no admin has decided about.
+func (s *Service) SetDeclaredSenders(declared map[string]bool) { s.store.setDeclared(declared) }
+
+// ResetSend forgets an admin's decision about service, so its manifest
+// decides again.
+func (s *Service) ResetSend(service, by string) error {
+	if service == "" {
+		return errors.New("an app is required")
+	}
+	if err := s.store.resetSend(service); err != nil {
+		return err
+	}
+	s.lg("user", by, "service", service).Infof("mail: %s left %s's sending to its manifest", by, service)
+	return nil
+}
 
 // SetSend allows or stops service sending mail.
 func (s *Service) SetSend(service string, allowed bool, by string) error {

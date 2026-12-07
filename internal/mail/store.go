@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS aliases (
     created_at INTEGER NOT NULL,
     created_by TEXT NOT NULL
 );
+-- An admin's decision about an app sending; no row means its manifest
+-- decides. allowed is added by addSenderAllowed on older files.
 CREATE TABLE IF NOT EXISTS senders (
     service    TEXT PRIMARY KEY,
     updated_at INTEGER NOT NULL,
@@ -98,7 +100,11 @@ type store struct {
 	mu      sync.RWMutex
 	gens    map[string]int64
 	aliases map[string]alias // by alias
-	senders map[string]bool
+	// senders is each app an admin has decided about, and whether it may
+	// send; declared is what each app's manifest asks for, which counts only
+	// where no admin has decided.
+	senders  map[string]bool
+	declared map[string]bool
 	// address is the account's, as set in the portal: kept in memory
 	// because every app's panel asks for it on every portal load.
 	address string
@@ -125,6 +131,10 @@ func openStore(path string) (*store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		_ = db.Close() // failing anyway
 		return nil, fmt.Errorf("apply mail schema: %w", err)
+	}
+	if err := addSenderAllowed(db); err != nil {
+		_ = db.Close() // failing anyway
+		return nil, err
 	}
 	s := &store{db: db, now: time.Now}
 	if s.key, err = s.randomKey("token_key"); err == nil {
@@ -201,17 +211,20 @@ func (s *store) reload() error {
 	}
 
 	senders := map[string]bool{}
-	srows, err := s.db.Query(`SELECT service FROM senders`)
+	srows, err := s.db.Query(`SELECT service, allowed FROM senders`)
 	if err != nil {
 		return fmt.Errorf("read mail senders: %w", err)
 	}
 	defer func() { _ = srows.Close() }() // read-only
 	for srows.Next() {
-		var name string
-		if err := srows.Scan(&name); err != nil {
+		var (
+			name    string
+			allowed bool
+		)
+		if err := srows.Scan(&name, &allowed); err != nil {
 			return err
 		}
-		senders[name] = true
+		senders[name] = allowed
 	}
 	if err := srows.Err(); err != nil {
 		return err
@@ -338,6 +351,23 @@ func (s *store) addAlias(a alias) error {
 	return s.reload()
 }
 
+// addSenderAllowed gives a senders table from before manifests could let an
+// app send its allowed column. Every row there was an admin letting an app
+// send, so it reads as that.
+func addSenderAllowed(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('senders') WHERE name = 'allowed'`).Scan(&n); err != nil {
+		return fmt.Errorf("read mail senders columns: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE senders ADD COLUMN allowed INTEGER NOT NULL DEFAULT 1`); err != nil {
+		return fmt.Errorf("add mail senders.allowed: %w", err)
+	}
+	return nil
+}
+
 func (s *store) removeAlias(route string) error {
 	if _, err := s.db.Exec(`DELETE FROM aliases WHERE alias = ?`, route); err != nil {
 		return fmt.Errorf("remove address: %w", err)
@@ -345,25 +375,51 @@ func (s *store) removeAlias(route string) error {
 	return s.reload()
 }
 
+// canSend is the admin's decision about service when there is one, and
+// otherwise what its manifest declared.
 func (s *store) canSend(service string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.senders[service]
+	if allowed, ok := s.senders[service]; ok {
+		return allowed
+	}
+	return s.declared[service]
 }
 
+// sendFromManifest reports whether service's sending is its manifest's
+// default rather than an admin's decision.
+func (s *store) sendFromManifest(service string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, decided := s.senders[service]
+	return !decided
+}
+
+// setSend records an admin's decision, either way: stopping an app the
+// manifest lets send is kept, and wins over the manifest from then on.
 func (s *store) setSend(service string, allowed bool, by string) error {
-	var err error
-	if allowed {
-		_, err = s.db.Exec(`INSERT INTO senders (service, updated_at, updated_by) VALUES (?, ?, ?)
-			ON CONFLICT(service) DO UPDATE SET updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-			service, s.now().Unix(), by)
-	} else {
-		_, err = s.db.Exec(`DELETE FROM senders WHERE service = ?`, service)
-	}
+	_, err := s.db.Exec(`INSERT INTO senders (service, allowed, updated_at, updated_by) VALUES (?, ?, ?, ?)
+		ON CONFLICT(service) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+		service, allowed, s.now().Unix(), by)
 	if err != nil {
 		return fmt.Errorf("save who may send: %w", err)
 	}
 	return s.reload()
+}
+
+// resetSend forgets an admin's decision, so the manifest decides again.
+func (s *store) resetSend(service string) error {
+	if _, err := s.db.Exec(`DELETE FROM senders WHERE service = ?`, service); err != nil {
+		return fmt.Errorf("save who may send: %w", err)
+	}
+	return s.reload()
+}
+
+// setDeclared replaces what the manifests ask for.
+func (s *store) setDeclared(declared map[string]bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.declared = declared
 }
 
 const messageCols = `id, service, route, rcpt, from_name, from_addr, reply_to, subject, message_id, date, received, text, html, attachments`

@@ -69,11 +69,27 @@ type Service struct {
 	// to; Outpost mints per-app NATS credentials granting exactly those rights.
 	Bus Bus `toml:"bus"`
 
+	// Secrets, Mail and AI are what the operator gives the service from what
+	// Outpost holds; see grants.go. Secrets names shared secrets made with
+	// `outpost secret set`, by name; their values never go in a manifest.
+	Secrets []string  `toml:"secrets"`
+	Mail    MailGrant `toml:"mail"`
+	AI      AIGrant   `toml:"ai"`
+
+	// unknown is the keys the file had that no field takes, which are
+	// otherwise ignored without a word, a misspelt one with them.
+	unknown []string
+
 	// root is the Outpost home that a relative storage path resolves against.
 	// Unexported so TOML cannot set it: it comes from where the manifest was
 	// loaded, never from the manifest's own contents.
 	root string
 }
+
+// UnknownKeys are the keys in the manifest's file that no field takes. They
+// are ignored, so the daemon warns about them: a misspelt `funel = true`
+// would otherwise do nothing and say nothing.
+func (s *Service) UnknownKeys() []string { return append([]string(nil), s.unknown...) }
 
 // SetRoot records the Outpost home a relative storage path resolves against.
 // Load and LoadDir do this themselves; callers that build a Service by hand
@@ -89,9 +105,12 @@ func (s *Service) SetRoot(root string) {
 // Load reads and parses a TOML file into a Service.
 func Load(path string) (*Service, error) {
 	var svc Service
-	_, err := toml.DecodeFile(path, &svc)
+	md, err := toml.DecodeFile(path, &svc)
 	if err != nil {
 		return nil, fmt.Errorf("decode %s: %w", path, err)
+	}
+	for _, k := range md.Undecoded() {
+		svc.unknown = append(svc.unknown, k.String())
 	}
 	// Manifests live at <root>/services/<name>.toml, so the root is two levels
 	// up. A relative storage path resolves against that rather than against
@@ -200,6 +219,7 @@ func (s *Service) validateWith(opts Options) []error {
 	errs = append(errs, s.validateCatalog()...)
 	errs = append(errs, s.validateTCP(opts)...)
 	errs = append(errs, s.validateBus()...)
+	errs = append(errs, s.validateGrants()...)
 
 	return errs
 }

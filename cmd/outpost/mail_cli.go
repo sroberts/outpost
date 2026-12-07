@@ -18,7 +18,9 @@ const mailUsage = `usage:
   outpost mail check                   read the inbox now
   outpost mail alias add <service>     make the app another address (--note N)
   outpost mail alias rm <service> <+route>
-  outpost mail send <service> on|off   whether the app may send as the account
+  outpost mail send <service> on|off|reset
+                                       whether the app may send as the account;
+                                       reset leaves it to the app's manifest
   outpost mail token <service>         give the app a new mail token; it restarts`
 
 // cmdMail manages the mail apps get through the Gmail account, as the
@@ -42,8 +44,11 @@ func (a *app) cmdMail(args []string) error {
 	case "alias":
 		return a.cmdMailAlias(rest)
 	case "send":
-		if len(rest) != 2 || (rest[1] != "on" && rest[1] != "off") {
-			return errors.New("usage: outpost mail send <service> on|off")
+		if len(rest) != 2 || (rest[1] != "on" && rest[1] != "off" && rest[1] != "reset") {
+			return errors.New("usage: outpost mail send <service> on|off|reset")
+		}
+		if rest[1] == "reset" {
+			return a.secretDo(func(c *ipc.Client) (string, error) { return c.MailSendReset(rest[0]) })
 		}
 		return a.secretDo(func(c *ipc.Client) (string, error) { return c.MailSend(rest[0], rest[1] == "on") })
 	case "token", "regenerate":

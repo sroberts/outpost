@@ -93,6 +93,10 @@ type Options struct {
 	// validated (both on Apply and on reload), so subsystems such as the event
 	// bus can reconcile per-app credentials and consumers.
 	OnApply func(ctx context.Context, services []*manifest.Service) error
+	// OnForget, when set, runs after a removed service is forgotten, so the
+	// decisions other stores keep about it go with it and an app added again
+	// under its name starts from its manifest.
+	OnForget func(service string)
 	// Now is injectable so tests can control backoff without sleeping.
 	Now func() time.Time
 	// Logf receives operator-facing progress lines; defaults to discarding.
@@ -144,6 +148,7 @@ type Supervisor struct {
 	secrets      Secrets
 	exposure     Exposure
 	onApply      func(ctx context.Context, services []*manifest.Service) error
+	onForget     func(service string)
 	// fromManifest is, for each service the portal overrides, what its
 	// manifest says instead. Reconcile-loop goroutine only.
 	fromManifest map[string]manifestExposure
@@ -258,6 +263,7 @@ func New(opts Options) (*Supervisor, error) {
 		secrets:             opts.Secrets,
 		exposure:            opts.Exposure,
 		onApply:             opts.OnApply,
+		onForget:            opts.OnForget,
 		fromManifest:        map[string]manifestExposure{},
 		Interval:            opts.Interval,
 		healthFailThreshold: opts.HealthFailThreshold,
@@ -895,8 +901,17 @@ func (s *Supervisor) withSecrets(svc *manifest.Service) (*manifest.Service, stri
 // returns immediately and retries in the background, so this is safe to call
 // from the reconcile loop on every tick.
 func (s *Supervisor) attachToTailnet(ctx context.Context, svc *manifest.Service) {
+	if s.tailnet == nil {
+		return
+	}
 	// A gateway-only service never gets a node: one would be a second way in.
-	if s.tailnet == nil || svc.GatewayOnly() {
+	// One switched to gateway while running may still have the node it had,
+	// so it goes now rather than when the process next restarts. Detach is a
+	// no-op when there's none.
+	if svc.GatewayOnly() {
+		if err := s.tailnet.Detach(ctx, svc.Name); err != nil {
+			s.recordError(svc.Name, fmt.Sprintf("tailnet: %v", err))
+		}
 		return
 	}
 	if err := s.tailnet.Attach(ctx, svc); err != nil {
