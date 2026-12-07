@@ -4,7 +4,7 @@
 <p class="back"><a href="{{.Home}}">Back to apps</a></p>
 <h1>Event bus</h1>
 {{with .Bus}}
-<p class="lede">Messages apps send each other, kept {{if .Kept}}{{.Kept}}{{else}}for a while{{end}} and delivered at least once. An event no app could take after its last try is set aside as a dead letter.</p>
+<p class="lede">Messages apps send each other, kept {{if .Kept}}{{.Kept}}{{else}}for a while{{end}} and delivered at least once. An event an app couldn't take after its last try, or refused with a reason, is set aside as a dead letter.</p>
 <p class="bus-summary"><span class="smark {{if .Running}}up{{else}}off{{end}}" aria-hidden="true"></span><span>{{if .Running}}Running{{else}}Stopped{{end}} · {{len .Consumers}} {{if eq (len .Consumers) 1}}subscription{{else}}subscriptions{{end}}, {{if .Waiting}}<a class="behind" href="#subs">{{.Waiting}} waiting</a>{{else}}all caught up{{end}} · {{if .DLQ}}<a href="#dead">{{.DeadTotal}} dead {{if eq .DeadTotal 1}}letter{{else}}letters{{end}}</a>{{else if .DLQError}}dead letters unknown{{else if .DLQThrough}}no recent dead letters{{else}}nothing failed{{end}}</span></p>
 {{if .OverviewError}}<p class="error" role="alert">Couldn't read the bus: {{.OverviewError}}</p>{{end}}
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
