@@ -197,7 +197,7 @@ This is how an operator gets one login for all their services, so:
   |---|---|
   | `X-Outpost-User` | the username |
   | `X-Outpost-Name` | display name; may be empty |
-  | `X-Outpost-Email` | may be empty |
+  | `X-Outpost-Email` | may be empty; an address the user set themselves is left out until an admin confirms it |
   | `X-Outpost-Groups` | comma-separated; may be empty |
   | `X-Outpost-Identity` | an Ed25519-signed JWT (`alg` `EdDSA`) |
   | `X-Outpost-Request-Id` | the gateway's id for this request |

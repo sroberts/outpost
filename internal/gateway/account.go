@@ -46,7 +46,7 @@ func (g *Gateway) accountData(r *http.Request, u auth.User) pageData {
 	if !d.Restricted {
 		d.Notify = g.notifyData(r, u)
 		d.Tokens = g.tokensData(u)
-		d.Profile = &profileView{Name: u.DisplayName, Email: u.Email}
+		d.Profile = &profileView{Name: u.DisplayName, Email: u.Email, Unconfirmed: u.Email != "" && u.EmailSelfSet}
 		if !u.Admin {
 			d.OpenApps = g.openApps(u)
 		}

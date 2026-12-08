@@ -300,7 +300,10 @@ Answered by the owner on 2026-12-03: yes to all four.
   the mark alone. Changing your own email asks for your password; your name
   doesn't. "Email taken" on `/account` doesn't say who has it. An admin's
   own save on `/account` vouches for their email, as the owner chose in the
-  #218 review.
+  #218 review. Nor do apps get a self-set email (`appEmail`): it's left out
+  of `X-Outpost-Email` and the identity token's `email` until an admin
+  confirms it, so an app that links accounts by email can't be claimed by
+  typing someone's address.
 - **PR 5: "Apps you can open"** says why each app is open to you (everyone,
   a group, by name), and isn't shown to admins, who open every app.
 - **PR 2 took in the plan's PRs 3 and 4 in part,** at the owner's asking

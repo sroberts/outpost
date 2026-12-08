@@ -19,7 +19,7 @@
 <label for="details-email">Email</label>
 <input id="details-email" name="email" type="email" value="{{.Email}}" maxlength="200" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="{{if .EmailTaken}}details-error {{end}}details-email-hint"{{if .EmailTaken}} aria-invalid="true"{{end}}>
 {{if .EmailTaken}}<p class="error field-hint" id="details-error" role="alert">{{.Error}}</p>
-{{end}}<p class="hint field-hint" id="details-email-hint">Your apps can see it, and it's where a link to choose a new password would go.</p>
+{{end}}<p class="hint field-hint" id="details-email-hint">{{if .Unconfirmed}}Your apps won't see it until an admin confirms it. It's{{else}}Your apps can see it, and it's{{end}} where a link to choose a new password would go.</p>
 <label for="details-current">Current password <span class="hint">only to change your email</span></label>
 <input id="details-current" name="current" type="password" autocomplete="current-password"{{if .Rechecked}} aria-describedby="details-error" aria-invalid="true"{{end}}>
 {{if .Rechecked}}<p class="error field-hint" id="details-error" role="alert">{{.Error}}</p>

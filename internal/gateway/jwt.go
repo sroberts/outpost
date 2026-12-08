@@ -80,7 +80,7 @@ type tokenCache struct {
 // old ones, and nor is a user made afresh under a name just removed.
 func (g *Gateway) identityToken(u auth.User, host, svc string) (string, error) {
 	now := g.now()
-	key := strings.Join([]string{u.Username, host, svc, u.DisplayName, u.Email, strings.Join(u.Groups, ",")}, "\x00")
+	key := strings.Join([]string{u.Username, host, svc, u.DisplayName, appEmail(u), strings.Join(u.Groups, ",")}, "\x00")
 	g.tokens.mu.Lock()
 	if c, ok := g.tokens.m[key]; ok && now.Sub(c.minted) < tokenReuse && !now.Before(c.minted) {
 		g.tokens.mu.Unlock()
@@ -102,7 +102,7 @@ func (g *Gateway) identityToken(u auth.User, host, svc string) (string, error) {
 		Svc:    svc,
 		Sub:    u.Username,
 		Name:   u.DisplayName,
-		Email:  u.Email,
+		Email:  appEmail(u),
 		Groups: groups,
 		Iat:    now.Unix(),
 		Exp:    now.Add(tokenLife).Unix(),

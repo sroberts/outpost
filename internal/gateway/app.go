@@ -289,11 +289,21 @@ func (g *Gateway) proxyAsTo(w http.ResponseWriter, r *http.Request, rt route, u 
 	g.proxy.ServeHTTP(w, r.WithContext(ctx))
 }
 
+// appEmail is the email an app is told: none while it's one the user set
+// themselves and no admin has confirmed. An app that links its own accounts
+// by email would otherwise let anyone claim one by typing its address.
+func appEmail(u auth.User) string {
+	if u.EmailSelfSet {
+		return ""
+	}
+	return u.Email
+}
+
 // setIdentity sets the headers an app reads to learn who is calling.
 func setIdentity(h http.Header, u auth.User, token string) {
 	h.Set("X-Outpost-User", u.Username)
 	h.Set("X-Outpost-Name", u.DisplayName)
-	h.Set("X-Outpost-Email", u.Email)
+	h.Set("X-Outpost-Email", appEmail(u))
 	h.Set("X-Outpost-Groups", strings.Join(u.Groups, ","))
 	h.Set("X-Outpost-Identity", token)
 }
