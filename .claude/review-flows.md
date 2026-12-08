@@ -42,7 +42,7 @@ real home, and never with `outpost install`. Check each at 1280px and 390px.
 2. Change the password with a wrong current one. Expected: an error, password unchanged.
 3. As bob, Your details: change only the name, no password. Expected: "Saved your details."; the lede uses the new name.
 4. Change the email with a wrong current password. Expected: the error under the Current password field, the typed email kept, nothing saved. With admin's email: "Someone else here already has that email." under the Email field, without naming them. "me@x, you@y" or a direction-override character: refused. With the right password and a new email: saved.
-5. Admin's `/people`. Expected: bob's email reads "(set by them)", and his Edit form's hint says saving it confirms it for the tailnet, and his person page says the same; saving the form clears the mark on both.
+5. Admin's `/people`. Expected: bob's email reads "(set by them)", and his Edit form's hint says saving it confirms it for the tailnet, and his person page says the same; saving the form clears the mark on both. Before that save, an app bob opens gets an empty `X-Outpost-Email` and his account page says apps won't see it until an admin confirms it; after, the app gets it.
 6. bob's Apps you can open. Expected: each app he can open, named as in the catalog and linked, with why ("Open to everyone here", "Through the family group", "Shared with you"); none he can't. The admin's page has no such list.
 
 ## 8. Not found and wrong method

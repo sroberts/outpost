@@ -1565,9 +1565,10 @@ feed with the admin who made it.
 
 **Your details**, on everyone's account page, change your own name and email;
 a new email asks for your password again, since reset links go there. An email
-you set yourself isn't used to recognise your tailnet devices until an admin
-saves it on the People page, where it's marked "set by them": otherwise anyone
-could type someone else's Tailscale login. An admin's own email counts as
+you set yourself isn't used to recognise your tailnet devices, and isn't sent
+to your apps, until an admin saves it on the People page, where it's marked
+"set by them": otherwise anyone could type someone else's Tailscale login, or
+claim an app account that's linked by email. An admin's own email counts as
 confirmed. **Apps you can open** lists each app that's open to you and why:
 open to everyone, through a group, or shared with you by name.
 

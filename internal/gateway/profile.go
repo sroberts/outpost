@@ -20,6 +20,9 @@ type profileView struct {
 	Rechecked bool
 	// EmailTaken marks the email field as the one at fault.
 	EmailTaken bool
+	// Unconfirmed is a saved email they set themselves, which apps aren't
+	// told until an admin confirms it (appEmail).
+	Unconfirmed bool
 }
 
 // openApp is one app its viewer can open, with why, so someone can see what
