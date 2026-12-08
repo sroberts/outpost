@@ -108,7 +108,13 @@ func (g *Gateway) saveDetails(w http.ResponseWriter, r *http.Request, u auth.Use
 			return
 		}
 	}
-	err := g.auth.SetOwnProfile(u.Username, name, email)
+	// An admin's own email counts as confirmed: they'd only have to save
+	// it again on the People page, where SetProfile vouches for it anyway.
+	save := g.auth.SetOwnProfile
+	if u.Admin {
+		save = g.auth.SetProfile
+	}
+	err := save(u.Username, name, email)
 	switch {
 	case errors.Is(err, auth.ErrEmailTaken):
 		// Not who has it: this page isn't an admin's, and that would say

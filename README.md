@@ -1567,9 +1567,9 @@ feed with the admin who made it.
 a new email asks for your password again, since reset links go there. An email
 you set yourself isn't used to recognise your tailnet devices until an admin
 saves it on the People page, where it's marked "set by them": otherwise anyone
-could type someone else's Tailscale login. **Apps you can open** lists each
-app that's open to you and why: open to everyone, through a group, or shared
-with you by name.
+could type someone else's Tailscale login. An admin's own email counts as
+confirmed. **Apps you can open** lists each app that's open to you and why:
+open to everyone, through a group, or shared with you by name.
 
 A link is shown once and never stored, only its hash. The token in it moves
 into a cookie on arrival and out of the address bar, so it isn't left in the

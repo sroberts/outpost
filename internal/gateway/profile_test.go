@@ -158,3 +158,21 @@ func TestAccount_OpenAppsNamesAppsAsTheCatalogDoes(t *testing.T) {
 		}
 	}
 }
+
+// An admin changing their own email vouches for it there and then, as
+// saving it on the People page would: no "(set by them)" for them to clear.
+func TestAccount_AdminsOwnEmailCountsAsConfirmed(t *testing.T) {
+	h, admin, _ := personSetup(t)
+	resp := h.post(admin, portal+"/account", portal, url.Values{"action": {"details"}, "name": {""}, "email": {"root@example.com"}, "current": {pw}})
+	_ = body(t, resp)
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save email = %d", resp.StatusCode)
+	}
+	u, _ := h.store.GetUser("root")
+	if u.Email != "root@example.com" || u.EmailSelfSet {
+		t.Errorf("after saving: email %q, self-set %v", u.Email, u.EmailSelfSet)
+	}
+	if _, err := h.store.UserForTailnetLogin("root@example.com"); err != nil {
+		t.Errorf("the admin's own email doesn't match a tailnet login: %v", err)
+	}
+}

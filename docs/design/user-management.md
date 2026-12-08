@@ -298,7 +298,9 @@ Answered by the owner on 2026-12-03: yes to all four.
   "set by them", and saving their Edit form vouches for it. Renaming someone
   from the CLI, API or MCP without giving an email (`SetDisplayName`) leaves
   the mark alone. Changing your own email asks for your password; your name
-  doesn't. "Email taken" on `/account` doesn't say who has it.
+  doesn't. "Email taken" on `/account` doesn't say who has it. An admin's
+  own save on `/account` vouches for their email, as the owner chose in the
+  #218 review.
 - **PR 5: "Apps you can open"** says why each app is open to you (everyone,
   a group, by name), and isn't shown to admins, who open every app.
 - **PR 2 took in the plan's PRs 3 and 4 in part,** at the owner's asking
