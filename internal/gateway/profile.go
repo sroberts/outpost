@@ -3,6 +3,7 @@ package gateway
 import (
 	"errors"
 	"net/http"
+	"net/mail"
 	"sort"
 	"strings"
 
@@ -88,7 +89,13 @@ func (g *Gateway) saveDetails(w http.ResponseWriter, r *http.Request, u auth.Use
 		fail(http.StatusBadRequest, sentence(err.Error())+".", false)
 		return
 	}
-	emailChanged := !strings.EqualFold(email, strings.TrimSpace(u.Email))
+	if msg := ownDetailsProblem(name, email); msg != "" {
+		fail(http.StatusBadRequest, msg, false)
+		return
+	}
+	// Decided as the store decides it: a form that thought nothing changed
+	// while the store saw a new address would skip the password for it.
+	emailChanged := auth.NormEmail(email) != auth.NormEmail(u.Email)
 	if emailChanged {
 		if status, msg := g.recheck(r, u, r.PostForm.Get("current")); msg != "" {
 			fail(status, msg, true)
@@ -118,4 +125,37 @@ func (g *Gateway) saveDetails(w http.ResponseWriter, r *http.Request, u auth.Use
 		g.activity.record(EventPeople, "%s changed their own %s from %s", u.Username, strings.Join(what, " and "), g.clientIP(r))
 	}
 	http.Redirect(w, r, "/account?saved=details#details", http.StatusSeeOther)
+}
+
+// ownDetailsProblem is what's wrong with a name and email someone gives
+// themselves, beyond what the store checks for anyone, in words for the
+// form; "" if nothing is. An admin's say-so stands behind an email set on
+// the People page. One set here has only its owner's, and apps are handed
+// it, so it must be one plain address rather than a list or a name and an
+// address. And neither may carry the characters that reorder text, which
+// would let a name read as someone else's on the People page.
+func ownDetailsProblem(name, email string) string {
+	if strings.ContainsFunc(name, bidiControl) {
+		return "Your name can't contain characters that change the direction of text."
+	}
+	if email == "" {
+		return ""
+	}
+	if strings.ContainsFunc(email, bidiControl) {
+		return "That email contains characters that change the direction of text."
+	}
+	if a, err := mail.ParseAddress(email); err != nil || a.Name != "" || a.Address != email {
+		return "Enter one email address, like name@example.com."
+	}
+	return ""
+}
+
+// bidiControl is a character that overrides or isolates text direction
+// (U+202A–U+202E, U+2066–U+2069) or marks it (U+200E, U+200F, U+061C).
+func bidiControl(r rune) bool {
+	switch {
+	case r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+		return true
+	}
+	return r == 0x200E || r == 0x200F || r == 0x061C
 }

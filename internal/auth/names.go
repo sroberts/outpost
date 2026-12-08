@@ -3,6 +3,7 @@ package auth
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -61,6 +62,12 @@ func ValidProfile(displayName, email string) error {
 	}
 	return validText("email", email)
 }
+
+// NormEmail is an email as it's compared: without surrounding space, in
+// lower case. Whether an email changed, and whether another user has it,
+// are both decided by it, so a form asking for a password on a change and
+// the store deciding what counts as one can't disagree.
+func NormEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
 // validText checks a display name or email. Both end up in HTTP headers, so
 // a control character here would let a stored value split a header.
