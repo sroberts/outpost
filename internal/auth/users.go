@@ -250,17 +250,16 @@ func (s *Store) SetDisplayName(username, displayName string) error {
 	if err != nil {
 		return fmt.Errorf("update %s: %w", username, err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("update %s: %w", username, err)
+	} else if n == 0 {
 		return fmt.Errorf("%w: %s", ErrNoSuchUser, username)
 	}
 	return nil
 }
 
 func (s *Store) setProfile(username, displayName, email string, self bool) error {
-	if err := validText("display name", displayName); err != nil {
-		return err
-	}
-	if err := validText("email", email); err != nil {
+	if err := ValidProfile(displayName, email); err != nil {
 		return err
 	}
 	tx, err := s.db.Begin()
