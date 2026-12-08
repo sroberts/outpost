@@ -40,6 +40,10 @@ real home, and never with `outpost install`. Check each at 1280px and 390px.
 ## 7. Account
 1. Open `/account`. Expected: username, sign-ins and the password form.
 2. Change the password with a wrong current one. Expected: an error, password unchanged.
+3. As bob, Your details: change only the name, no password. Expected: "Saved your details."; the lede uses the new name.
+4. Change the email with a wrong current password. Expected: the error beside the password field, the typed email kept, nothing saved. With admin's email: "Someone else here already has that email." without naming them. With the right password and a new email: saved.
+5. Admin's `/people`. Expected: bob's email reads "(set by them)", and his Edit form's hint says it isn't used on the tailnet until saved; saving the form clears the mark.
+6. bob's Apps you can open. Expected: each app he can open, linked, with why ("Open to everyone here", "Through the family group", "Shared with you"); none he can't. The admin's page has no such list.
 
 ## 8. Not found and wrong method
 1. Open an unknown path. Expected: the portal's "Nothing here" page with a link back.

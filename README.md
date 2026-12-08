@@ -1563,6 +1563,14 @@ admin rights there (another admin can), and your own password, keys and
 sign-ins stay on your account page. Every change is recorded in the activity
 feed with the admin who made it.
 
+**Your details**, on everyone's account page, change your own name and email;
+a new email asks for your password again, since reset links go there. An email
+you set yourself isn't used to recognise your tailnet devices until an admin
+saves it on the People page, where it's marked "set by them": otherwise anyone
+could type someone else's Tailscale login. **Apps you can open** lists each
+app that's open to you and why: open to everyone, through a group, or shared
+with you by name.
+
 A link is shown once and never stored, only its hash. The token in it moves
 into a cookie on arrival and out of the address bar, so it isn't left in the
 browser's history. If the portal can only be reached on the tailnet, the

@@ -48,7 +48,7 @@
 <ul class="rows">
 {{range .Rows}}<li id="p-{{.Username}}">
 <div class="top"><span class="smark {{if eq .Status "active"}}up{{else if eq .Status "invited"}}starting{{else}}off{{end}}" aria-hidden="true"></span><h3 class="name"><a href="/people/{{.Username}}">{{.Name}}</a></h3>{{if ne .Name .Username}}<code>{{.Username}}</code>{{end}}</div>
-<p class="meta">{{if eq .Status "invited"}}Invited; the link {{.Invite}}{{else if eq .Status "invite expired"}}Invite expired{{else if eq .Status "not set up"}}Not set up yet{{else if eq .Status "turned off"}}Turned off{{else}}{{if .LastSeen}}Last signed in {{.LastSeen}}{{else}}Hasn't signed in yet{{end}}{{end}}{{if .Admin}} · admin{{end}}{{if .Groups}} · {{.Groups}}{{end}}{{if .Email}} · {{.Email}}{{end}}</p>
+<p class="meta">{{if eq .Status "invited"}}Invited; the link {{.Invite}}{{else if eq .Status "invite expired"}}Invite expired{{else if eq .Status "not set up"}}Not set up yet{{else if eq .Status "turned off"}}Turned off{{else}}{{if .LastSeen}}Last signed in {{.LastSeen}}{{else}}Hasn't signed in yet{{end}}{{end}}{{if .Admin}} · admin{{end}}{{if .Groups}} · {{.Groups}}{{end}}{{if .Email}} · {{.Email}}{{if .EmailSelf}} (set by them){{end}}{{end}}</p>
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 <div class="row-acts">
 {{if .CanInvite}}<details class="confirm" name="person-{{.Username}}"><summary class="pill"><span>{{if eq .Status "invited"}}New invite link{{else}}Invite link{{end}}<span class="sr"> for {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
@@ -77,7 +77,7 @@
 <input id="edit-name-{{.Username}}" name="display_name" type="text" value="{{.DisplayName}}" placeholder="{{.Username}}" autocomplete="off"{{if .Error}} aria-describedby="err-p-{{.Username}}"{{end}}>
 <label for="edit-email-{{.Username}}">Email</label>
 <input id="edit-email-{{.Username}}" name="email" type="email" value="{{.Email}}" autocomplete="off" spellcheck="false" aria-describedby="edit-email-hint-{{.Username}}">
-<p class="hint field-hint" id="edit-email-hint-{{.Username}}">Optional.{{if eq .Status "invited"}} Changing it cancels the invite link you sent; you can make a new one after.{{end}}</p>
+<p class="hint field-hint" id="edit-email-hint-{{.Username}}">Optional.{{if .EmailSelf}} They set this one themselves: until you save it here, it isn't used to recognise them on the tailnet.{{end}}{{if eq .Status "invited"}} Changing it cancels the invite link you sent; you can make a new one after.{{end}}</p>
 <button type="submit"><span>Save</span></button>
 </form>
 </details>

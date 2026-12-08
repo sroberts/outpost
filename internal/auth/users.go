@@ -31,6 +31,11 @@ type User struct {
 	// SecurityKeys is how many security keys they have enrolled.
 	SecurityKeys int
 
+	// EmailSelfSet is set when they chose their email themselves and no admin
+	// has saved it since. Such an email doesn't match a tailnet login (see
+	// UserForTailnetLogin): anyone could type someone else's.
+	EmailSelfSet bool
+
 	// InviteExpiresAt is when their invite link expires, zero if they have
 	// none. It may be in the past: an expired invite is kept until it's
 	// replaced, so a list can say "invite expired" rather than nothing.
@@ -41,6 +46,8 @@ var (
 	ErrUserExists     = errors.New("user already exists")
 	ErrNoSuchUser     = errors.New("no such user")
 	ErrBadCredentials = errors.New("wrong username or password")
+	// ErrEmailTaken is a profile change to an email another user has.
+	ErrEmailTaken = errors.New("emails are one per person")
 )
 
 // lastAdminError explains a refusal that would leave nobody able to manage
@@ -211,7 +218,9 @@ func (s *Store) SetAdmin(username string, admin bool) error {
 	return tx.Commit()
 }
 
-// SetProfile replaces a user's display name and email.
+// SetProfile replaces a user's display name and email, as an admin or the
+// CLI does. Saving it counts as the admin's say-so for the email, which then
+// matches a tailnet login again; see SetOwnProfile.
 //
 // An email another user already has is refused. Reset links are sent to it,
 // and a tailnet login matches a user by it (UserForTailnetLogin), so two
@@ -219,6 +228,35 @@ func (s *Store) SetAdmin(username string, admin bool) error {
 // so an older database may already hold a shared email; keeping it is fine,
 // only changing to one is refused.
 func (s *Store) SetProfile(username, displayName, email string) error {
+	return s.setProfile(username, displayName, email, false)
+}
+
+// SetOwnProfile is SetProfile for someone changing their own. An email they
+// choose doesn't match a tailnet login until an admin saves it: otherwise
+// typing another person's Tailscale login would claim their tailnet devices.
+// Changing only the display name leaves the email as it stood.
+func (s *Store) SetOwnProfile(username, displayName, email string) error {
+	return s.setProfile(username, displayName, email, true)
+}
+
+// SetDisplayName changes only a user's display name. Their email, and
+// whether they set it themselves, stay as they were: renaming someone isn't
+// vouching for an address nobody looked at.
+func (s *Store) SetDisplayName(username, displayName string) error {
+	if err := validText("display name", displayName); err != nil {
+		return err
+	}
+	res, err := s.db.Exec(`UPDATE users SET display_name = ? WHERE username = ?`, displayName, username)
+	if err != nil {
+		return fmt.Errorf("update %s: %w", username, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%w: %s", ErrNoSuchUser, username)
+	}
+	return nil
+}
+
+func (s *Store) setProfile(username, displayName, email string, self bool) error {
 	if err := validText("display name", displayName); err != nil {
 		return err
 	}
@@ -243,13 +281,20 @@ func (s *Store) SetProfile(username, displayName, email string) error {
 			norm, r.id).Scan(&other)
 		switch {
 		case err == nil:
-			return fmt.Errorf("%s already has the email %s", other, email)
+			return fmt.Errorf("%s already has the email %s: %w", other, email, ErrEmailTaken)
 		case !errors.Is(err, sql.ErrNoRows):
 			return fmt.Errorf("check email: %w", err)
 		}
 	}
-	if _, err := tx.Exec(`UPDATE users SET display_name = ?, email = ? WHERE id = ?`,
-		displayName, email, r.id); err != nil {
+	emailSelf := false
+	switch {
+	case self && emailChanged:
+		emailSelf = norm != ""
+	case self:
+		emailSelf = r.EmailSelfSet
+	}
+	if _, err := tx.Exec(`UPDATE users SET display_name = ?, email = ?, email_self = ? WHERE id = ?`,
+		displayName, email, emailSelf, r.id); err != nil {
 		return fmt.Errorf("update %s: %w", username, err)
 	}
 	// A link may already have gone to the old address, and an email is often
@@ -436,7 +481,7 @@ type userRow struct {
 	hash string
 }
 
-const userCols = `id, username, display_name, email, password_hash, is_admin, disabled, created_at, last_login_at, tailnet_login, require_2fa`
+const userCols = `id, username, display_name, email, password_hash, is_admin, disabled, created_at, last_login_at, tailnet_login, require_2fa, email_self`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -446,7 +491,7 @@ func scanUser(sc scanner) (userRow, error) {
 		created, lastLog int64
 	)
 	if err := sc.Scan(&r.id, &r.Username, &r.DisplayName, &r.Email, &r.hash,
-		&r.Admin, &r.Disabled, &created, &lastLog, &r.TailnetLogin, &r.Require2FA); err != nil {
+		&r.Admin, &r.Disabled, &created, &lastLog, &r.TailnetLogin, &r.Require2FA, &r.EmailSelfSet); err != nil {
 		return userRow{}, err
 	}
 	r.HasPassword = r.hash != ""

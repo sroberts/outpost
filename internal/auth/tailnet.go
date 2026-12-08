@@ -70,6 +70,7 @@ func (s *Store) SetTailnetLogin(username, login string) error {
 // explicitly linked to it wins. Failing that, it is the one user with no link
 // of their own whose email is that login: someone linked elsewhere has said
 // which login is theirs, and two users sharing an email can't both be it.
+// An email they set themselves doesn't count until an admin saves it.
 //
 // It returns the user whatever their state; the caller decides what a
 // disabled one may do.
@@ -87,7 +88,7 @@ func (s *Store) UserForTailnetLogin(login string) (User, error) {
 		return User{}, fmt.Errorf("look up tailnet login: %w", err)
 	}
 
-	rows, err := s.db.Query(`SELECT username FROM users WHERE tailnet_login = '' AND lower(trim(email)) = ? LIMIT 2`, login)
+	rows, err := s.db.Query(`SELECT username FROM users WHERE tailnet_login = '' AND email_self = 0 AND lower(trim(email)) = ? LIMIT 2`, login)
 	if err != nil {
 		return User{}, fmt.Errorf("look up tailnet login by email: %w", err)
 	}

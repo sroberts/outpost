@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS users (
     created_at    INTEGER NOT NULL,
     last_login_at INTEGER NOT NULL DEFAULT 0,
     tailnet_login TEXT NOT NULL DEFAULT '',
-    require_2fa   INTEGER NOT NULL DEFAULT 0
+    require_2fa   INTEGER NOT NULL DEFAULT 0,
+    email_self    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS user_groups (
@@ -228,6 +229,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := addEmailSelf(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if _, err := db.Exec(`INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)`, schemaVersion); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("record auth schema version: %w", err)
@@ -403,6 +408,23 @@ func addTokenRotatedTo(db *sql.DB) error {
 	}
 	if _, err := db.Exec(`ALTER TABLE access_tokens ADD COLUMN rotated_to INTEGER NOT NULL DEFAULT 0`); err != nil {
 		return fmt.Errorf("add access_tokens.rotated_to: %w", err)
+	}
+	return nil
+}
+
+// addEmailSelf gives a users table from before people could set their own
+// email its email_self column. Every email there was set by an admin or the
+// CLI, so each keeps counting for tailnet matching.
+func addEmailSelf(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'email_self'`).Scan(&n); err != nil {
+		return fmt.Errorf("read users columns: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE users ADD COLUMN email_self INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return fmt.Errorf("add users.email_self: %w", err)
 	}
 	return nil
 }
