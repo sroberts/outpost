@@ -3,6 +3,7 @@ package auth
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -53,8 +54,6 @@ func ValidPassword(p string) error {
 // maxTextLen bounds the free-text fields.
 const maxTextLen = 200
 
-// validText checks a display name or email. Both end up in HTTP headers, so
-// a control character here would let a stored value split a header.
 // ValidProfile checks a display name and email as SetProfile will, so a
 // form can say what's wrong before anything is saved.
 func ValidProfile(displayName, email string) error {
@@ -64,6 +63,14 @@ func ValidProfile(displayName, email string) error {
 	return validText("email", email)
 }
 
+// NormEmail is an email as it's compared: without surrounding space, in
+// lower case. Whether an email changed, and whether another user has it,
+// are both decided by it, so a form asking for a password on a change and
+// the store deciding what counts as one can't disagree.
+func NormEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
+
+// validText checks a display name or email. Both end up in HTTP headers, so
+// a control character here would let a stored value split a header.
 func validText(field, s string) error {
 	if len(s) > maxTextLen {
 		return fmt.Errorf("%s is too long: use at most %d bytes", field, maxTextLen)
