@@ -47,12 +47,15 @@ type personRow struct {
 	// on the username, so it can't tell an empty name from one that matches.
 	DisplayName string
 	Email       string
-	Status      string // PersonStatus's words
-	Invite      string // when an invite stops working, for someone invited
-	Admin       bool
-	Groups      string
-	LastSeen    string
-	HasKey      bool // a reset still leaves them needing their security key
+	// EmailSelf is an email they set themselves, which matches no tailnet
+	// login until an admin saves it.
+	EmailSelf bool
+	Status    string // PersonStatus's words
+	Invite    string // when an invite stops working, for someone invited
+	Admin     bool
+	Groups    string
+	LastSeen  string
+	HasKey    bool // a reset still leaves them needing their security key
 	// CanInvite and CanReset say which link they can be sent.
 	CanInvite, CanReset bool
 	// Self is the admin looking at the page, who changes their own
@@ -127,7 +130,7 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 	now := g.now()
 	for _, p := range users {
 		row := personRow{
-			Username: p.Username, Name: displayName(p), DisplayName: p.DisplayName, Email: p.Email,
+			Username: p.Username, Name: displayName(p), DisplayName: p.DisplayName, Email: p.Email, EmailSelf: p.EmailSelfSet,
 			Status: PersonStatus(p, now), Admin: p.Admin,
 			Groups:    strings.Join(p.Groups, ", "),
 			HasKey:    p.SecurityKeys > 0,

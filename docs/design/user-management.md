@@ -1,6 +1,6 @@
 # Design: managing people from the portal
 
-Status: being built. PRs 1 (#202) and 2 (#203) merged; PR 4 (a person's page) written.
+Status: being built. PRs 1 (#202), 2 (#203) and 4 (#211, #217) merged; PR 5 (your details and apps on /account) written.
 Branch: `feat/user-management`
 Date: 2026-12-03
 
@@ -292,6 +292,15 @@ Answered by the owner on 2026-12-03: yes to all four.
   Tailscale login gets matched to that person's tailnet devices. Either a
   self-service email change shouldn't count for tailnet matching, or it
   needs an admin's say-so.
+- **PR 5: a self-set email doesn't match a tailnet login** until an admin
+  saves it, as the owner chose on 2026-12-07. `users.email_self` marks it;
+  `UserForTailnetLogin`'s email fallback skips it; the People page marks it
+  "set by them", and saving their Edit form vouches for it. Renaming someone
+  from the CLI, API or MCP without giving an email (`SetDisplayName`) leaves
+  the mark alone. Changing your own email asks for your password; your name
+  doesn't. "Email taken" on `/account` doesn't say who has it.
+- **PR 5: "Apps you can open"** says why each app is open to you (everyone,
+  a group, by name), and isn't shown to admins, who open every app.
 - **PR 2 took in the plan's PRs 3 and 4 in part,** at the owner's asking
   for the CLI, TUI, web UI, HTTP API and MCP at once. A link made anywhere
   has to open something, so the welcome and reset pages came with it. The

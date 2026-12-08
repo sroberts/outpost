@@ -215,6 +215,10 @@ type pageData struct {
 	// Restricted marks a user who must add a security key before reaching
 	// anything but their account page, so nothing links them elsewhere.
 	Restricted bool
+	// Profile is the account page's own name and email form, and OpenApps
+	// the apps its owner can open, with why.
+	Profile  *profileView
+	OpenApps []openApp
 	// KeyOptions is the challenge the key page hands the browser, as JSON,
 	// and KeysJS the script that answers it.
 	KeyOptions string

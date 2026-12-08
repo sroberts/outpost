@@ -14,6 +14,7 @@ import (
 // scan and the actions that shut someone out are a page away from a slip.
 type personView struct {
 	Username, Name, Email string
+	EmailSelf             bool   // set by them, so not yet used on the tailnet
 	Status                string // PersonStatus's words
 	Admin, Disabled       bool
 	HasPassword           bool
@@ -118,7 +119,7 @@ func (g *Gateway) personFor(w http.ResponseWriter, r *http.Request, name string)
 func (g *Gateway) personData(r *http.Request, u, p auth.User) personView {
 	now := g.now()
 	v := personView{
-		Username: p.Username, Name: displayName(p), Email: p.Email,
+		Username: p.Username, Name: displayName(p), Email: p.Email, EmailSelf: p.EmailSelfSet,
 		Status: PersonStatus(p, now), Admin: p.Admin, Disabled: p.Disabled, HasPassword: p.HasPassword,
 		Groups:     strings.Join(p.Groups, ", "),
 		Require2FA: p.Require2FA, Everyone: g.cfg.Require2FA,

@@ -55,6 +55,15 @@ const maxTextLen = 200
 
 // validText checks a display name or email. Both end up in HTTP headers, so
 // a control character here would let a stored value split a header.
+// ValidProfile checks a display name and email as SetProfile will, so a
+// form can say what's wrong before anything is saved.
+func ValidProfile(displayName, email string) error {
+	if err := validText("display name", displayName); err != nil {
+		return err
+	}
+	return validText("email", email)
+}
+
 func validText(field, s string) error {
 	if len(s) > maxTextLen {
 		return fmt.Errorf("%s is too long: use at most %d bytes", field, maxTextLen)

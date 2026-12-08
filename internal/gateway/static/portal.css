@@ -1309,3 +1309,8 @@ label.check input {
 @media (pointer: coarse) {
   :root input, :root textarea, :root select { font-size: max(1rem, 1em); }
 }
+/* The apps someone can open, on their account page: each on its own line,
+   with why in the quieter type beside it. */
+.open-apps { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+.open-apps li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6rem; }
+.open-apps a { display: inline-flex; align-items: center; min-height: var(--control); color: var(--beam); font-weight: 550; }
