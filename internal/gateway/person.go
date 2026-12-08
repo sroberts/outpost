@@ -44,7 +44,7 @@ type personView struct {
 // error belongs inside its own confirm rather than atop the section.
 func (v personView) Rechecked() bool {
 	switch v.Action {
-	case "admin", "keys", "password", "remove":
+	case "admin", "keys", "unrequire", "password", "remove":
 		return true
 	}
 	return false
@@ -268,8 +268,17 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 		g.activity.record(EventPeople, "%s set %s's groups to %s from %s", u.Username, who, list, ip)
 		done("groups")
 
-	case "require":
-		on := f.Get("require") == "on"
+	case "require", "unrequire":
+		on := action == "require" && f.Get("require") == "on"
+		// Dropping the requirement leaves a password enough to sign in as
+		// them, so like the other changes that weaken an account it asks
+		// for the admin's own password: a session left open isn't enough.
+		if !on {
+			if status, msg := g.recheck(r, u, f.Get("current")); msg != "" {
+				fail(status, "keys", msg)
+				return
+			}
+		}
 		// Requiring a key of yourself with none to use would hold you to
 		// your account page, People included, until one is added, and
 		// where a key can't be added that's the admin locked out of

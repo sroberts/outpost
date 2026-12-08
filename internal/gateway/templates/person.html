@@ -74,11 +74,18 @@
 {{if and (eq .ErrorAt "keys") (not .Rechecked)}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <p class="hint">{{if .Keys}}{{.Keys}} security {{if eq .Keys 1}}key{{else}}keys{{end}} added.{{else}}No security keys yet.{{end}} {{if .Everyone}}Everyone here needs one to sign in.{{else if .Require2FA}}{{if .Self}}You need{{else}}They need{{end}} one to sign in.{{else}}{{if .Self}}You don't{{else}}They don't{{end}} need one to sign in.{{end}}</p>
 <div class="row-acts">
-{{if and (not .Everyone) (or (not .Self) .Keys .Require2FA)}}<form method="post" action="/people/{{.Username}}#keys">
+{{if not .Everyone}}{{if .Require2FA}}<details class="confirm"{{if eq .Action "unrequire"}} open{{end}}><summary class="pill"><span>Stop requiring a key<span aria-hidden="true">…</span></span></summary>
+<p>{{if .Self}}Your{{else}}{{.Name}}'s{{end}} password alone will sign {{if .Self}}you{{else}}them{{end}} in again.</p>
+<form method="post" action="/people/{{.Username}}#keys">
+<input type="hidden" name="action" value="unrequire">
+{{template "current" (args "unrequire" .)}}
+<button class="ghost" type="submit"><span>Stop requiring a key</span></button>
+</form>
+</details>{{else if or (not .Self) .Keys}}<form method="post" action="/people/{{.Username}}#keys">
 <input type="hidden" name="action" value="require">
-<input type="hidden" name="require" value="{{if .Require2FA}}off{{else}}on{{end}}">
-<button class="pill" type="submit"><span>{{if .Require2FA}}Stop requiring a key{{else}}Require a key{{end}}</span></button>
-</form>{{end}}
+<input type="hidden" name="require" value="on">
+<button class="pill" type="submit"><span>Require a key</span></button>
+</form>{{end}}{{end}}
 {{if and .Keys (not .Self)}}<details class="confirm"{{if eq .Action "keys"}} open{{end}}><summary class="pill danger"><span>Reset security keys<span aria-hidden="true">…</span></span></summary>
 <p>For someone who has lost their keys. Removes {{if eq .Keys 1}}{{.Name}}'s key{{else}}all {{.Keys}} of {{.Name}}'s keys{{end}} and their recovery codes, and signs them out everywhere. They sign in with their password next{{if or .Require2FA .Everyone}}, which reaches only their account page until they add a key again{{else}} and can add a key again from their account page{{end}}.</p>
 <form method="post" action="/people/{{.Username}}#keys">
