@@ -142,3 +142,19 @@ func TestAccount_DetailsRefusedCrossOrigin(t *testing.T) {
 		t.Errorf("a cross-origin post renamed jo to %q (status %d)", u.DisplayName, resp.StatusCode)
 	}
 }
+
+// The list names an app as the catalog does: its title, or its name in
+// title case when it has none, so "yarr" isn't "Yarr" one page over.
+func TestAccount_OpenAppsNamesAppsAsTheCatalogDoes(t *testing.T) {
+	h, _, jo := personSetup(t)
+	h.withServices(
+		supervisor.ServiceStatus{Name: "yarr", Status: "running"},
+		supervisor.ServiceStatus{Name: "wiki", Title: "Family wiki", Status: "running"},
+	)
+	page := body(t, h.get(jo, portal+"/account"))
+	for _, want := range []string{`/">Yarr</a>`, `/">Family wiki</a>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("jo's list lacks %s", want)
+		}
+	}
+}

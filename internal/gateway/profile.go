@@ -39,7 +39,13 @@ func (g *Gateway) openApps(u auth.User) []openApp {
 		if !allowed(u, rt) || rt.Hidden {
 			continue
 		}
-		out = append(out, openApp{Title: g.titleOf(rt.Name), URL: g.appOrigin(rt.Name) + "/", Why: whyAllowed(u, rt)})
+		// Named as the catalog names it, so an untitled app reads the same
+		// in both places.
+		title := rt.Title
+		if title == "" {
+			title = titleCase(rt.Name)
+		}
+		out = append(out, openApp{Title: title, URL: g.appOrigin(rt.Name) + "/", Why: whyAllowed(u, rt)})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out
