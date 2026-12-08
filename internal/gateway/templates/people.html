@@ -77,7 +77,7 @@
 <input id="edit-name-{{.Username}}" name="display_name" type="text" value="{{.DisplayName}}" placeholder="{{.Username}}" autocomplete="off"{{if .Error}} aria-describedby="err-p-{{.Username}}"{{end}}>
 <label for="edit-email-{{.Username}}">Email</label>
 <input id="edit-email-{{.Username}}" name="email" type="email" value="{{.Email}}" autocomplete="off" spellcheck="false" aria-describedby="edit-email-hint-{{.Username}}">
-<p class="hint field-hint" id="edit-email-hint-{{.Username}}">Optional.{{if .EmailSelf}} They set this one themselves: until you save it here, it isn't used to recognise them on the tailnet.{{end}}{{if eq .Status "invited"}} Changing it cancels the invite link you sent; you can make a new one after.{{end}}</p>
+<p class="hint field-hint" id="edit-email-hint-{{.Username}}">Optional.{{if .EmailSelf}} They set this one themselves. Saving it here confirms it, and only then is it used to recognise them on the tailnet.{{end}}{{if eq .Status "invited"}} Changing it cancels the invite link you sent; you can make a new one after.{{end}}</p>
 <button type="submit"><span>Save</span></button>
 </form>
 </details>

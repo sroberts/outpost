@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -250,17 +249,16 @@ func (s *Store) SetDisplayName(username, displayName string) error {
 	if err != nil {
 		return fmt.Errorf("update %s: %w", username, err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("update %s: %w", username, err)
+	} else if n == 0 {
 		return fmt.Errorf("%w: %s", ErrNoSuchUser, username)
 	}
 	return nil
 }
 
 func (s *Store) setProfile(username, displayName, email string, self bool) error {
-	if err := validText("display name", displayName); err != nil {
-		return err
-	}
-	if err := validText("email", email); err != nil {
+	if err := ValidProfile(displayName, email); err != nil {
 		return err
 	}
 	tx, err := s.db.Begin()
@@ -273,17 +271,15 @@ func (s *Store) setProfile(username, displayName, email string, self bool) error
 	if err != nil {
 		return err
 	}
-	norm := strings.ToLower(strings.TrimSpace(email))
-	emailChanged := norm != strings.ToLower(strings.TrimSpace(r.Email))
+	norm := NormEmail(email)
+	emailChanged := norm != NormEmail(r.Email)
 	if norm != "" && emailChanged {
-		var other string
-		err := tx.QueryRow(`SELECT username FROM users WHERE lower(trim(email)) = ? AND id != ? LIMIT 1`,
-			norm, r.id).Scan(&other)
-		switch {
-		case err == nil:
+		other, err := emailHolder(tx, norm, r.id)
+		if err != nil {
+			return err
+		}
+		if other != "" {
 			return fmt.Errorf("%s already has the email %s: %w", other, email, ErrEmailTaken)
-		case !errors.Is(err, sql.ErrNoRows):
-			return fmt.Errorf("check email: %w", err)
 		}
 	}
 	emailSelf := false
@@ -306,6 +302,32 @@ func (s *Store) setProfile(username, displayName, email string, self bool) error
 		}
 	}
 	return tx.Commit()
+}
+
+// emailHolder is the user other than id whose email is norm, or "". It
+// compares in Go rather than with SQL's lower(), which folds only ASCII:
+// there "Élise@x" and "élise@x" would be two addresses, and anyone could
+// take one that differs from another person's only in the case of an
+// accented letter.
+func emailHolder(tx *sql.Tx, norm string, id int64) (string, error) {
+	rows, err := tx.Query(`SELECT username, email FROM users WHERE id != ? AND email != ''`, id)
+	if err != nil {
+		return "", fmt.Errorf("check email: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, email string
+		if err := rows.Scan(&name, &email); err != nil {
+			return "", fmt.Errorf("check email: %w", err)
+		}
+		if NormEmail(email) == norm {
+			return name, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("check email: %w", err)
+	}
+	return "", nil
 }
 
 // UpdateGroups adds and removes group memberships and returns the result.

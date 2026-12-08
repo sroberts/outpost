@@ -4,7 +4,8 @@
 <p class="back"><a href="/people#p-{{.Username}}">Back to people</a></p>
 <div class="who"><span class="smark {{if eq .Status "active"}}up{{else if eq .Status "invited"}}starting{{else}}off{{end}}" aria-hidden="true"></span><h1>{{.Name}}</h1></div>
 <p class="lede">{{if ne .Name .Username}}<code>{{.Username}}</code> · {{end}}{{if eq .Status "invited"}}Invited, not signed in yet{{else if eq .Status "invite expired"}}Invite expired{{else if eq .Status "not set up"}}Not set up yet{{else if eq .Status "turned off"}}Turned off{{else if .LastSeen}}Last signed in {{.LastSeen}}{{else}}Hasn't signed in yet{{end}}{{if .Admin}} · has admin rights{{end}}{{if .Email}} · {{.Email}}{{if .EmailSelf}} (set by them){{end}}{{end}}</p>
-{{if .Self}}<p class="hint">This is you. Your own password, security keys and sign-ins are on <a href="/account">your account page</a>; another admin can turn you off, remove you or change your admin rights.</p>{{end}}
+{{if and .Email .EmailSelf (not .Self)}}<p class="hint">{{.Name}} set this email themselves, so it isn't used to recognise them on the tailnet until you confirm it: open Edit… for them on <a href="/people#p-{{.Username}}">People</a> and save it.</p>
+{{end}}{{if .Self}}<p class="hint">This is you. Your own password, security keys and sign-ins are on <a href="/account">your account page</a>; another admin can turn you off, remove you or change your admin rights.</p>{{end}}
 
 <section class="panel" aria-labelledby="access-title" id="access">
 <h2 id="access-title">Access</h2>
