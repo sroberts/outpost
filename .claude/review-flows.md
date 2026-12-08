@@ -180,7 +180,7 @@ Precondition: admin and bob exist (bob has a password, groups `family`, and is s
 3. Make an admin… with a wrong password. Expected: "That isn't your current password." in Access; bob unchanged. With the right one: "Bob is now an admin."; Stop being an admin… undoes it.
 4. Where they're signed in: bob's other browser listed, none marked "You're using this one"; Sign out on it. Expected: "That sign-in is over…"; bob's browser goes to sign-in on its next page.
 5. Sign out everywhere…, then confirm. Expected: the notice names revoked tokens if bob had any; the admin stays signed in.
-6. Require a key. Expected: the notice says what it means; Stop requiring a key undoes it. With `[gateway] require_2fa` on, the button isn't offered.
+6. Require a key. Expected: the notice says what it means; Stop requiring a key undoes it after asking for your password. With `[gateway] require_2fa` on, the button isn't offered.
 7. Set a password for them…: a mismatch is caught before it's sent (people.js); with the right admin password it works, and bob is signed out everywhere.
 8. Turn off…, then confirm. Expected: "Bob is turned off…", bob's row on `/people` reads Turned off, bob can't sign in; Turn back on restores it.
 9. Remove Bob… with a wrong typed name, then a wrong password: each refused inline, the confirm left open. With both right: back on `/people` with "Removed bob."; `/people/bob` is 404.
