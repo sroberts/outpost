@@ -114,14 +114,19 @@ func EditPerson(store *auth.Store, username string, displayName, email *string) 
 	if err != nil {
 		return auth.User{}, err
 	}
-	d, e := u.DisplayName, u.Email
+	d := u.DisplayName
 	if displayName != nil {
 		d = strings.TrimSpace(*displayName)
 	}
-	if email != nil {
-		e = strings.TrimSpace(*email)
+	if email == nil {
+		// Untouched, the email isn't vouched for: one its owner set stays
+		// theirs alone, and still matches no tailnet login.
+		if err := store.SetDisplayName(username, d); err != nil {
+			return auth.User{}, err
+		}
+		return store.GetUser(username)
 	}
-	if err := store.SetProfile(username, d, e); err != nil {
+	if err := store.SetProfile(username, d, strings.TrimSpace(*email)); err != nil {
 		return auth.User{}, err
 	}
 	return store.GetUser(username)

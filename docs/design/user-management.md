@@ -1,6 +1,6 @@
 # Design: managing people from the portal
 
-Status: being built. PR 1 (auth: one-time links and profile edits, #202) open; PR 2 (every interface) written.
+Status: being built. PRs 1 (#202), 2 (#203) and 4 (#211, #217) merged; PR 5 (your details and apps on /account) written.
 Branch: `feat/user-management`
 Date: 2026-12-03
 
@@ -292,6 +292,15 @@ Answered by the owner on 2026-12-03: yes to all four.
   Tailscale login gets matched to that person's tailnet devices. Either a
   self-service email change shouldn't count for tailnet matching, or it
   needs an admin's say-so.
+- **PR 5: a self-set email doesn't match a tailnet login** until an admin
+  saves it, as the owner chose on 2026-12-07. `users.email_self` marks it;
+  `UserForTailnetLogin`'s email fallback skips it; the People page marks it
+  "set by them", and saving their Edit form vouches for it. Renaming someone
+  from the CLI, API or MCP without giving an email (`SetDisplayName`) leaves
+  the mark alone. Changing your own email asks for your password; your name
+  doesn't. "Email taken" on `/account` doesn't say who has it.
+- **PR 5: "Apps you can open"** says why each app is open to you (everyone,
+  a group, by name), and isn't shown to admins, who open every app.
 - **PR 2 took in the plan's PRs 3 and 4 in part,** at the owner's asking
   for the CLI, TUI, web UI, HTTP API and MCP at once. A link made anywhere
   has to open something, so the welcome and reset pages came with it. The
@@ -303,6 +312,17 @@ Answered by the owner on 2026-12-03: yes to all four.
   which anyone who can make an app log a line can write, and account tools
   next to it would be one prompt injection away. On its own, connecting it is
   a separate choice.
+- **PR 4: each person has their own page,** `/people/<username>`, rather
+  than every action on the list's rows. Turning off, removing, admin rights,
+  key resets and setting a password are what shut someone out or take over
+  an account, and a page away from the list they're a deliberate visit rather
+  than a slip on a long page. The list keeps invites, reset links and edits.
+  Your own page leaves out what would shut you out (another admin can) and
+  sends you to `/account` for your own password, keys and sign-ins.
+- **PR 4 leaves out** the invite link's QR code (it needs a dependency), the
+  list's "number of apps they can open" (it comes with PR 7's access
+  overrides), and a person's connected clients, which their access tokens
+  count covers for now and `outpost token clients` lists.
 - **PR 2: MCP never hands out a credential.** `add_person` adds someone with
   no link; a person sends the invite. There's no reset tool, no admin flag, and
   `rename_person` changes only the name, because an email is where reset mail

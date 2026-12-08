@@ -23,6 +23,9 @@ func (g *Gateway) accountPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("changed") == "1" {
 		d.Notice = "Password changed. Every other device has been signed out, and any access tokens revoked."
 	}
+	if r.URL.Query().Get("saved") == "details" && d.Profile != nil {
+		d.Profile.Notice = "Saved your details."
+	}
 	g.render(w, r, http.StatusOK, "account", d)
 }
 
@@ -43,6 +46,10 @@ func (g *Gateway) accountData(r *http.Request, u auth.User) pageData {
 	if !d.Restricted {
 		d.Notify = g.notifyData(r, u)
 		d.Tokens = g.tokensData(u)
+		d.Profile = &profileView{Name: u.DisplayName, Email: u.Email}
+		if !u.Admin {
+			d.OpenApps = g.openApps(u)
+		}
 	}
 	return d
 }
@@ -155,6 +162,12 @@ func (g *Gateway) accountSubmit(w http.ResponseWriter, r *http.Request) {
 	switch r.PostForm.Get("action") {
 	case "password":
 		g.changePassword(w, r, u)
+	case "details":
+		if g.mustEnrol(u) {
+			g.sendToEnrol(w, r)
+			return
+		}
+		g.saveDetails(w, r, u)
 	case "end":
 		g.endSignIn(w, r, u)
 	case "others":

@@ -20,7 +20,7 @@
 <input name="password" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required autofocus{{if .Error}} aria-invalid="true"{{end}} aria-describedby="pw-hint{{if .Error}} form-error{{end}}">
 </label>
 <label>Password again
-<input name="confirm" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+<input name="confirm" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required data-match="password"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}}>
 </label>
 <label class="check" data-reveal hidden><input type="checkbox"> Show password</label>
 <button type="submit">{{if .PersonLink.Reset}}Save and sign in{{else}}Choose password and sign in{{end}}</button>

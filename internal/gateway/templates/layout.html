@@ -28,7 +28,7 @@
 <ul>
 {{if .UpdatesLink}}<li><a href="/updates"{{if eq .Page "updates"}} aria-current="page"{{end}}>Updates</a></li>
 {{end}}{{if .AddLink}}<li><a href="/add"{{if eq .Page "add"}} aria-current="page"{{end}}>Add an app</a></li>
-{{end}}{{if .PeopleLink}}<li><a href="/people"{{if eq .Page "people"}} aria-current="page"{{end}}>People</a></li>
+{{end}}{{if .PeopleLink}}<li><a href="/people"{{if or (eq .Page "people") (eq .Page "person")}} aria-current="page"{{end}}>People</a></li>
 {{end}}{{if .SecretsLink}}<li><a href="/secrets"{{if eq .Page "secrets"}} aria-current="page"{{end}}>Secrets</a></li>
 {{end}}{{if .TokensLink}}<li><a href="/tokens"{{if eq .Page "tokens"}} aria-current="page"{{end}}>Access tokens</a></li>
 {{end}}{{if .AILink}}<li><a href="/ai"{{if eq .Page "ai"}} aria-current="page"{{end}}>AI models</a></li>

@@ -1,6 +1,7 @@
-// The People page's copy and send buttons, and the welcome and reset page's
-// "Show password". Each is hidden until this runs, so a browser without
-// script, or without the API it needs, shows only what works by hand.
+// The People page's copy and send buttons, the welcome and reset page's
+// "Show password", and the check that a password was typed the same twice.
+// The buttons are hidden until this runs, so a browser without script, or
+// without the API it needs, shows only what works by hand.
 (function () {
   "use strict";
   // Typing a long password twice, unseen, on a phone is where a new person
@@ -20,6 +21,34 @@
     form.addEventListener("submit", function () {
       box.checked = false;
       show(false);
+    });
+  });
+  // A mismatch is caught here, before the trip to the server and back
+  // empties both fields; the server still checks.
+  document.querySelectorAll("input[data-match]").forEach(function (c) {
+    var first = c.form.elements[c.dataset.match];
+    if (!first) return;
+    // Said in words beside the field as well as in red, once there's a
+    // mismatch to say, and linked so a screen reader hears why.
+    var said = document.getElementById(c.id + "-error");
+    var mark = function (on) {
+      if (on) c.setAttribute("aria-invalid", "true");
+      else c.removeAttribute("aria-invalid");
+      if (!said) return;
+      said.hidden = !on;
+      if (on) c.setAttribute("aria-describedby", said.id);
+      else c.removeAttribute("aria-describedby");
+    };
+    var check = function () {
+      c.setCustomValidity(c.value && c.value !== first.value ? "The two passwords don't match." : "");
+      if (!c.validationMessage) mark(false);
+    };
+    c.addEventListener("input", check);
+    first.addEventListener("input", check);
+    // Marked once they've left the field, not at the first keystroke, so a
+    // half-typed confirmation doesn't go red.
+    c.addEventListener("blur", function () {
+      mark(!!(c.validationMessage && c.value));
     });
   });
   // The phone's share sheet sends the message straight to Messages or a

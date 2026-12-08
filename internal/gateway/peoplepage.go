@@ -47,12 +47,15 @@ type personRow struct {
 	// on the username, so it can't tell an empty name from one that matches.
 	DisplayName string
 	Email       string
-	Status      string // PersonStatus's words
-	Invite      string // when an invite stops working, for someone invited
-	Admin       bool
-	Groups      string
-	LastSeen    string
-	HasKey      bool // a reset still leaves them needing their security key
+	// EmailSelf is an email they set themselves, which matches no tailnet
+	// login until an admin saves it.
+	EmailSelf bool
+	Status    string // PersonStatus's words
+	Invite    string // when an invite stops working, for someone invited
+	Admin     bool
+	Groups    string
+	LastSeen  string
+	HasKey    bool // a reset still leaves them needing their security key
 	// CanInvite and CanReset say which link they can be sent.
 	CanInvite, CanReset bool
 	// Self is the admin looking at the page, who changes their own
@@ -90,12 +93,28 @@ func (g *Gateway) peoplePage(w http.ResponseWriter, r *http.Request) {
 // verb and a username come from the URL, and the name shown is the store's.
 func (g *Gateway) peopleNotice(r *http.Request) (username, notice string) {
 	q := r.URL.Query()
+	if q.Get("done") == "removed" {
+		// Said only of a username that could be someone's and is nobody's
+		// now, so a crafted link can't announce a removal that didn't happen
+		// to someone who's still here.
+		name := q.Get("user")
+		if auth.ValidUsername(name) != nil {
+			return "", ""
+		}
+		if _, err := g.auth.GetUser(name); !errors.Is(err, auth.ErrNoSuchUser) {
+			return "", ""
+		}
+		return "", "Removed " + name + ". Their sign-ins, access tokens and keys went with them."
+	}
 	if q.Get("done") != "edited" {
 		return "", ""
 	}
 	p, err := g.auth.GetUser(q.Get("user"))
 	if err != nil {
 		return "", ""
+	}
+	if p.DisplayName == "" {
+		return p.Username, "Saved " + p.Username + "'s details. With no name, they're shown by their username."
 	}
 	return p.Username, "Saved " + displayName(p) + "'s details."
 }
@@ -111,7 +130,7 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 	now := g.now()
 	for _, p := range users {
 		row := personRow{
-			Username: p.Username, Name: displayName(p), DisplayName: p.DisplayName, Email: p.Email,
+			Username: p.Username, Name: displayName(p), DisplayName: p.DisplayName, Email: p.Email, EmailSelf: p.EmailSelfSet,
 			Status: PersonStatus(p, now), Admin: p.Admin,
 			Groups:    strings.Join(p.Groups, ", "),
 			HasKey:    p.SecurityKeys > 0,
