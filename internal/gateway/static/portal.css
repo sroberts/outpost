@@ -166,7 +166,9 @@ a.home:hover { color: var(--porcelain); }
   display: inline-flex; align-items: center; min-height: var(--control); padding: 0 0.95rem;
   border: var(--hair) solid var(--rule); border-radius: var(--pill); background: none;
   color: var(--porcelain); font: inherit; font-size: var(--t14); text-decoration: none; cursor: pointer;
-  white-space: nowrap;
+  /* One line wherever it fits; where it can't, as with the text size
+     raised on a phone, it wraps and grows rather than run off the page. */
+  max-width: 100%; text-wrap: balance;
 }
 .pill:hover { border-color: var(--beam); background: none; }
 .pill.quiet { color: var(--dim); }
@@ -187,6 +189,9 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .lede, .panel > p, .panel > .hint { max-width: 36rem; text-wrap: pretty; }
 /* At hint size 36rem runs past 90 characters; this keeps it near 80. */
 .panel > .hint { max-width: 33rem; }
+/* A bare address in a hint, such as Google's app-password page, has no
+   space to break at, and with the text raised it is wider than a phone. */
+.hint a { overflow-wrap: anywhere; }
 .hint { font-size: var(--t13); font-weight: 400; }
 .empty { margin: 1.5rem 0 0; }
 
@@ -241,7 +246,7 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .stop + .stop .row { border-top: var(--hair) solid var(--rule); }
 .row {
   position: relative;
-  display: grid; grid-template-columns: 44px 1fr; column-gap: 14px;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px;
   min-height: calc(var(--control) + 28px); padding: var(--row-pad) 0; color: inherit; text-decoration: none;
 }
 /* A running app's name is its link, stretched over the whole row so the row
@@ -258,14 +263,14 @@ h2 { font-size: var(--t19); font-weight: 680; }
   border: var(--line-w) solid var(--beam); background: var(--porcelain);
   transition: transform var(--dur) var(--ease);
 }
-.body { min-width: 0; display: grid; gap: 3px; }
+.body { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
 .name { font-size: var(--t21); font-weight: 650; line-height: 1.15; overflow-wrap: anywhere; }
 .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.15rem 1rem; font-size: var(--t14); color: var(--dim); }
 .addr { font-size: var(--t12); color: var(--beam); overflow-wrap: anywhere; }
 /* break-word, not anywhere: an address that doesn't fit beside the
    description drops to its own line whole instead of splitting mid-port. */
-.meta .addr { overflow-wrap: break-word; }
+.meta .addr { overflow-wrap: break-word; min-width: 0; }
 /* Right-aligned only opposite a description; alone, it stays by the name. */
 .meta .desc + .addr { margin-left: auto; text-align: right; }
 .tag, .state {
@@ -393,8 +398,12 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .places a[aria-current="page"] { color: var(--porcelain); font-weight: 600; text-decoration: none; }
 .panel > p { margin: 0.6rem 0 0; }
 .door .hub + .panel { margin-top: 1.5rem; }
-form { display: grid; gap: calc(var(--space) * 2); margin-top: calc(var(--space) * 2.2); }
-label { display: grid; gap: calc(var(--space) * 0.7); font-weight: 550; font-size: var(--t15); }
+/* One column that may shrink below a field's own width: a field is as wide
+   as its size attribute in the current text, so with the text size raised
+   it would otherwise set the form wider than the phone. */
+form { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--space) * 2); margin-top: calc(var(--space) * 2.2); }
+label { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--space) * 0.7); font-weight: 550; font-size: var(--t15); }
+input, textarea, select { min-width: 0; max-width: 100%; }
 input, textarea {
   font: inherit; color: var(--porcelain); background: var(--night);
   min-height: var(--field); padding: 0.6rem 0.75rem;
@@ -678,6 +687,17 @@ button.plain:hover { background: none; border-color: var(--beam); }
 /* Manage opens an app's controls; it leads with the same mark of settings
    the actions under it carry for theirs. */
 .acts > summary > span { display: inline-flex; align-items: center; gap: 0.4rem; }
+/* With the text size raised on a phone, the name and the pill can't share
+   a line: the room kept for the pill would be most of it. There the pill
+   comes into the flow, under the name and address, as a station's last
+   line. At the default size even a 320px phone leaves the body about 14rem,
+   so this is only ever the raised text. */
+.row > .body { container-type: inline-size; }
+@container (max-width: 13rem) {
+  .managed .top { padding-right: 0; min-height: 0; }
+  .acts:not([open]) { margin-top: 0; }
+  .acts > summary { position: relative; top: auto; right: auto; margin-top: 0.5rem; }
+}
 .acts > summary > span::before { --glyph: var(--g-sliders); }
 .acts > summary:hover, .acts[open] > summary { color: var(--porcelain); }
 .acts[open] > summary { border-color: var(--beam); }
@@ -874,6 +894,12 @@ form > .hint.field-hint, form > .error.field-hint { margin: -0.65rem 0 0; text-w
    reads as names, but it's plain that it goes somewhere. */
 .people .rows .name a { color: inherit; text-decoration: underline; text-decoration-color: var(--field-edge); text-underline-offset: 0.2em; }
 .people .rows .name a:hover { text-decoration-color: var(--beam); }
+/* A name is the way into a person's page, usually from a phone, and a
+   short one is a sliver of a target. Its link takes the whole name line and
+   reaches into the row's padding above and the status line below, which
+   hold nothing else to tap, as a station's link takes its row. */
+.people .rows .top { position: relative; }
+.people .rows .name a::after { content: ""; position: absolute; inset: -0.9rem 0 -0.7rem; }
 .person .panel > form + .row-acts { margin-top: 1rem; }
 .person .panel > .confirm, .person .panel > form + form { margin-top: 0.75rem; }
 /* The status mark from the person's row on the list, beside their name. */
@@ -893,7 +919,7 @@ form > .hint.field-hint, form > .error.field-hint { margin: -0.65rem 0 0; text-w
 }
 .people .fold .ref > summary:hover .count { border-color: var(--beam); }
 .link-form .check[hidden] { display: none; }
-fieldset.apps, fieldset.models { display: grid; gap: 0; margin: 0; padding: 0; border: 0; min-width: 0; }
+fieldset.apps, fieldset.models { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; padding: 0; border: 0; min-width: 0; }
 fieldset.apps legend, fieldset.models legend { padding: 0; margin-bottom: 0.25rem; font-weight: 550; font-size: var(--t15); }
 label.check {
   display: flex; align-items: center; gap: 0.65rem; min-height: var(--control);
@@ -971,8 +997,10 @@ label.check input {
 .ai .device .top { margin: 0; }
 .ai .device-meta .addr { color: var(--dim); font-size: var(--t12); }
 .ai .device-meta code { font-size: var(--t12); }
-/* "secret openai-api-key" wraps as one, never with its name on the next line. */
-.whole { white-space: nowrap; }
+/* "secret openai-api-key" wraps as one, never with its name on the next
+   line: a box of its own moves down whole. Only one wider than the line
+   itself, a long command at a phone's width, breaks inside. */
+.whole { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .ai .device .notice, .ai .device .error { margin-top: 0.4rem; font-size: var(--t14); }
 .ai .device > .confirm:not([open]) { margin-top: 0.15rem; }
 .ai .device .pill { border-color: var(--field-edge); }
@@ -1275,7 +1303,10 @@ label.check input {
    line in the accent with the focus colour as its lamp, and ink. */
 .places a[href="/theme"] { --glyph: var(--g-theme); }
 .theme-page fieldset.models { margin-top: 0.5rem; }
-.theme-page label.check { align-items: center; padding: calc(var(--space) * 0.7) 0; }
+.theme-page label.check { align-items: center; flex-wrap: wrap; padding: calc(var(--space) * 0.7) 0; }
+/* Beside the swatches while there's room; under them when the text is
+   raised so far there isn't. */
+.theme-page .theme-text { flex: 1 1 8rem; }
 .theme-text { display: grid; gap: 0.1rem; min-width: 0; }
 .theme-name { font-weight: 650; font-size: var(--t17); }
 .theme-text .meta { display: block; font-size: var(--t14); color: var(--dim); font-weight: 400; } /* the density reads on in the sentence */
