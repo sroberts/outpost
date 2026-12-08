@@ -24,6 +24,7 @@ const (
 	hdrDLQFailedAt        = "Outpost-DLQ-Failed-At"
 	hdrDLQReason          = "Outpost-DLQ-Reason"
 	hdrReplayedFromDLQ    = "Outpost-Replayed-From-DLQ"
+	hdrReplaySig          = "Outpost-Replay-Sig"
 )
 
 // maxDLQReason is how much of an app's refusal reason a dead letter keeps.
@@ -339,7 +340,9 @@ func (s *Service) DLQReplay(ctx context.Context, id string) (ReplayResult, error
 	msg.Header.Set(hdrReplayedFromDLQ, entry.ID)
 	// Use a fresh Nats-Msg-Id so JetStream's publish dedupe window never drops
 	// an intentional replay; consumers dedupe on the CloudEvents id.
-	msg.Header.Set(jetstream.MsgIDHeader, "replay-"+uuid.NewString())
+	msgID := "replay-" + uuid.NewString()
+	msg.Header.Set(jetstream.MsgIDHeader, msgID)
+	msg.Header.Set(hdrReplaySig, s.auth.replaySig(entry.ID, entry.OriginalSubject, msgID))
 
 	ack, err := s.js.PublishMsg(ctx, msg)
 	if err != nil {
