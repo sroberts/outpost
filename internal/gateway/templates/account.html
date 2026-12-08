@@ -9,7 +9,7 @@
 {{with .Profile}}<section class="panel" aria-labelledby="details-title" id="details">
 <h2 id="details-title">Your details</h2>
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
-{{if and .Error (not .Rechecked)}}<p class="error" id="details-error" role="alert">{{.Error}}</p>{{end}}
+{{if and .Error (not .Rechecked) (not .EmailTaken)}}<p class="error" id="details-error" role="alert">{{.Error}}</p>{{end}}
 <form method="post" action="/account#details">
 <input type="hidden" name="action" value="details">
 <input type="hidden" name="username" value="{{$.Username}}" autocomplete="username">
@@ -18,12 +18,12 @@
 <p class="hint field-hint" id="details-name-hint">What Outpost and your apps call you. Leave it empty to go by your username, {{$.Username}}.</p>
 <label for="details-email">Email</label>
 <input id="details-email" name="email" type="email" value="{{.Email}}" maxlength="200" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="{{if .EmailTaken}}details-error {{end}}details-email-hint"{{if .EmailTaken}} aria-invalid="true"{{end}}>
-<p class="hint field-hint" id="details-email-hint">Your apps can see it, and it's where a link to choose a new password would go.</p>
-{{if .Rechecked}}<p class="error" id="details-error" role="alert">{{.Error}}</p>
-{{end}}<label for="details-current">Current password</label>
-<input id="details-current" name="current" type="password" autocomplete="current-password" aria-describedby="{{if .Rechecked}}details-error {{end}}details-current-hint"{{if .Rechecked}} aria-invalid="true"{{end}}>
-<p class="hint field-hint" id="details-current-hint">Needed only to change your email.</p>
-<button type="submit">Save details</button>
+{{if .EmailTaken}}<p class="error field-hint" id="details-error" role="alert">{{.Error}}</p>
+{{end}}<p class="hint field-hint" id="details-email-hint">Your apps can see it, and it's where a link to choose a new password would go.</p>
+<label for="details-current">Current password <span class="hint">only to change your email</span></label>
+<input id="details-current" name="current" type="password" autocomplete="current-password"{{if .Rechecked}} aria-describedby="details-error" aria-invalid="true"{{end}}>
+{{if .Rechecked}}<p class="error field-hint" id="details-error" role="alert">{{.Error}}</p>
+{{end}}<button type="submit">Save details</button>
 </form>
 </section>
 {{end}}{{if .OpenApps}}<section class="panel" aria-labelledby="open-title" id="open">

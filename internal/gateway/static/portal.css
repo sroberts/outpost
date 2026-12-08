@@ -1309,8 +1309,20 @@ label.check input {
 @media (pointer: coarse) {
   :root input, :root textarea, :root select { font-size: max(1rem, 1em); }
 }
-/* The apps someone can open, on their account page: each on its own line,
-   with why in the quieter type beside it. */
-.open-apps { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
-.open-apps li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6rem; }
-.open-apps a { display: inline-flex; align-items: center; min-height: var(--control); color: var(--beam); font-weight: 550; }
+/* The apps someone can open, on their account page: rows parted by rules
+   like the sign-ins beside them, the name in row type and porcelain as app
+   names are everywhere, and why at the row's end in the meta size. */
+.open-apps { list-style: none; margin: 1rem 0 0; padding: 0; border-bottom: var(--hair) solid var(--rule); }
+.open-apps li {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 0 1rem; padding: 0.2rem 0;
+}
+.open-apps li + li { border-top: var(--hair) solid var(--rule); }
+.open-apps a {
+  display: inline-flex; align-items: center; min-height: var(--control); min-width: var(--control);
+  font-size: var(--t17); font-weight: 650; overflow-wrap: anywhere;
+}
+.open-apps li > .hint { font-size: var(--t14); }
+.open-apps + .hint { margin-top: 0.75rem; }
+/* A person's email can be long and has nowhere to break. */
+.person .lede { overflow-wrap: anywhere; }
