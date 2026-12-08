@@ -265,3 +265,13 @@ func TestPerson_WrongPasswordKeepsItsConfirmOpen(t *testing.T) {
 		t.Error("the wrong-password error isn't shown exactly once")
 	}
 }
+
+// A path that can't be a username isn't echoed onto the portal's page.
+func TestPerson_ACraftedPathIsntRepeated(t *testing.T) {
+	h, admin, _ := personSetup(t)
+	resp := h.get(admin, portal+"/people/"+url.PathEscape("Call 555-0100 to restore access"))
+	page := body(t, resp)
+	if resp.StatusCode != http.StatusNotFound || strings.Contains(page, "555-0100") {
+		t.Errorf("crafted path = %d, page repeats it: %v", resp.StatusCode, strings.Contains(page, "555-0100"))
+	}
+}

@@ -1,9 +1,9 @@
 {{define "body"}}
 {{template "rail" .}}
 {{with .Person}}<main class="page people person">
-<p class="back"><a href="/people">Back to people</a></p>
-<h1>{{.Name}}</h1>
-<p class="lede">{{if ne .Name .Username}}<code>{{.Username}}</code> · {{end}}{{if eq .Status "invited"}}Invited, not signed in yet{{else if eq .Status "invite expired"}}Invite expired{{else if eq .Status "not set up"}}Not set up yet{{else if eq .Status "turned off"}}Turned off{{else if .LastSeen}}Last signed in {{.LastSeen}}{{else}}Hasn't signed in yet{{end}}{{if .Admin}} · admin{{end}}{{if .Email}} · {{.Email}}{{end}}</p>
+<p class="back"><a href="/people#p-{{.Username}}">Back to people</a></p>
+<div class="who"><span class="smark {{if eq .Status "active"}}up{{else if eq .Status "invited"}}starting{{else}}off{{end}}" aria-hidden="true"></span><h1>{{.Name}}</h1></div>
+<p class="lede">{{if ne .Name .Username}}<code>{{.Username}}</code> · {{end}}{{if eq .Status "invited"}}Invited, not signed in yet{{else if eq .Status "invite expired"}}Invite expired{{else if eq .Status "not set up"}}Not set up yet{{else if eq .Status "turned off"}}Turned off{{else if .LastSeen}}Last signed in {{.LastSeen}}{{else}}Hasn't signed in yet{{end}}{{if .Admin}} · has admin rights{{end}}{{if .Email}} · {{.Email}}{{end}}</p>
 {{if .Self}}<p class="hint">This is you. Your own password, security keys and sign-ins are on <a href="/account">your account page</a>; another admin can turn you off, remove you or change your admin rights.</p>{{end}}
 
 <section class="panel" aria-labelledby="access-title" id="access">
@@ -14,7 +14,7 @@
 <input type="hidden" name="action" value="groups">
 <label for="groups">Groups</label>
 <input id="groups" name="groups" type="text" value="{{.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="groups-hint">
-<p class="hint field-hint" id="groups-hint">Separated by commas, such as family. An app that lists a group in its allow setting opens for everyone in it. Leave it empty for none.</p>
+<p class="hint field-hint" id="groups-hint">Separated by commas, such as family. An app shared with a group opens for everyone in it. Leave it empty for none.</p>
 <button type="submit"><span>Save groups</span></button>
 </form>
 {{if not .Self}}<div class="row-acts">
@@ -71,15 +71,15 @@
 <h2 id="keys-title">Security keys</h2>
 {{if eq .NoticeAt "keys"}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{if and (eq .ErrorAt "keys") (not .Rechecked)}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-<p>{{if .Keys}}{{.Keys}} security {{if eq .Keys 1}}key{{else}}keys{{end}} added.{{else}}No security keys yet.{{end}} {{if .Everyone}}Everyone here needs one to sign in.{{else if .Require2FA}}They need one to sign in.{{else}}They don't need one to sign in.{{end}}</p>
+<p class="hint">{{if .Keys}}{{.Keys}} security {{if eq .Keys 1}}key{{else}}keys{{end}} added.{{else}}No security keys yet.{{end}} {{if .Everyone}}Everyone here needs one to sign in.{{else if .Require2FA}}{{if .Self}}You need{{else}}They need{{end}} one to sign in.{{else}}{{if .Self}}You don't{{else}}They don't{{end}} need one to sign in.{{end}}</p>
 <div class="row-acts">
-{{if not .Everyone}}<form method="post" action="/people/{{.Username}}#keys">
+{{if and (not .Everyone) (or (not .Self) .Keys .Require2FA)}}<form method="post" action="/people/{{.Username}}#keys">
 <input type="hidden" name="action" value="require">
 <input type="hidden" name="require" value="{{if .Require2FA}}off{{else}}on{{end}}">
 <button class="pill" type="submit"><span>{{if .Require2FA}}Stop requiring a key{{else}}Require a key{{end}}</span></button>
 </form>{{end}}
 {{if and .Keys (not .Self)}}<details class="confirm"{{if eq .Action "keys"}} open{{end}}><summary class="pill danger"><span>Reset security keys<span aria-hidden="true">…</span></span></summary>
-<p>For someone who has lost their keys. Removes all {{.Keys}} of {{.Name}}'s keys and their recovery codes, and signs them out everywhere. They sign in with their password next{{if or .Require2FA .Everyone}}, which reaches only their account page until they add a key again{{else}} and can add a key again from their account page{{end}}.</p>
+<p>For someone who has lost their keys. Removes {{if eq .Keys 1}}{{.Name}}'s key{{else}}all {{.Keys}} of {{.Name}}'s keys{{end}} and their recovery codes, and signs them out everywhere. They sign in with their password next{{if or .Require2FA .Everyone}}, which reaches only their account page until they add a key again{{else}} and can add a key again from their account page{{end}}.</p>
 <form method="post" action="/people/{{.Username}}#keys">
 <input type="hidden" name="action" value="keys">
 {{template "current" (args "keys" .)}}
@@ -98,9 +98,11 @@
 <form method="post" action="/people/{{.Username}}#password" class="link-form">
 <input type="hidden" name="action" value="password">
 <label for="new-password">New password for {{.Name}}</label>
-<input id="new-password" name="password" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required>
+<input id="new-password" name="password" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required aria-describedby="new-password-hint">
+<p class="hint field-hint" id="new-password-hint">At least {{.MinPassword}} characters.</p>
 <label for="new-confirm">The same again</label>
 <input id="new-confirm" name="confirm" type="password" autocomplete="new-password" minlength="{{.MinPassword}}" required data-match="password">
+<p class="error field-hint" id="new-confirm-error" hidden>The two passwords don't match.</p>
 {{template "current" (args "password" .)}}
 <button type="submit"><span>Set the password</span></button>
 </form>
@@ -111,9 +113,9 @@
 <h2 id="remove-title">Remove</h2>
 <details class="confirm"{{if eq .Action "remove"}} open{{end}}><summary class="pill danger"><span>Remove {{.Name}}<span aria-hidden="true">…</span></span></summary>
 <p>{{.Name}} is removed for good, with their sign-ins, access tokens, security keys and connected clients. What they made inside apps stays in those apps. To shut them out for now instead, turn them off.</p>
-<form method="post" action="/people/{{.Username}}">
+<form method="post" action="/people/{{.Username}}#remove">
 <input type="hidden" name="action" value="remove">
-<label for="remove-name">Type <code>{{.Username}}</code> to confirm</label>
+<label for="remove-name"><span>Type <code>{{.Username}}</code> to confirm</span></label>
 <input id="remove-name" name="confirm_username" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required>
 {{template "current" (args "remove" .)}}
 <button class="ghost" type="submit"><span>Remove {{.Name}}</span></button>

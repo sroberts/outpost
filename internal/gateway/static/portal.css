@@ -834,7 +834,7 @@ button.plain:hover { background: none; border-color: var(--beam); }
 /* A label set apart from its field, so the hint beneath can describe it
    without becoming part of its name, keeps the label's own spacing. */
 form > label[for] + input, form > label[for] + textarea { margin-top: calc(var(--space) * -1.3); }
-form > .hint.field-hint { margin: -0.65rem 0 0; }
+form > .hint.field-hint, form > .error.field-hint { margin: -0.65rem 0 0; text-wrap: pretty; }
 .rows h2.name { margin: 0; letter-spacing: 0; line-height: 1.2; }
 .public .tally { margin: 0.75rem 0 0; }
 .rows .meta.why a { color: inherit; text-decoration-color: currentColor; font-weight: 550; }
@@ -876,6 +876,15 @@ form > .hint.field-hint { margin: -0.65rem 0 0; }
 .people .rows .name a:hover { text-decoration-color: var(--beam); }
 .person .panel > form + .row-acts { margin-top: 1rem; }
 .person .panel > .confirm, .person .panel > form + form { margin-top: 0.75rem; }
+/* The status mark from the person's row on the list, beside their name. */
+.person .who { display: flex; align-items: center; gap: 0.75rem; }
+/* A danger pill is red-edged here as at a panel's foot, even in a row of
+   quieter ones. */
+.person .row-acts .pill.danger { border-color: var(--down-ink); }
+/* Confirms at a panel's foot give their fields the same column as those
+   in a row. */
+.person .panel > .confirm form { max-width: 34rem; }
+.person .panel > .confirm form > :is(label, input) { width: 100%; }
 /* Inviting is the page's main action, so its toggle is a pill like the rows'
    actions rather than dim text. */
 .people .fold .ref > summary .count {
