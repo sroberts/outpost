@@ -82,7 +82,7 @@ func LinkMail(portal string, by, p auth.User, link IssuedLink, reset, asked bool
 			", and works once. Your username is " + p.Username + ".\n\nIf you weren't expecting this, ignore it."
 		subject = "You're invited to " + portal
 	}
-	m := mail.System{To: p.Email, Subject: subject, Text: "Hi " + first + ",\n\n" + body + "\n", FromName: portal}
+	m := mail.System{To: p.Email, Subject: subject, Text: "Hi " + first + ",\n\n" + body + "\n", FromName: portal, Asked: asked}
 	// An answer goes to the admin, if Outpost has an email for them that
 	// someone confirmed; otherwise to the account's +outpost address.
 	if e := appEmail(by); e != "" && !asked {

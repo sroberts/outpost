@@ -316,12 +316,19 @@ Answered by the owner on 2026-12-03: yes to all four.
   `/forgot` names the admins to ask. With it, the form takes a username or
   email and always answers the same, after redirecting, and the link is made
   and sent in the background, so neither the words nor the time taken say
-  whether anyone matched. Only someone with a password and an email, not
-  turned off, is sent one; at most one per person per 15 minutes (kept in
-  memory, so a restart forgets it), and every request counts against the
-  address under a throttle of its own. A self-set email still receives it,
-  as the owner chose for PR 5. Outpost's own mail has its own 100-a-day
-  limit, apart from every app's.
+  whether anyone matched; the lookup itself is in the background too, since
+  a name that matches takes different queries from one that doesn't. Only
+  someone with a password and an email an admin set or confirmed, not
+  turned off, is sent one: a self-set email gets nothing until an admin
+  saves it, the rule apps follow since #222. At most one per person per 15
+  minutes (kept in memory, so a restart forgets it), and every request
+  counts against the address under a throttle of its own, taken the way
+  sign-in takes it so a burst can't slip through together. A live reset
+  link an admin made, at the portal or the CLI, is never replaced by one
+  the form makes (`auth.AskReset`). Outpost's own mail has its own
+  100-a-day limit, apart from every app's, and what the form asks for has
+  20 a day of its own, apart from that, so the form can't use up the
+  admins' invites and resets.
 - **PR 6 leaves out** a "send" choice in the TUI's invite and reset actions,
   and a QR code, as PR 4 did.
 - **PR 5: "Apps you can open"** says why each app is open to you (everyone,

@@ -1589,10 +1589,14 @@ that admin when Outpost has a confirmed email for them. The link still shows
 on the page, so if the email can't be sent, or doesn't arrive, you can send
 it another way. The sign-in page's **Forgot your password?** emails a reset
 link to whoever has the username or email typed, if they have a password and
-an email. It gives the same answer whoever it names, sends one person at most
-one link every 15 minutes, and slows down an address that keeps asking.
-Without mail it names the admins to ask instead. Outpost sends at most 100
-messages a day of its own, counted apart from every app's.
+an email an admin set or confirmed (one they typed themselves gets nothing
+until an admin saves it). It gives the same answer whoever it names, sends
+one person at most one link every 15 minutes, slows down an address that
+keeps asking, and never replaces a live reset link an admin made. Without
+mail it names the admins to ask instead. Outpost sends at most 100 messages
+a day of its own, counted apart from every app's; what the form asks for has
+a smaller limit of 20 a day, counted apart again, so a stranger working
+through usernames can't stop admins sending invites.
 
 Scripts can list and edit people with an admin's access token for every app:
 
