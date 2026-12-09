@@ -287,3 +287,29 @@ func TestAccess_SaysWhoAGroupAlreadyLetsIn(t *testing.T) {
 		t.Errorf("family = %q", notes["group:family"])
 	}
 }
+
+// A refused form's notes follow its ticks, not the setting it was refused
+// over: with the family group unticked, Jo isn't "already in" through it.
+func TestAccess_RefusedFormNotesFollowItsTicks(t *testing.T) {
+	ps := people{users: []auth.User{{Username: "jo", DisplayName: "Jo", Groups: []string{"family"}}}, groups: []string{"family"}}
+	row := accessRowFor(route{Name: "wiki", Allow: []string{"group:family"}}, ps)
+	row.keep("some", nil)
+	for _, o := range row.Options {
+		if o.Value == "jo" && o.Note != "" {
+			t.Errorf("jo's note on the refused form = %q", o.Note)
+		}
+	}
+}
+
+// An invite whose groups already open a ticked app adds no name to it: a
+// name would outlast their leaving the group.
+func TestAccess_InviteAddsNoNameAGroupCovers(t *testing.T) {
+	h, a := allowHarness(t)
+	resp := h.post(h.signedIn("root"), portal+"/people", portal, url.Values{"action": {"invite"}, "display_name": {"Max"}, "groups": {"family"}, "app": {"wiki"}})
+	if page := body(t, resp); !strings.Contains(page, "Max can open Wiki") {
+		t.Errorf("invite:\n%s", page)
+	}
+	if set, _ := a.log(); len(set) != 0 {
+		t.Errorf("set %q; the family group already lets them in", set)
+	}
+}

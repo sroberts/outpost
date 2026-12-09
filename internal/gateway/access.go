@@ -35,6 +35,7 @@ func (r *accessRow) keep(who string, ticked []string) {
 	for i := range r.Options {
 		r.Options[i].Checked = slices.Contains(ticked, r.Options[i].Value)
 	}
+	r.throughGroup()
 }
 
 // accessOption is a person or group that can be ticked.
@@ -45,6 +46,32 @@ type accessOption struct {
 	// Note says why an entry is odd: it names nobody here, or an admin,
 	// who opens every app anyway. It's kept so saving doesn't drop it.
 	Note string
+	// groups are a person's, for saying when a ticked one lets them in.
+	groups []string
+}
+
+// throughGroup notes on a person left unticked that a ticked group of
+// theirs lets them in anyway, which otherwise reads as shutting them out.
+func (r *accessRow) throughGroup() {
+	ticked := map[string]bool{}
+	for _, o := range r.Options {
+		if o.Group && o.Checked {
+			ticked[o.Value] = true
+		}
+	}
+	for i := range r.Options {
+		o := &r.Options[i]
+		if o.Group || o.groups == nil {
+			continue
+		}
+		o.Note = ""
+		for _, gr := range o.groups {
+			if ticked["group:"+gr] && !o.Checked {
+				o.Note = "already in through the " + gr + " group"
+				break
+			}
+		}
+	}
 }
 
 // people is who's here, read once for every app's menu.
@@ -99,15 +126,8 @@ func accessRowFor(rt route, ps people) *accessRow {
 			continue
 		}
 		offered[u.Username] = true
-		o := accessOption{Value: u.Username, Label: displayName(u), Checked: in[u.Username]}
-		// Unticked beside a ticked group of theirs reads as shut out.
-		for _, gr := range u.Groups {
-			if in["group:"+gr] && !o.Checked {
-				o.Note = "already in through the " + gr + " group"
-				break
-			}
-		}
-		row.Options = append(row.Options, o)
+		row.Options = append(row.Options, accessOption{Value: u.Username, Label: displayName(u), Checked: in[u.Username],
+			groups: append([]string{}, u.Groups...)})
 	}
 	// What the list has that isn't offered above stays, ticked, so saving
 	// keeps it: a manifest may name someone before they're added.
@@ -123,6 +143,7 @@ func accessRowFor(rt route, ps people) *accessRow {
 		}
 		row.Options = append(row.Options, o)
 	}
+	row.throughGroup()
 	row.Words = allowWords(rt.Allow, ps)
 	if rt.AllowFromPortal {
 		row.ManifestWords, row.ManifestEveryone = allowWords(rt.ManifestAllow, ps), len(rt.ManifestAllow) == 0

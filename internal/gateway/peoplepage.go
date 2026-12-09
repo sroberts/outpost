@@ -280,7 +280,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 		iv := g.mailIssued(r, u, p, link, false, form.Send && p.Email != "", via)
 		if !p.Admin {
-			iv.Apps, iv.AccessError = g.letOpen(r, u, p.Username, form.Apps, via)
+			iv.Apps, iv.AccessError = g.letOpen(r, u, p, form.Apps, via)
 			iv.AlsoOpen = slices.ContainsFunc(g.routes.all(), func(rt route) bool { return len(rt.Allow) == 0 && !rt.Hidden })
 		}
 		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: iv})
@@ -373,7 +373,8 @@ func (g *Gateway) mailIssued(r *http.Request, by, p auth.User, link IssuedLink, 
 // manifest, and says which it did and what went wrong with the rest. An
 // app open to everyone is left as it is: adding a name would shut everyone
 // else out.
-func (g *Gateway) letOpen(r *http.Request, by auth.User, username string, apps []string, via string) (string, string) {
+func (g *Gateway) letOpen(r *http.Request, by, p auth.User, apps []string, via string) (string, string) {
+	username := p.Username
 	a, ok := g.exposure.(AllowExposure)
 	if !ok || len(apps) == 0 {
 		return "", ""
@@ -387,12 +388,19 @@ func (g *Gateway) letOpen(r *http.Request, by auth.User, username string, apps [
 	// from the CLI, would be undone.
 	g.refreshRoutes(ctx)
 	var done, failed []string
+	wrote := false
 	for _, name := range apps {
 		rt, ok := g.routes.get(name)
-		if !ok || len(rt.Allow) == 0 || slices.Contains(rt.Allow, username) {
+		if !ok || len(rt.Allow) == 0 {
 			continue
 		}
 		title := firstNonEmpty(rt.Title, titleCase(rt.Name))
+		// Already let in, by name or by a group given in the same form: a
+		// name added as well would outlast their leaving that group.
+		if allowed(p, rt) {
+			done = append(done, title)
+			continue
+		}
 		if err := a.SetAllow(ctx, rt.Name, append(slices.Clone(rt.Allow), username), by.Username); err != nil {
 			g.lg("user", by.Username, "app", rt.Name, "err", err).Warnf("gateway: letting %s open %s: %v", username, rt.Name, err)
 			failed = append(failed, title)
@@ -400,8 +408,9 @@ func (g *Gateway) letOpen(r *http.Request, by auth.User, username string, apps [
 		}
 		g.activity.record(EventExposure, "%s let %s open %s %s", by.Username, username, rt.Name, via)
 		done = append(done, title)
+		wrote = true
 	}
-	if len(done) > 0 {
+	if wrote {
 		g.refreshRoutes(r.Context())
 	}
 	var problem string
