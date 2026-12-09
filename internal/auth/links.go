@@ -31,6 +31,10 @@ const (
 // it says the same thing in each case, so the answer reveals nothing.
 var ErrBadLink = errors.New("this link has expired or has already been used")
 
+// ErrLinkHeld is AskReset's refusal: the user has a live reset link an admin
+// made, which the form mustn't replace.
+var ErrLinkHeld = errors.New("they already have a reset link an admin made")
+
 // Link is a live one-time link, as the page it opens sees it.
 type Link struct {
 	User      User
@@ -58,6 +62,19 @@ func (p LinkPurpose) ttl() (time.Duration, error) {
 // to use, so an admin can't send a "choose a password" email to someone who
 // already chose one. Neither can be made for a user who is turned off.
 func (s *Store) CreateLink(username string, purpose LinkPurpose, by string) (string, time.Time, error) {
+	return s.createLink(username, purpose, by, false)
+}
+
+// AskReset makes a reset link for username that they asked for themselves,
+// with "Forgot your password?". It's CreateLink, except that it leaves a
+// live link an admin made alone and returns ErrLinkHeld: anyone can ask for
+// anyone, and an admin's link, perhaps sent another way, mustn't be undone
+// by a stranger typing a username.
+func (s *Store) AskReset(username string) (string, time.Time, error) {
+	return s.createLink(username, LinkReset, "", true)
+}
+
+func (s *Store) createLink(username string, purpose LinkPurpose, by string, asked bool) (string, time.Time, error) {
 	ttl, err := purpose.ttl()
 	if err != nil {
 		return "", time.Time{}, err
@@ -88,13 +105,23 @@ func (s *Store) CreateLink(username string, purpose LinkPurpose, by string) (str
 
 	now := s.now()
 	expires := now.Add(ttl)
+	if asked {
+		var held int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM user_links WHERE user_id = ? AND purpose = ? AND asked = 0 AND expires_at > ?`,
+			r.id, string(purpose), now.Unix()).Scan(&held); err != nil {
+			return "", time.Time{}, fmt.Errorf("look for %s's %s link: %w", username, purpose, err)
+		}
+		if held > 0 {
+			return "", time.Time{}, ErrLinkHeld
+		}
+	}
 	if _, err := tx.Exec(`DELETE FROM user_links WHERE user_id = ? AND purpose = ?`, r.id, string(purpose)); err != nil {
 		return "", time.Time{}, fmt.Errorf("replace %s link for %s: %w", purpose, username, err)
 	}
 	if _, err := tx.Exec(`
-INSERT INTO user_links (token_hash, user_id, purpose, created_by, created_at, expires_at)
-VALUES (?, ?, ?, ?, ?, ?)`,
-		HashToken(tok), r.id, string(purpose), by, now.Unix(), expires.Unix()); err != nil {
+INSERT INTO user_links (token_hash, user_id, purpose, created_by, created_at, expires_at, asked)
+VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		HashToken(tok), r.id, string(purpose), by, now.Unix(), expires.Unix(), asked); err != nil {
 		return "", time.Time{}, fmt.Errorf("create %s link for %s: %w", purpose, username, err)
 	}
 	if err := tx.Commit(); err != nil {
