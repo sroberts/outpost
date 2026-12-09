@@ -193,6 +193,9 @@ type UserRequest struct {
 	// field as it is, and "" clears it.
 	SetDisplayName *string `json:"set_display_name,omitempty"`
 	SetEmail       *string `json:"set_email,omitempty"`
+	// Send is user.invite's and user.reset-link's --send: email the link to
+	// them too, when mail is set up.
+	Send bool `json:"send,omitempty"`
 }
 
 // LinkInfo is an invite or reset link. URL is a credential until it's used

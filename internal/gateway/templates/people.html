@@ -7,7 +7,10 @@
 {{if and .Notice (not .NoticeFor)}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{with .Issued}}<section class="panel issued" aria-labelledby="issued-title" id="issued">
 <h2 id="issued-title">{{if .Reset}}Reset link for {{.Name}}{{else}}Invite link for {{.Name}}{{end}}</h2>
-<p class="lede">Send this to {{.Name}} however suits: a text, a chat, an email. Good for one use; it {{.Expires}}. If it goes astray, make a new one.</p>
+{{if .Emailed}}<p class="notice" role="status">Emailed to {{.Emailed}}. Good for one use; it {{.Expires}}. If it doesn't arrive, send them the link below another way.</p>
+{{else}}{{if .MailError}}<p class="error" role="alert">It couldn't be emailed: {{.MailError}}</p>
+{{end}}<p class="lede">Send this to {{.Name}} however suits: a text, a chat, an email. Good for one use; it {{.Expires}}. If it goes astray, make a new one.</p>
+{{end}}
 <p class="required">It won't be shown again, and reloading this page makes a new link, so this one would stop working.</p>
 <label for="issued-message">Message to send</label>
 <textarea id="issued-message" class="copyable" rows="8" readonly>{{.Message}}</textarea>
@@ -40,7 +43,9 @@
 <input id="inv-groups" name="groups" type="text" value="{{.Form.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="inv-groups-hint">
 <p class="hint field-hint" id="inv-groups-hint">Optional, separated by commas, such as family. An app that lists a group in its allow setting opens for everyone in it.</p>
 <label class="check"><input type="checkbox" name="admin" value="1"{{if .Form.Admin}} checked{{end}}> Admin: can manage apps, people and settings</label>
-<button type="submit"><span>Make an invite link</span></button>
+{{if .MailReady}}<label class="check"><input type="checkbox" name="send" value="1"{{if .Form.Send}} checked{{end}} aria-describedby="inv-send-hint"> Email the invite to them</label>
+<p class="hint field-hint" id="inv-send-hint">Needs their email above. You'll see the link either way.</p>
+{{end}}<button type="submit"><span>Make an invite link</span></button>
 </form>
 </details>
 </section>
@@ -56,7 +61,8 @@
 <form method="post" action="/people#issued">
 <input type="hidden" name="action" value="resend">
 <input type="hidden" name="username" value="{{.Username}}">
-<button type="submit"><span>Make the link</span></button>
+{{if and $.People.MailReady .Email}}<label class="check"><input type="checkbox" name="send" value="1" checked> Email it to {{.Email}}</label>
+{{end}}<button type="submit"><span>Make the link</span></button>
 </form>
 </details>{{end}}
 {{if .CanReset}}<details class="confirm" name="person-{{.Username}}"><summary class="pill"><span>Reset password<span class="sr"> for {{.Name}}</span><span aria-hidden="true">…</span></span></summary>
@@ -64,7 +70,8 @@
 <form method="post" action="/people#issued">
 <input type="hidden" name="action" value="reset">
 <input type="hidden" name="username" value="{{.Username}}">
-<button type="submit"><span>Make a reset link</span></button>
+{{if and $.People.MailReady .Email}}<label class="check"><input type="checkbox" name="send" value="1" checked> Email it to {{.Email}}</label>
+{{end}}<button type="submit"><span>Make a reset link</span></button>
 </form>
 </details>{{end}}
 {{if .Self}}<a class="pill" href="/account"><span>Change your password</span></a>{{end}}

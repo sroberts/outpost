@@ -335,7 +335,25 @@ func (s *Server) dispatchLink(ctx context.Context, cmd string, u UserRequest) Re
 	if s.gateway == nil {
 		return errorResponse(errors.New("invite and reset links open a page on the gateway, which is off; turn it on with [gateway] enabled = true in config.toml, then run `outpost daemon restart`"))
 	}
-	origin := s.gateway.Status().PublicURL
+	st := s.gateway.Status()
+	origin := st.PublicURL
+	// A link that can't be emailed is still made and printed, with why: by
+	// then it exists, and the admin can send it another way.
+	send := func(p auth.User, link LinkInfo, reset bool, msg string) string {
+		if !u.Send {
+			return msg
+		}
+		what := "invite"
+		if reset {
+			what = "password reset"
+		}
+		err := gateway.SendLink(ctx, s.mail, st.Portal, auth.User{}, p, gateway.IssuedLink{URL: link.URL, ExpiresAt: link.ExpiresAt}, reset, time.Now())
+		if err != nil {
+			return msg + "\ncouldn't email it: " + err.Error()
+		}
+		s.feed(ctx, gateway.EventPeople, p.Username+"'s "+what+" link emailed to them from the CLI")
+		return msg + "\nemailed to " + p.Email
+	}
 	if cmd == CmdUserResetLink {
 		name := strings.ToLower(strings.TrimSpace(u.Username))
 		tok, exp, err := s.auth.CreateLink(name, auth.LinkReset, "")
@@ -343,9 +361,16 @@ func (s *Server) dispatchLink(ctx context.Context, cmd string, u UserRequest) Re
 			return errorResponse(err)
 		}
 		s.feed(ctx, gateway.EventPeople, "a password reset link for "+name+" made from the CLI")
-		return Response{OK: true,
-			Message: "reset link for " + name + "; it works once, and their current password keeps working until they use it",
-			Link:    &LinkInfo{URL: gateway.LinkURL(origin, auth.LinkReset, tok), ExpiresAt: exp}}
+		link := LinkInfo{URL: gateway.LinkURL(origin, auth.LinkReset, tok), ExpiresAt: exp}
+		msg := "reset link for " + name + "; it works once, and their current password keeps working until they use it"
+		if u.Send {
+			p, err := s.auth.GetUser(name)
+			if err != nil {
+				return errorResponse(err)
+			}
+			msg = send(p, link, true, msg)
+		}
+		return Response{OK: true, Message: msg, Link: &link}
 	}
 	p, tok, exp, err := gateway.InvitePerson(s.auth, gateway.Invite{
 		Username: u.Username, DisplayName: u.DisplayName, Email: u.Email,
@@ -359,8 +384,8 @@ func (s *Server) dispatchLink(ctx context.Context, cmd string, u UserRequest) Re
 	if p.Admin {
 		msg += " (admin)"
 	}
-	return Response{OK: true, Message: msg + "; it works once, for them to choose a password",
-		Link: &LinkInfo{URL: gateway.LinkURL(origin, auth.LinkInvite, tok), ExpiresAt: exp}}
+	link := LinkInfo{URL: gateway.LinkURL(origin, auth.LinkInvite, tok), ExpiresAt: exp}
+	return Response{OK: true, Message: send(p, link, false, msg+"; it works once, for them to choose a password"), Link: &link}
 }
 
 // errNoAuth is what user management says on a daemon without an auth store,

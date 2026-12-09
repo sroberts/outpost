@@ -31,8 +31,8 @@ var (
 
 const userUsage = `usage:
   outpost user add <name> [--admin] [--email E] [--display-name N] [--group G]... [--no-password | --password-stdin]
-  outpost user invite <name> [--admin] [--email E] [--display-name N] [--group G]...
-  outpost user reset <name>
+  outpost user invite <name> [--admin] [--email E] [--display-name N] [--group G]... [--send]
+  outpost user reset <name> [--send]
   outpost user edit <name> [--display-name N] [--email E]
   outpost user passwd <name> [--password-stdin]
   outpost user rm <name>
@@ -176,6 +176,7 @@ func (a *app) cmdUserInvite(args []string) error {
 	display := fs.String("display-name", "", "display name, passed to apps")
 	var groups repeated
 	fs.Var(&groups, "group", "add them to a group (repeatable)")
+	send := fs.Bool("send", false, "email the link to them too (needs mail set up and their email)")
 	name, err := parseNamed(fs, "user invite", args)
 	if err != nil {
 		return err
@@ -186,7 +187,7 @@ func (a *app) cmdUserInvite(args []string) error {
 	}
 	msg, link, err := c.UserInvite(ipc.UserRequest{
 		Username: name, DisplayName: *display, Email: *email,
-		Admin: *admin, AddGroups: groups,
+		Admin: *admin, AddGroups: groups, Send: *send,
 	})
 	if err != nil {
 		return err
@@ -200,6 +201,7 @@ func (a *app) cmdUserInvite(args []string) error {
 func (a *app) cmdUserReset(args []string) error {
 	fs := flag.NewFlagSet("user reset", flag.ContinueOnError)
 	fs.SetOutput(a.err)
+	send := fs.Bool("send", false, "email the link to them too (needs mail set up and their email)")
 	name, err := parseNamed(fs, "user reset", args)
 	if err != nil {
 		return err
@@ -208,7 +210,7 @@ func (a *app) cmdUserReset(args []string) error {
 	if err != nil {
 		return err
 	}
-	msg, link, err := c.UserResetLink(name)
+	msg, link, err := c.UserReset(ipc.UserRequest{Username: name, Send: *send})
 	if err != nil {
 		return err
 	}

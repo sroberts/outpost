@@ -112,7 +112,7 @@ func loadAsset(file string) (*staticAsset, error) {
 
 func loadPages() (pages, error) {
 	p := pages{}
-	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "people", "person", "token", "tokens"} {
+	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "forgot", "people", "person", "token", "tokens"} {
 		t, err := template.New(name).Funcs(template.FuncMap{
 			"lower": strings.ToLower,
 			// args hands a defined template more than one value.
@@ -205,6 +205,7 @@ type pageData struct {
 	Keys *keysView
 	// PersonLink is the page an invite or reset link opens.
 	PersonLink *linkView
+	Forgot     *forgotView
 	// People is the People page, and PeopleLink its place in the admin's
 	// list.
 	People *peopleView
