@@ -1,0 +1,25 @@
+{{define "body"}}
+<main class="door{{if .ThemeAuto}} by-device{{else if eq .ColorScheme "light"}} by-day{{end}}">
+<img class="plate" src="{{.Art}}" alt="" width="760" height="243">
+<div class="hub bare">
+<span class="lamp" aria-hidden="true"></span>
+<h1>{{.Portal}}</h1>
+<p class="tally">{{.Host}}</p>
+</div>
+<section class="panel" aria-labelledby="forgot-title">
+<h2 id="forgot-title">Forgot your password?</h2>
+{{with .Forgot}}{{if not .MailReady}}<p class="lede">Ask {{if .Admins}}{{.Admins}}{{else}}whoever runs this Outpost{{end}} to make you a link to choose a new one. This Outpost can't email one, as it has no mail set up.</p>
+{{else if .Sent}}<p class="notice" role="status">If that matches someone here with an email address, a link to choose a new password is on its way to it. It works for an hour.</p>
+<p class="hint">Nothing after a few minutes? Check your spam folder, or ask whoever runs this Outpost for a link.</p>
+{{else}}<p class="lede">Enter your username or email, and a link to choose a new password is emailed to the address this Outpost has for you.</p>
+{{if .Error}}<p class="error" id="form-error" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/forgot">
+<label>Username or email
+<input name="name" value="{{.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required autofocus{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}}>
+</label>
+<button type="submit">Email me a link</button>
+</form>
+{{end}}{{end}}<p class="onward"><a href="/login">Back to sign in</a></p>
+</section>
+</main>
+{{end}}

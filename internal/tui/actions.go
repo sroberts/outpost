@@ -356,26 +356,35 @@ func actions() []action {
 			}, covers: []string{"ipc:UserAdd", "cli:user add"}},
 		{id: "user-invite", group: "Users", title: "invite someone", about: "add them and get a link for them to choose a password; a user alone gets a new link",
 			fields: []formField{userField, optional("display", "display name", ""), optional("email", "email", ""),
-				choice("admin", "admin", "no", "yes"), optional("groups", "groups", "comma separated")},
+				choice("admin", "admin", "no", "yes"), optional("groups", "groups", "comma separated"),
+				choice("send", "email it to them", "no", "yes")},
 			needs: hasLinkOps,
 			run: func(m Model, v vals) (Model, tea.Cmd) {
 				x, _ := m.client.(LinkOps)
 				r := ipc.UserRequest{Username: v["user"], DisplayName: v["display"], Email: v["email"],
-					Admin: v["admin"] == "yes", AddGroups: list(v["groups"])}
+					Admin: v["admin"] == "yes", AddGroups: list(v["groups"]), Send: v["send"] == "yes"}
 				return m, show("invite link", func() (string, error) {
 					msg, link, err := x.UserInvite(r)
 					return linkText(msg, link), err
 				})
 			}, covers: []string{"ipc:UserInvite", "cli:user invite"}},
 		{id: "user-reset", group: "Users", title: "password reset link", about: "a link they choose a new password with; their old one works until they do",
-			fields: []formField{userField}, prefill: selectedUserVals, needs: hasLinkOps,
+			fields: []formField{userField, choice("send", "email it to them", "no", "yes")}, prefill: selectedUserVals, needs: hasLinkOps,
 			run: func(m Model, v vals) (Model, tea.Cmd) {
 				x, _ := m.client.(LinkOps)
 				return m, show("reset link", func() (string, error) {
+					// A client that can send the link asks with the whole
+					// request; one that can't only makes it.
+					if rx, ok := x.(interface {
+						UserReset(ipc.UserRequest) (string, ipc.LinkInfo, error)
+					}); ok {
+						msg, link, err := rx.UserReset(ipc.UserRequest{Username: v["user"], Send: v["send"] == "yes"})
+						return linkText(msg, link), err
+					}
 					msg, link, err := x.UserResetLink(v["user"])
 					return linkText(msg, link), err
 				})
-			}, covers: []string{"ipc:UserResetLink", "cli:user reset"}},
+			}, covers: []string{"ipc:UserResetLink", "ipc:UserReset", "cli:user reset"}},
 		{id: "user-edit", group: "Users", title: "edit name and email", about: "blank clears a field",
 			fields: []formField{userField, optional("display", "display name", "blank clears"), optional("email", "email", "blank clears")},
 			prefill: func(m Model) vals {

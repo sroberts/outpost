@@ -63,9 +63,10 @@ Users:
                            --display-name N, --no-password, --password-stdin)
   user invite <name>       add someone and print a link for them to choose a
                            password (--admin, --group G, --email E,
-                           --display-name N); alone, a new link for someone
-                           who hasn't used theirs
-  user reset <name>        print a link to choose a new password
+                           --display-name N, --send to email it too);
+                           alone, a new link for someone who hasn't used theirs
+  user reset <name>        print a link to choose a new password (--send to
+                           email it too)
   user edit <name>         change a name or email (--display-name N, --email E)
   user passwd <name>       set a user's password and end their sessions
   user rm <name>           remove a user

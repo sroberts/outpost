@@ -168,6 +168,8 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		g.selfStatusJSON(w, r)
+	case forgotPath:
+		g.serveForgot(w, r)
 	case welcomePath:
 		g.serveLinkPage(w, r, auth.LinkInvite)
 	case resetPath:

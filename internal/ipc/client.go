@@ -291,7 +291,13 @@ func (c *Client) UserInvite(r UserRequest) (string, LinkInfo, error) {
 
 // UserResetLink returns a link a user can choose a new password with.
 func (c *Client) UserResetLink(username string) (string, LinkInfo, error) {
-	resp, err := c.do(Request{Command: CmdUserResetLink, User: &UserRequest{Username: username}})
+	return c.UserReset(UserRequest{Username: username})
+}
+
+// UserReset is UserResetLink with the rest of the request: Send emails
+// the link to them too.
+func (c *Client) UserReset(r UserRequest) (string, LinkInfo, error) {
+	resp, err := c.do(Request{Command: CmdUserResetLink, User: &r})
 	return resp.Message, linkOf(resp), err
 }
 
