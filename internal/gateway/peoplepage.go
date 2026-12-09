@@ -1,11 +1,14 @@
 package gateway
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/sroberts/outpost/internal/auth"
 )
@@ -33,11 +36,22 @@ type peopleView struct {
 	Form inviteForm
 	// RowError is an error from a form on the row for ErrorFor.
 	ErrorFor, RowError string
+	// InviteApps are the apps not open to everyone, which the invite form
+	// can let the new person open.
+	InviteApps []inviteApp
+}
+
+// inviteApp is an app the invite form offers.
+type inviteApp struct {
+	Name, Title string
+	Checked     bool
 }
 
 type inviteForm struct {
 	DisplayName, Username, Email, Groups string
 	Admin                                bool
+	// Apps are the apps ticked for them to open.
+	Apps []string
 }
 
 type personRow struct {
@@ -73,6 +87,10 @@ type issuedView struct {
 	URL      string
 	Expires  string
 	Message  string
+	// Apps are the apps they were let open; AccessError what went wrong
+	// letting them open the rest.
+	Apps        string
+	AccessError string
 }
 
 func (g *Gateway) peopleUser(w http.ResponseWriter, r *http.Request) (auth.User, bool) {
@@ -128,6 +146,16 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 		return
 	}
 	now := g.now()
+	if _, ok := g.exposure.(AllowExposure); ok {
+		for _, rt := range g.routes.all() {
+			if len(rt.Allow) == 0 {
+				continue
+			}
+			v.InviteApps = append(v.InviteApps, inviteApp{Name: rt.Name, Title: firstNonEmpty(rt.Title, titleCase(rt.Name)),
+				Checked: slices.Contains(v.Form.Apps, rt.Name)})
+		}
+		slices.SortFunc(v.InviteApps, func(a, b inviteApp) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)) })
+	}
 	for _, p := range users {
 		row := personRow{
 			Username: p.Username, Name: displayName(p), DisplayName: p.DisplayName, Email: p.Email, EmailSelf: p.EmailSelfSet,
@@ -188,6 +216,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			Email:       strings.TrimSpace(f.Get("email")),
 			Groups:      f.Get("groups"),
 			Admin:       f.Get("admin") != "",
+			Apps:        f["app"],
 		}
 		in := Invite{
 			Username: form.Username, DisplayName: form.DisplayName, Email: form.Email,
@@ -217,7 +246,11 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, Error: err.Error()})
 			return
 		}
-		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.issued(p, link, false)})
+		iv := g.issued(p, link, false)
+		if !p.Admin {
+			iv.Apps, iv.AccessError = g.letOpen(r, u, p.Username, form.Apps, via)
+		}
+		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: iv})
 	case "resend":
 		p, link, err := g.invitePerson(Invite{Username: target}, u.Username, via)
 		if err != nil {
@@ -278,6 +311,42 @@ func (g *Gateway) issued(p auth.User, link IssuedLink, reset bool) *issuedView {
 			"\nIt " + exp + ". Your username is " + p.Username + "."
 	}
 	return &issuedView{Username: p.Username, Name: name, Reset: reset, URL: link.URL, Expires: exp, Message: msg}
+}
+
+// letOpen adds username to the allow list of each app named, over its
+// manifest, and says which it did and what went wrong with the rest. An
+// app open to everyone is left as it is: adding a name would shut everyone
+// else out.
+func (g *Gateway) letOpen(r *http.Request, by auth.User, username string, apps []string, via string) (string, string) {
+	a, ok := g.exposure.(AllowExposure)
+	if !ok || len(apps) == 0 {
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	var done, failed []string
+	for _, name := range apps {
+		rt, ok := g.routes.get(name)
+		if !ok || len(rt.Allow) == 0 || slices.Contains(rt.Allow, username) {
+			continue
+		}
+		title := firstNonEmpty(rt.Title, titleCase(rt.Name))
+		if err := a.SetAllow(ctx, rt.Name, append(slices.Clone(rt.Allow), username), by.Username); err != nil {
+			g.lg("user", by.Username, "app", rt.Name, "err", err).Warnf("gateway: letting %s open %s: %v", username, rt.Name, err)
+			failed = append(failed, title)
+			continue
+		}
+		g.activity.record(EventExposure, "%s let %s open %s %s", by.Username, username, rt.Name, via)
+		done = append(done, title)
+	}
+	if len(done) > 0 {
+		g.refreshRoutes(r.Context())
+	}
+	var problem string
+	if len(failed) > 0 {
+		problem = "Outpost couldn't let them open " + andList(failed) + ". Try again under each app's Manage menu."
+	}
+	return andList(done), problem
 }
 
 // groupList reads a comma- or space-separated list of groups.

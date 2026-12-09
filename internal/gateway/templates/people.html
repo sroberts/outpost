@@ -8,6 +8,8 @@
 {{with .Issued}}<section class="panel issued" aria-labelledby="issued-title" id="issued">
 <h2 id="issued-title">{{if .Reset}}Reset link for {{.Name}}{{else}}Invite link for {{.Name}}{{end}}</h2>
 <p class="lede">Send this to {{.Name}} however suits: a text, a chat, an email. Good for one use; it {{.Expires}}. If it goes astray, make a new one.</p>
+{{if .Apps}}<p class="notice" role="status">{{.Name}} can open {{.Apps}}.</p>{{end}}
+{{if .AccessError}}<p class="error" role="alert">{{.AccessError}}</p>{{end}}
 <p class="required">It won't be shown again, and reloading this page makes a new link, so this one would stop working.</p>
 <label for="issued-message">Message to send</label>
 <textarea id="issued-message" class="copyable" rows="8" readonly>{{.Message}}</textarea>
@@ -39,7 +41,12 @@
 <label for="inv-groups">Groups</label>
 <input id="inv-groups" name="groups" type="text" value="{{.Form.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="inv-groups-hint">
 <p class="hint field-hint" id="inv-groups-hint">Optional, separated by commas, such as family. An app that lists a group in its allow setting opens for everyone in it.</p>
-<label class="check"><input type="checkbox" name="admin" value="1"{{if .Form.Admin}} checked{{end}}> Admin: can manage apps, people and settings</label>
+{{if .InviteApps}}<fieldset class="models">
+<legend>Apps they can open</legend>
+<p class="hint">Apps open to everyone here aren't listed: they'll open those already.</p>
+{{range .InviteApps}}<label class="check"><input type="checkbox" name="app" value="{{.Name}}"{{if .Checked}} checked{{end}}> {{.Title}}</label>
+{{end}}</fieldset>
+{{end}}<label class="check"><input type="checkbox" name="admin" value="1"{{if .Form.Admin}} checked{{end}}> Admin: can manage apps, people and settings</label>
 <button type="submit"><span>Make an invite link</span></button>
 </form>
 </details>

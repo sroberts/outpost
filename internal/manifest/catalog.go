@@ -132,6 +132,28 @@ func oneLine(field, v string, max int) error {
 	return nil
 }
 
+// WithAllow is s with who may open it set to allow, as the portal sets it
+// over the manifest, and what's wrong with that. An empty allow is everyone,
+// as in a manifest; repeats are dropped.
+func (s *Service) WithAllow(allow []string) (*Service, []error) {
+	out := *s
+	out.Allow = nil
+	var errs []error
+	seen := map[string]bool{}
+	for _, a := range allow {
+		if seen[a] {
+			continue
+		}
+		seen[a] = true
+		if err := validAllow(a); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		out.Allow = append(out.Allow, a)
+	}
+	return &out, errs
+}
+
 // validAllow accepts a username or "group:<name>".
 func validAllow(a string) error {
 	name, isGroup := strings.CutPrefix(a, "group:")

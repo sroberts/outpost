@@ -42,6 +42,7 @@ type AIApps interface {
 // appSettings is what an admin can set for one app.
 type appSettings struct {
 	Name, Title string
+	Access      *accessRow  // nil without a way to change it
 	Public      *publicRow  // nil without a way to change it
 	Secrets     *appSecrets // nil without a secrets store
 	AI          *appAI      // nil without AI
@@ -135,6 +136,11 @@ func (g *Gateway) settle(sts []station, fl *settingsFlash) {
 			choices = append(choices, a.Choice(k))
 		}
 	}
+	_, canAllow := g.exposure.(AllowExposure)
+	var ps people
+	if canAllow {
+		ps = g.readPeople()
+	}
 	for i := range sts {
 		st := &sts[i]
 		rt, ok := g.routes.get(st.Name)
@@ -142,6 +148,9 @@ func (g *Gateway) settle(sts []station, fl *settingsFlash) {
 			continue
 		}
 		set := &appSettings{Name: st.Name, Title: st.Title}
+		if canAllow {
+			set.Access = accessRowFor(rt, ps)
+		}
 		if g.exposure != nil {
 			row := publicRowFor(rt)
 			if _, ok := g.exposure.(MCPExposure); ok {
@@ -244,6 +253,10 @@ func (g *Gateway) settingsNotice(r *http.Request) *settingsFlash {
 	title := firstNonEmpty(rt.Title, titleCase(rt.Name))
 	fl := &settingsFlash{App: rt.Name}
 	switch q.Get("done") {
+	case "access-saved":
+		fl.Panel, fl.Notice = panelAccess, "Saved. It takes effect in a few seconds; "+title+" itself doesn't restart."
+	case "access-reset":
+		fl.Panel, fl.Notice = panelAccess, "Back to who the manifest lets open "+title+"."
 	case "public-saved":
 		fl.Panel, fl.Notice = panelPublic, "Saved. It takes effect in a few seconds; the app itself doesn't restart."
 	case "public-reset":
@@ -337,6 +350,32 @@ func (g *Gateway) settingsSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch action := f.Get("action"); action {
+	case "access-save", "access-reset":
+		a, ok := g.exposure.(AllowExposure)
+		if !ok {
+			unknown()
+			return
+		}
+		if action == "access-reset" {
+			if err := a.ResetAllow(ctx, app, u.Username); err != nil {
+				refuse(panelAccess, err, settingsFlash{})
+				return
+			}
+			record(EventExposure, "went back to the manifest's setting for who may open %s", app)
+			back("access-reset", nil)
+			return
+		}
+		allow, err := readAllow(f.Get("who"), f["allow"])
+		if err == nil {
+			err = a.SetAllow(ctx, app, allow, u.Username)
+		}
+		if err != nil {
+			refuse(panelAccess, err, settingsFlash{})
+			return
+		}
+		record(EventExposure, "%s", describeAllow(allow, app))
+		back("access-saved", nil)
+
 	case "public-save", "public-reset":
 		if g.exposure == nil {
 			unknown()

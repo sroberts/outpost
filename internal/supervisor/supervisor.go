@@ -128,6 +128,13 @@ type MCPExposure interface {
 	MCPOverride(service string) (on, ok bool)
 }
 
+// AllowExposure is an Exposure that also holds who the portal lets open
+// each app. ok is false for a service the portal hasn't set it for, which
+// then has its manifest's allow; an empty list is everyone.
+type AllowExposure interface {
+	AllowOverride(service string) (allow []string, ok bool)
+}
+
 // manifestExposure is what a service's manifest says about funnel and
 // public_paths, kept for a service the portal overrides, so status can say
 // what going back to the manifest would mean.
@@ -155,6 +162,9 @@ type Supervisor struct {
 	// fromManifestMCP is, for each service whose mcp_funnel the portal
 	// sets, the manifest's mcp_funnel. Reconcile-loop goroutine only.
 	fromManifestMCP map[string]bool
+	// fromManifestAllow is, for each service whose allow the portal sets,
+	// what its manifest says instead.
+	fromManifestAllow map[string][]string
 
 	Interval            time.Duration
 	healthFailThreshold int
@@ -307,6 +317,7 @@ func (s *Supervisor) applyLocked(ctx context.Context) error {
 	}
 	services, fromManifest := s.withExposure(services)
 	services, fromManifestMCP := s.withMCPExposure(services)
+	services, fromManifestAllow := s.withAllowExposure(services)
 	if errs := manifest.ValidateWith(services, s.manifestOpts); len(errs) > 0 {
 		return fmt.Errorf("invalid manifests:\n%s", indentErrors(errs))
 	}
@@ -328,6 +339,7 @@ func (s *Supervisor) applyLocked(ctx context.Context) error {
 	s.desired = next
 	s.fromManifest = fromManifest
 	s.fromManifestMCP = fromManifestMCP
+	s.fromManifestAllow = fromManifestAllow
 	if s.onApply != nil {
 		if err := s.onApply(ctx, s.servicesLocked()); err != nil {
 			s.lg("err", err).Warnf("outpost: apply hook: %v", err)
@@ -389,6 +401,36 @@ func (s *Supervisor) withMCPExposure(services []*manifest.Service) ([]*manifest.
 			continue
 		}
 		from[svc.Name] = svc.MCPFunnel
+		out[i] = merged
+	}
+	return out, from
+}
+
+// withAllowExposure lays who the portal lets open each app over the
+// manifests' allow, and returns the manifest's allow for each service it
+// changed.
+func (s *Supervisor) withAllowExposure(services []*manifest.Service) ([]*manifest.Service, map[string][]string) {
+	from := map[string][]string{}
+	a, ok := s.exposure.(AllowExposure)
+	if !ok {
+		return services, from
+	}
+	out := make([]*manifest.Service, len(services))
+	for i, svc := range services {
+		out[i] = svc
+		allow, ok := a.AllowOverride(svc.Name)
+		if !ok {
+			continue
+		}
+		merged, errs := svc.WithAllow(allow)
+		if len(errs) > 0 {
+			s.lg("service", svc.Name).Warnf("%s: the portal's setting for who may open it doesn't apply, so the manifest's does: %s", svc.Name, joinErrors(errs))
+			continue
+		}
+		from[svc.Name] = svc.Allow
+		if from[svc.Name] == nil {
+			from[svc.Name] = []string{}
+		}
 		out[i] = merged
 	}
 	return out, from

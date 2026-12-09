@@ -186,3 +186,15 @@ Precondition: admin and bob exist (bob has a password, groups `family`, and is s
 9. Remove Bob… with a wrong typed name, then a wrong password: each refused inline, the confirm left open. With both right: back on `/people` with "Removed bob."; `/people/bob` is 404.
 10. The admin's own page (`/people/admin`): "This is you", with a link to the account page; no Turn off, Remove, admin change, sign-ins, key reset or password. A POST of any of those is refused.
 11. As bob: `/people/admin` refused (403); a cross-origin POST refused.
+
+## 23. Who can open an app (admin)
+Precondition: admin and bob exist; apps echo, flaky and span; bob has groups `family`. Check at 1280px and 390px.
+1. Catalog, echo's Manage menu. Expected: "Who can open it" reading "everyone", Everyone chosen, bob and the family group offered unticked, the admin not offered; "Admins open every app either way."
+2. Choose "Only the people and groups ticked" with nothing ticked, Save. Expected: refused inline in that panel, "Tick at least one person or group, or choose everyone"; nothing changed.
+3. Tick the family group, Save. Expected: "Saved. It takes effect in a few seconds…"; the summary reads "the family group"; "Set here, over the manifest, which lets everyone open it." and "Use the manifest's setting" appear; the feed records it.
+4. As bob: echo still in the catalog and opens. Untick family and tick nobody but a new user: bob no longer sees echo, and its address gives "No access".
+5. Use the manifest's setting. Expected: "Back to who the manifest lets open Echo."; everyone again.
+6. `/people/bob`. Expected: "Apps they can open" listing each with why (open to everyone, shared with them by name, through the family group).
+7. With echo set to family only: Invite someone shows "Apps they can open" with Echo (apps open to everyone not listed). Invite Jo with Echo ticked. Expected: "Jo can open Echo." in the link panel; echo's list now has jo.
+8. CLI: `outpost access echo` says who and where it's set; `--allow bob`, `--everyone`, `--reset` each work; `--allow` and `--everyone` together refused.
+9. As bob: a POST of `access-save` refused (403); a cross-origin POST refused.

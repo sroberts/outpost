@@ -22,6 +22,14 @@ type MCPExposure interface {
 	ResetMCPFunnel(ctx context.Context, service, by string) error
 }
 
+// AllowExposure is an Exposure that can also set who may open an app, over
+// its manifest's allow: usernames and "group:<name>", or none for everyone.
+// It is set and reset apart from the rest.
+type AllowExposure interface {
+	SetAllow(ctx context.Context, service string, allow []string, by string) error
+	ResetAllow(ctx context.Context, service, by string) error
+}
+
 // publicRow is what the internet reaches of one app, for its Manage menu.
 type publicRow struct {
 	Paths    string // one per line, for the form

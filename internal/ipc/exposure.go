@@ -19,6 +19,11 @@ type ExposureRequest struct {
 	Paths  []string `json:"paths,omitempty"`
 	// On is exposure.mcp's: whether the internet reaches the MCP endpoint.
 	On bool `json:"on,omitempty"`
+	// Allow and Everyone are access.set's: who may open the app. Everyone
+	// has to be said, since an empty allow list means everyone, and a list
+	// emptied by mistake mustn't open an app to all.
+	Allow    []string `json:"allow,omitempty"`
+	Everyone bool     `json:"everyone,omitempty"`
 }
 
 // UseExposure enables the exposure.* commands. Call it before Serve. e is
@@ -52,6 +57,9 @@ func (s *Server) dispatchExposure(ctx context.Context, req Request) Response {
 		}
 		s.feed(ctx, gateway.EventExposure, "went back to the manifest's public paths and Funnel for "+app+" from the CLI")
 		return Response{OK: true, Message: app + " has its manifest's public paths and Funnel again"}
+	}
+	if req.Command == CmdAccessSet || req.Command == CmdAccessReset {
+		return s.dispatchAccess(ctx, req.Command, r)
 	}
 	m, ok := s.exposure.(gateway.MCPExposure)
 	if !ok {
@@ -113,5 +121,56 @@ func (c *Client) ExposureMCP(service string, on bool) (string, error) {
 // ExposureMCPReset goes back to the manifest's mcp_funnel.
 func (c *Client) ExposureMCPReset(service string) (string, error) {
 	resp, err := c.do(Request{Command: CmdExposureMCPReset, Exposure: &ExposureRequest{Service: service}})
+	return resp.Message, err
+}
+
+// dispatchAccess serves access.set and access.reset.
+func (s *Server) dispatchAccess(ctx context.Context, cmd string, r *ExposureRequest) Response {
+	a, ok := s.exposure.(gateway.AllowExposure)
+	if !ok {
+		return errorResponse(errors.New("this daemon can't set who may open an app"))
+	}
+	app := r.Service
+	if cmd == CmdAccessReset {
+		if err := a.ResetAllow(ctx, app, cliUser); err != nil {
+			return errorResponse(err)
+		}
+		s.feed(ctx, gateway.EventExposure, "went back to the manifest's setting for who may open "+app+" from the CLI")
+		return Response{OK: true, Message: app + " lets in whoever its manifest says again"}
+	}
+	switch {
+	case r.Everyone && len(r.Allow) > 0:
+		return errorResponse(errors.New("access: give --everyone or --allow, not both"))
+	case !r.Everyone && len(r.Allow) == 0:
+		return errorResponse(errors.New("access: name who may open it with --allow, or say --everyone"))
+	}
+	if err := a.SetAllow(ctx, app, r.Allow, cliUser); err != nil {
+		return errorResponse(err)
+	}
+	what := "let everyone open " + app
+	if !r.Everyone {
+		what = "let only " + strings.Join(r.Allow, ", ") + " open " + app
+	}
+	s.feed(ctx, gateway.EventExposure, what+" from the CLI")
+	return Response{OK: true, Message: what + "; admins open every app either way"}
+}
+
+// AccessAllow lets only the people and groups in allow (usernames and
+// "group:<name>") open service, over its manifest. Admins open every app.
+func (c *Client) AccessAllow(service string, allow []string) (string, error) {
+	resp, err := c.do(Request{Command: CmdAccessSet, Exposure: &ExposureRequest{Service: service, Allow: allow}})
+	return resp.Message, err
+}
+
+// AccessEveryone lets everyone who can sign in open service, over its
+// manifest.
+func (c *Client) AccessEveryone(service string) (string, error) {
+	resp, err := c.do(Request{Command: CmdAccessSet, Exposure: &ExposureRequest{Service: service, Everyone: true}})
+	return resp.Message, err
+}
+
+// AccessReset goes back to service's manifest for who may open it.
+func (c *Client) AccessReset(service string) (string, error) {
+	resp, err := c.do(Request{Command: CmdAccessReset, Exposure: &ExposureRequest{Service: service}})
 	return resp.Message, err
 }

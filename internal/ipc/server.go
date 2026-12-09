@@ -298,7 +298,7 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 	case CmdMailStatus, CmdMailAccount, CmdMailCheck, CmdMailAliasAdd, CmdMailAliasRemove, CmdMailSend, CmdMailRegenerate:
 		return s.dispatchMail(ctx, req)
 
-	case CmdExposureSet, CmdExposureReset, CmdExposureMCP, CmdExposureMCPReset:
+	case CmdExposureSet, CmdExposureReset, CmdExposureMCP, CmdExposureMCPReset, CmdAccessSet, CmdAccessReset:
 		return s.dispatchExposure(ctx, req)
 
 	case CmdBusStreams, CmdBusEvents, CmdBusConsumers, CmdBusDLQList, CmdBusDLQReplay, CmdBusPublish:

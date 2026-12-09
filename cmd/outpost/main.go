@@ -116,6 +116,14 @@ Internet access (over what a service's manifest says):
   expose <service> --mcp on|off|reset
                            whether the internet reaches its MCP endpoint
 
+Who may open an app (over its manifest's allow; admins open every app):
+  access <service>         who may open it
+  access <service> --allow A...
+                           only these usernames and group:<name>s
+  access <service> --everyone
+                           everyone who can sign in
+  access <service> --reset go back to the manifest's
+
 AI models (one LLM and one System 1 model, from Ollama or a hosted provider,
 which apps reach at OUTPOST_AI_URL with their own OUTPOST_AI_TOKEN):
   ai                       the models in force, the providers, and usage
@@ -254,6 +262,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return a.cmdMail(cmdArgs)
 	case "expose":
 		return a.cmdExpose(cmdArgs)
+	case "access":
+		return a.cmdAccess(cmdArgs)
 	case "ai":
 		return a.cmdAI(cmdArgs)
 	case "bus":

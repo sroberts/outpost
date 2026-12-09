@@ -69,6 +69,10 @@ type ServiceStatus struct {
 	FromPortal          bool     `json:"from_portal,omitempty"`
 	ManifestFunnel      bool     `json:"manifest_funnel,omitempty"`
 	ManifestPublicPaths []string `json:"manifest_public_paths,omitempty"`
+	// AllowFromPortal says Allow is the portal's setting, which wins over
+	// the manifest's, ManifestAllow (empty: everyone).
+	AllowFromPortal bool     `json:"allow_from_portal,omitempty"`
+	ManifestAllow   []string `json:"manifest_allow,omitempty"`
 
 	// Where the binary came from, for the gateway's update page.
 	Source  string `json:"source,omitempty"`
@@ -350,6 +354,9 @@ func (s *Supervisor) statusOf(name string) ServiceStatus {
 		}
 		if m, ok := s.fromManifestMCP[name]; ok {
 			st.MCPFromPortal, st.ManifestMCPFunnel = true, m
+		}
+		if m, ok := s.fromManifestAllow[name]; ok {
+			st.AllowFromPortal, st.ManifestAllow = true, m
 		}
 		s.addRelease(&st, svc)
 	}

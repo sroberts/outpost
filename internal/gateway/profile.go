@@ -36,10 +36,15 @@ type openApp struct {
 // openApps lists the apps u can open, as the catalog does, with the allow
 // entry that lets them in. Admins open everything, so the page says so
 // instead of listing it.
-func (g *Gateway) openApps(u auth.User) []openApp {
+func (g *Gateway) openApps(u auth.User) []openApp { return g.appsOpenTo(u, false) }
+
+// appsOpenTo is openApps, or with aboutThem, the same for an admin looking
+// at u's page: the apps hidden from the catalog too, since u can still open
+// them, and the reasons said of u rather than to them.
+func (g *Gateway) appsOpenTo(u auth.User, aboutThem bool) []openApp {
 	var out []openApp
 	for _, rt := range g.routes.all() {
-		if !allowed(u, rt) || rt.Hidden {
+		if !allowed(u, rt) || (rt.Hidden && !aboutThem) {
 			continue
 		}
 		// Named as the catalog names it, so an untitled app reads the same
@@ -48,7 +53,7 @@ func (g *Gateway) openApps(u auth.User) []openApp {
 		if title == "" {
 			title = titleCase(rt.Name)
 		}
-		out = append(out, openApp{Title: title, URL: g.appOrigin(rt.Name) + "/", Why: whyAllowed(u, rt)})
+		out = append(out, openApp{Title: title, URL: g.appOrigin(rt.Name) + "/", Why: whyAllowed(u, rt, aboutThem)})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out
@@ -56,13 +61,16 @@ func (g *Gateway) openApps(u auth.User) []openApp {
 
 // whyAllowed names what in an app's allow list lets u in, preferring their
 // own name to a group, since that's the one that stays if groups change.
-func whyAllowed(u auth.User, rt route) string {
+func whyAllowed(u auth.User, rt route, aboutThem bool) string {
 	if len(rt.Allow) == 0 {
 		return "Open to everyone here"
 	}
 	var group string
 	for _, a := range rt.Allow {
 		if a == u.Username {
+			if aboutThem {
+				return "Shared with them by name"
+			}
 			return "Shared with you"
 		}
 		if g, ok := strings.CutPrefix(a, "group:"); ok && group == "" {

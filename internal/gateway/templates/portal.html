@@ -64,6 +64,32 @@
 {{with .Settings}}{{template "settings" .}}{{end}}
 </details>{{end}}{{end}}
 {{define "settings"}}{{$a := .}}<div class="app-set">
+{{with .Access}}<details class="setting" name="set-{{$a.Name}}" id="set-access-{{$a.Name}}"{{if eq $a.Open "access"}} open{{end}}><summary><span class="set-name">Who can open it</span><span class="count">{{.Words}}</span></summary>
+<div class="set-body">
+{{if eq $a.Open "access"}}{{template "flash" $a}}{{end}}
+{{if .Manifest}}<p class="meta">{{.Manifest}}</p>{{end}}
+<form method="post" action="/settings">
+<input type="hidden" name="action" value="access-save">
+<input type="hidden" name="app" value="{{$a.Name}}">
+<fieldset class="models">
+<legend class="sr">Who can open {{$a.Title}}</legend>
+<label class="check"><input type="radio" name="who" value="everyone"{{if .Everyone}} checked{{end}}> Everyone who can sign in</label>
+<label class="check"><input type="radio" name="who" value="some"{{if not .Everyone}} checked{{end}}> Only the people and groups ticked</label>
+</fieldset>
+{{if .Options}}<fieldset class="models">
+<legend>People and groups</legend>
+{{range .Options}}<label class="check"><input type="checkbox" name="allow" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}{{if .Note}} <span class="hint">({{.Note}})</span>{{end}}</label>
+{{end}}</fieldset>{{else}}<p class="hint">Nobody but admins is here yet. Invite people on the People page, then come back to choose.</p>{{end}}
+<p class="hint">Admins open every app either way. Someone left out doesn't see it in their catalog, and gets a refusal if they go to its address.</p>
+<button type="submit"><span>Save<span class="sr"> who can open {{$a.Title}}</span></span></button>
+</form>
+{{if .FromPortal}}<form class="undo" method="post" action="/settings">
+<input type="hidden" name="action" value="access-reset">
+<input type="hidden" name="app" value="{{$a.Name}}">
+<button class="plain" type="submit"><span>Use the manifest's setting<span class="sr"> for who can open {{$a.Title}}</span></span></button>
+</form>{{end}}
+</div>
+</details>{{end}}
 {{with .Public}}<details class="setting" name="set-{{$a.Name}}" id="set-public-{{$a.Name}}"{{if eq $a.Open "public"}} open{{end}}><summary><span class="set-name">Internet access</span><span class="count{{if eq .Health "down"}} why{{end}}">{{.HealthWords}}</span></summary>
 <div class="set-body">
 {{if eq $a.Open "public"}}{{template "flash" $a}}{{end}}
