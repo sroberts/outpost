@@ -506,11 +506,14 @@ from the CLI, through the daemon:
 outpost user add <name> [--admin] [--group G] [--email E] [--display-name N]
                                  add a user; prompts for a password, or takes
                                  --password-stdin or --no-password
-outpost user invite <name> [--admin] [--group G] [--email E] [--display-name N]
+outpost user invite <name> [--admin] [--group G] [--email E] [--display-name N] [--send]
                                  add someone with no password and print a link
                                  for them to choose one; named alone, a new link
-                                 for someone who hasn't used theirs
-outpost user reset <name>        print a link to choose a new password
+                                 for someone who hasn't used theirs; --send
+                                 emails it to them too
+outpost user reset <name> [--send]
+                                 print a link to choose a new password; --send
+                                 emails it to them too
 outpost user edit <name> [--display-name N] [--email E]
                                  change a name or email; only the flags given change
 outpost user passwd <name>       set a password and end the user's sessions
@@ -1593,6 +1596,23 @@ into a cookie on arrival and out of the address bar, so it isn't left in the
 browser's history. If the portal can only be reached on the tailnet, the
 person needs to be on it too. `outpost user invite`, `user reset` and
 `user edit` do the same from a terminal, and so does the dashboard.
+
+**Emailing links.** With [Mail](#mail) set up, the invite form and the
+invite and reset buttons offer to email the link to the person's address
+(`--send` from a terminal). It comes from the account's `+outpost` address,
+signed with the portal's name and the admin who made it, and answers go to
+that admin when Outpost has a confirmed email for them. The link still shows
+on the page, so if the email can't be sent, or doesn't arrive, you can send
+it another way. The sign-in page's **Forgot your password?** emails a reset
+link to whoever has the username or email typed, if they have a password and
+an email an admin set or confirmed (one they typed themselves gets nothing
+until an admin saves it). It gives the same answer whoever it names, sends
+one person at most one link every 15 minutes, slows down an address that
+keeps asking, and never replaces a live reset link an admin made. Without
+mail it names the admins to ask instead. Outpost sends at most 100 messages
+a day of its own, counted apart from every app's; what the form asks for has
+a smaller limit of 20 a day, counted apart again, so a stranger working
+through usernames can't stop admins sending invites.
 
 Scripts can list and edit people with an admin's access token for every app:
 

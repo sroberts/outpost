@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS user_links (
     created_by TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
+    asked      INTEGER NOT NULL DEFAULT 0, -- made by "Forgot your password?"
     UNIQUE (user_id, purpose)
 );
 
@@ -230,6 +231,10 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	if err := addEmailSelf(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := addLinkAsked(db); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -425,6 +430,23 @@ func addEmailSelf(db *sql.DB) error {
 	}
 	if _, err := db.Exec(`ALTER TABLE users ADD COLUMN email_self INTEGER NOT NULL DEFAULT 0`); err != nil {
 		return fmt.Errorf("add users.email_self: %w", err)
+	}
+	return nil
+}
+
+// addLinkAsked gives a user_links table from before "Forgot your password?"
+// its asked column. Every link there was made by an admin, at the portal or
+// the CLI, so each reads as one the form mustn't replace.
+func addLinkAsked(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('user_links') WHERE name = 'asked'`).Scan(&n); err != nil {
+		return fmt.Errorf("read user_links columns: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE user_links ADD COLUMN asked INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return fmt.Errorf("add user_links.asked: %w", err)
 	}
 	return nil
 }

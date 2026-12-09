@@ -185,6 +185,9 @@ type Gateway struct {
 	// documents the gateway fetches for /oauth/authorize, which happens
 	// before anyone is asked to sign in (#175).
 	clientMetaThrottle throttle
+	// forgot is "Forgot your password?": its throttle, and who it last
+	// emailed when.
+	forgot *forgot
 	// oauthCodes are OAuth authorization codes for apps' MCP endpoints,
 	// between consent on the portal and their exchange on the app's host.
 	oauthCodes oauthCodeStore
@@ -261,6 +264,8 @@ func New(opts Options) (*Gateway, error) {
 		publicThrottle: throttle{free: publicThrottleFree},
 
 		clientMetaThrottle: throttle{free: clientMetaFetchesFree},
+
+		forgot: &forgot{throttle: throttle{free: forgotFree}},
 	}
 	if g.logger != nil {
 		g.logf = nil

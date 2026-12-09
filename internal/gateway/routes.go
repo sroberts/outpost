@@ -234,6 +234,8 @@ type Status struct {
 	Node *PortalNode `json:"node,omitempty"`
 	// Require2FA is [gateway] require_2fa: everyone needs a security key.
 	Require2FA bool `json:"require_2fa,omitempty"`
+	// Portal is the portal's name, which emailed links are signed with.
+	Portal string `json:"portal,omitempty"`
 }
 
 // RouteStatus is one routed service.
@@ -256,6 +258,7 @@ func (g *Gateway) Status() Status {
 		Node:      g.portalNode(),
 
 		Require2FA: g.cfg.Require2FA,
+		Portal:     g.cfg.PortalName(),
 	}
 	for _, rt := range g.routes.all() {
 		st.Routes = append(st.Routes, RouteStatus{

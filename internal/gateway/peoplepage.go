@@ -36,6 +36,8 @@ type peopleView struct {
 	Form inviteForm
 	// RowError is an error from a form on the row for ErrorFor.
 	ErrorFor, RowError string
+	// MailReady says Outpost can email a link, so the forms offer to.
+	MailReady bool
 	// InviteApps are the apps not open to everyone, which the invite form
 	// can let the new person open.
 	InviteApps []inviteApp
@@ -52,6 +54,14 @@ type inviteForm struct {
 	Admin                                bool
 	// Apps are the apps ticked for them to open.
 	Apps []string
+	// Send is "email the invite to them", which starts ticked.
+	Send bool
+}
+
+// blank says nothing was typed or ticked: a fresh form, not one sent back
+// with an error.
+func (f inviteForm) blank() bool {
+	return f.DisplayName == "" && f.Username == "" && f.Email == "" && f.Groups == "" && !f.Admin && !f.Send && len(f.Apps) == 0
 }
 
 type personRow struct {
@@ -91,6 +101,10 @@ type issuedView struct {
 	// letting them open the rest.
 	Apps        string
 	AccessError string
+	// Emailed is the address the link was emailed to; MailError why it
+	// couldn't be, when the admin asked for it to be.
+	Emailed   string
+	MailError string
 }
 
 func (g *Gateway) peopleUser(w http.ResponseWriter, r *http.Request) (auth.User, bool) {
@@ -146,6 +160,10 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 		return
 	}
 	now := g.now()
+	v.MailReady = MailReady(g.mail)
+	if v.Form.blank() {
+		v.Form.Send = true
+	}
 	if _, ok := g.exposure.(AllowExposure); ok {
 		for _, rt := range g.routes.all() {
 			if len(rt.Allow) == 0 {
@@ -217,6 +235,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			Groups:      f.Get("groups"),
 			Admin:       f.Get("admin") != "",
 			Apps:        f["app"],
+			Send:        f.Get("send") != "",
 		}
 		in := Invite{
 			Username: form.Username, DisplayName: form.DisplayName, Email: form.Email,
@@ -246,7 +265,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, Error: err.Error()})
 			return
 		}
-		iv := g.issued(p, link, false)
+		iv := g.mailIssued(r, u, p, link, false, form.Send && p.Email != "", via)
 		if !p.Admin {
 			iv.Apps, iv.AccessError = g.letOpen(r, u, p.Username, form.Apps, via)
 		}
@@ -257,7 +276,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			rowFail(err)
 			return
 		}
-		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.issued(p, link, false)})
+		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.mailIssued(r, u, p, link, false, f.Get("send") != "", via)})
 	case "reset":
 		link, err := g.resetLink(target, u.Username, via)
 		if err != nil {
@@ -269,7 +288,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			rowFail(err)
 			return
 		}
-		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.issued(p, link, true)})
+		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.mailIssued(r, u, p, link, true, f.Get("send") != "", via)})
 	case "edit":
 		name, email := f.Get("display_name"), f.Get("email")
 		p, err := g.editPerson(target, &name, &email, u.Username, via)
@@ -311,6 +330,29 @@ func (g *Gateway) issued(p auth.User, link IssuedLink, reset bool) *issuedView {
 			"\nIt " + exp + ". Your username is " + p.Username + "."
 	}
 	return &issuedView{Username: p.Username, Name: name, Reset: reset, URL: link.URL, Expires: exp, Message: msg}
+}
+
+// mailIssued is issued, having emailed the link to p first when the admin
+// asked. A link that couldn't be sent is still shown, with why, so the
+// admin can send it another way: it's already made, and can't be shown
+// again.
+func (g *Gateway) mailIssued(r *http.Request, by, p auth.User, link IssuedLink, reset, send bool, via string) *issuedView {
+	iv := g.issued(p, link, reset)
+	if !send {
+		return iv
+	}
+	what := "invite"
+	if reset {
+		what = "password reset"
+	}
+	if err := SendLink(r.Context(), g.mail, g.cfg.PortalName(), by, p, link, reset, g.now()); err != nil {
+		g.lg("user", by.Username, "for", p.Username, "err", err).Warnf("gateway: emailing %s's %s link failed: %v", p.Username, what, err)
+		iv.MailError = err.Error()
+		return iv
+	}
+	iv.Emailed = p.Email
+	g.activity.record(EventPeople, "%s emailed %s's %s link to them %s", by.Username, p.Username, what, via)
+	return iv
 }
 
 // letOpen adds username to the allow list of each app named, over its

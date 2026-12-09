@@ -158,6 +158,7 @@ Precondition: admin and bob exist (bob has a password). Check at 1280px and 390p
 11. As bob: `/people` refused (403), no People in his nav; a cross-origin POST to `/people` refused.
 12. API: `GET /.outpost/api/people` with the admin's session works; `POST /.outpost/api/people/edit` with the session is 401, with an admin token for every app changes the name, with a scoped or non-admin token is 403; `POST …/invite` and `…/reset` are 403 with no link, whatever the token.
 13. MCP: `POST /.outpost/mcp/people` `tools/list` with an admin token. Expected: `list_people`, `add_person`, `rename_person`; `add_person` adds someone with no link and no password; `admin` or `email` in arguments is refused.
+14. Without mail set up: no "Email it" checkbox anywhere on the page. With mail set up (needs a Gmail account): the invite form has "Email the invite to them", ticked; the invite and reset confirms of someone with an email have "Email it to <address>", ticked. Ticked: the panel says "Emailed to <address>" and still shows the link; the message arrives from `+outpost`, signed with the portal's name. If sending fails: "It couldn't be emailed: …" and the link, to send another way.
 
 ## 21. Access tokens in the portal
 Precondition: an admin and a user (bob) with a password; bob has a CLI token (`outpost token create bob --name backup-cron --app <app> --expires 90d`). Check at 1280px and 390px.
@@ -187,7 +188,15 @@ Precondition: admin and bob exist (bob has a password, groups `family`, and is s
 10. The admin's own page (`/people/admin`): "This is you", with a link to the account page; no Turn off, Remove, admin change, sign-ins, key reset or password. A POST of any of those is refused.
 11. As bob: `/people/admin` refused (403); a cross-origin POST refused.
 
-## 23. Who can open an app (admin)
+## 23. Forgot your password
+1. Signed out, `/login`. Expected: "Forgot your password?" under the form, linking to `/forgot`.
+2. Without mail: `/forgot`. Expected: "Ask <admins' names> to make you a link to choose a new one", no form, "Back to sign in".
+3. With mail (needs a Gmail account): `/forgot`, enter bob's username, then his email in another case. Expected: both answer "If that matches someone here with an email address…" (via `/forgot?sent=1`); one email arrives (one per person per 15 minutes); its link opens "Choose a new password".
+4. Enter a name nobody has. Expected: the same answer; nothing sent.
+5. Ask seven times quickly. Expected: "Too many tries from here. Wait a minute, then try again." (429).
+6. A cross-origin POST to `/forgot`. Expected: refused; nothing sent.
+
+## 24. Who can open an app (admin)
 Precondition: admin and bob exist; apps echo, flaky and span; bob has groups `family`. Check at 1280px and 390px.
 1. Catalog, echo's Manage menu. Expected: "Who can open it" reading "everyone", Everyone chosen, bob and the family group offered unticked, the admin not offered; "Admins open every app either way."
 2. Choose "Only the people and groups ticked" with nothing ticked, Save. Expected: refused inline in that panel, "Tick at least one person or group, or choose everyone"; nothing changed.

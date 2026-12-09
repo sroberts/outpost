@@ -1,6 +1,6 @@
 # Design: managing people from the portal
 
-Status: being built. PRs 1 (#202), 2 (#203) and 4 (#211, #217) merged; PR 5 (your details and apps on /account) written; PR 7 (who can open which app) written.
+Status: being built. PRs 1 (#202), 2 (#203), 4 (#211, #217) and 5 (#218, #219, #222) merged; PR 6 (emailed links and "Forgot your password?") written; PR 7 (who can open which app) written.
 Branch: `feat/user-management`
 Date: 2026-12-03
 
@@ -303,6 +303,33 @@ Answered by the owner on 2026-12-03: yes to all four.
   of `X-Outpost-Email` and the identity token's `email` until an admin
   confirms it, so an app that links accounts by email can't be claimed by
   typing someone's address.
+- **PR 6: links are emailed by choice, not instead of being shown.** The
+  invite form and the invite and reset confirms on the People page have an
+  "Email it" box, ticked when mail is set up and the person has an email;
+  `--send` does it from the CLI. The link still shows, since it's made by
+  then and can't be shown again, so a failed send says why and the admin
+  sends it another way. Mail comes from `+outpost` (`mail.SendSystem`, which
+  apps can't reach), signed with the portal's name, with answers going to
+  the admin when Outpost has a confirmed email for them.
+- **PR 6: "Forgot your password?"** is always on `/login`. Without mail
+  `/forgot` names the admins to ask. With it, the form takes a username or
+  email and always answers the same, after redirecting, and the link is made
+  and sent in the background, so neither the words nor the time taken say
+  whether anyone matched; the lookup itself is in the background too, since
+  a name that matches takes different queries from one that doesn't. Only
+  someone with a password and an email an admin set or confirmed, not
+  turned off, is sent one: a self-set email gets nothing until an admin
+  saves it, the rule apps follow since #222. At most one per person per 15
+  minutes (kept in memory, so a restart forgets it), and every request
+  counts against the address under a throttle of its own, taken the way
+  sign-in takes it so a burst can't slip through together. A live reset
+  link an admin made, at the portal or the CLI, is never replaced by one
+  the form makes (`auth.AskReset`). Outpost's own mail has its own
+  100-a-day limit, apart from every app's, and what the form asks for has
+  20 a day of its own, apart from that, so the form can't use up the
+  admins' invites and resets.
+- **PR 6 leaves out** a "send" choice in the TUI's invite and reset actions,
+  and a QR code, as PR 4 did.
 - **PR 5: "Apps you can open"** says why each app is open to you (everyone,
   a group, by name), and isn't shown to admins, who open every app.
 - **PR 2 took in the plan's PRs 3 and 4 in part,** at the owner's asking
