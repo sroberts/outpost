@@ -20,9 +20,21 @@ type accessRow struct {
 	// Words is who, in a few words, for the menu's summary.
 	Words string
 	// FromPortal says it was set here, over what the manifest says, in
-	// Manifest.
-	FromPortal bool
-	Manifest   string
+	// Manifest; going back lets ManifestWords open it, everyone when
+	// ManifestEveryone.
+	FromPortal       bool
+	Manifest         string
+	ManifestWords    string
+	ManifestEveryone bool
+}
+
+// keep shows a refused form as it was sent, so the error isn't read against
+// choices the admin didn't make.
+func (r *accessRow) keep(who string, ticked []string) {
+	r.Everyone = who == "everyone"
+	for i := range r.Options {
+		r.Options[i].Checked = slices.Contains(ticked, r.Options[i].Value)
+	}
 }
 
 // accessOption is a person or group that can be ticked.
@@ -67,10 +79,18 @@ func accessRowFor(rt route, ps people) *accessRow {
 		in[a] = true
 	}
 	offered := map[string]bool{}
+	members := map[string][]string{}
+	for _, u := range ps.users {
+		for _, gr := range u.Groups {
+			members[gr] = append(members[gr], displayName(u))
+		}
+	}
 	for _, gr := range ps.groups {
 		v := "group:" + gr
 		offered[v] = true
-		row.Options = append(row.Options, accessOption{Value: v, Label: "The " + gr + " group", Group: true, Checked: in[v]})
+		// Who's in it, since ticking a group is ticking them.
+		label := "The " + gr + " group: " + strings.Join(members[gr], ", ")
+		row.Options = append(row.Options, accessOption{Value: v, Label: label, Group: true, Checked: in[v]})
 	}
 	admins := map[string]bool{}
 	for _, u := range ps.users {
@@ -79,7 +99,15 @@ func accessRowFor(rt route, ps people) *accessRow {
 			continue
 		}
 		offered[u.Username] = true
-		row.Options = append(row.Options, accessOption{Value: u.Username, Label: displayName(u), Checked: in[u.Username]})
+		o := accessOption{Value: u.Username, Label: displayName(u), Checked: in[u.Username]}
+		// Unticked beside a ticked group of theirs reads as shut out.
+		for _, gr := range u.Groups {
+			if in["group:"+gr] && !o.Checked {
+				o.Note = "already in through the " + gr + " group"
+				break
+			}
+		}
+		row.Options = append(row.Options, o)
 	}
 	// What the list has that isn't offered above stays, ticked, so saving
 	// keeps it: a manifest may name someone before they're added.
@@ -97,7 +125,8 @@ func accessRowFor(rt route, ps people) *accessRow {
 	}
 	row.Words = allowWords(rt.Allow, ps)
 	if rt.AllowFromPortal {
-		row.Manifest = "Set here, over the manifest, which lets " + allowWords(rt.ManifestAllow, ps) + " open it."
+		row.ManifestWords, row.ManifestEveryone = allowWords(rt.ManifestAllow, ps), len(rt.ManifestAllow) == 0
+		row.Manifest = "Set here, over the manifest, which lets " + row.ManifestWords + " open it."
 	}
 	return row
 }

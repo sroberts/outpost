@@ -101,6 +101,8 @@ type issuedView struct {
 	// letting them open the rest.
 	Apps        string
 	AccessError string
+	// AlsoOpen says some apps are open to everyone, so Apps isn't all.
+	AlsoOpen bool
 	// Emailed is the address the link was emailed to; MailError why it
 	// couldn't be, when the admin asked for it to be.
 	Emailed   string
@@ -279,6 +281,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 		iv := g.mailIssued(r, u, p, link, false, form.Send && p.Email != "", via)
 		if !p.Admin {
 			iv.Apps, iv.AccessError = g.letOpen(r, u, p.Username, form.Apps, via)
+			iv.AlsoOpen = slices.ContainsFunc(g.routes.all(), func(rt route) bool { return len(rt.Allow) == 0 && !rt.Hidden })
 		}
 		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: iv})
 	case "resend":

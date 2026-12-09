@@ -1056,6 +1056,11 @@ label.check input {
 .setting[id^="set-secrets-"] .set-name::before { --glyph: var(--g-key); }
 .setting[id^="set-ai-"] .set-name::before { --glyph: var(--g-spark); }
 .setting[id^="set-mail-"] .set-name::before { --glyph: var(--g-mail); }
+.setting[id^="set-access-"] .set-name::before { --glyph: var(--g-people); }
+/* The ticks belong to "only some": set in under it, and put away while
+   everyone is chosen, when saving would ignore them. */
+.set-body fieldset.models.under { padding-left: calc(20px + 0.65rem); margin-top: 0.25rem; }
+.set-body form:has(input[name="who"][value="everyone"]:checked) fieldset.under { display: none; }
 .setting > summary .count { margin-left: auto; font-size: var(--t14); color: var(--dim); text-align: right; }
 .setting > summary .count.why { color: var(--down-ink); }
 .setting > summary::after {
@@ -1354,6 +1359,15 @@ label.check input {
   font-size: var(--t17); font-weight: 650; overflow-wrap: anywhere;
 }
 .open-apps li > .hint { font-size: var(--t14); }
+/* A full-height target for a thumb, without moving the line it's in. */
+.open-apps .change { color: var(--beam); font-size: var(--t14); font-weight: 400; min-height: 0; min-width: 0; display: inline-block; padding: 0.75rem 0.35rem; margin: -0.75rem -0.35rem; }
+.person .apps-title { margin: 1.5rem 0 0.25rem; font-size: var(--t17); font-weight: 600; }
+.person .open-apps + .row-acts, .person .apps-title ~ .hint + .row-acts { margin-top: 1.25rem; }
+/* An admin opens every app, so the apps are put away while Admin is
+   ticked (saving ignores them then). They sit below it, so nothing moves
+   under the finger that ticked it. */
+#invite label.check:has(input[name="admin"]) + fieldset.models { margin-top: 0.75rem; }
+#invite form:has(input[name="admin"]:checked) fieldset.models { display: none; }
 .open-apps + .hint { margin-top: 0.75rem; }
 /* A person's email can be long and has nowhere to break. */
 .person .lede { overflow-wrap: anywhere; }

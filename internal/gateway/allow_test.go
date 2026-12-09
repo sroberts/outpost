@@ -159,8 +159,14 @@ func TestAccess_SaveSomeEveryoneAndReset(t *testing.T) {
 		}
 	}
 
-	page := body(t, h.get(root, portal+"/?app=yarr&done=access-saved"))
-	if !strings.Contains(accessPanel(t, page, "yarr"), "Saved. It takes effect in a few seconds") {
+	// The notice says who can open it now. The fake doesn't change the
+	// routes, so wiki is still Jo and the family group, and yarr everyone.
+	page := body(t, h.get(root, portal+"/?app=wiki&done=access-saved"))
+	if !strings.Contains(accessPanel(t, page, "wiki"), "Saved: only Jo and the family group can open Wiki, besides admins.") {
+		t.Error("no confirmation in wiki's panel")
+	}
+	page = body(t, h.get(root, portal+"/?app=yarr&done=access-reset"))
+	if !strings.Contains(accessPanel(t, page, "yarr"), "Back to the manifest: everyone who can sign in can open Yarr.") {
 		t.Error("no confirmation in yarr's panel")
 	}
 }
@@ -173,6 +179,10 @@ func TestAccess_NobodyTickedIsRefused(t *testing.T) {
 	page := body(t, resp)
 	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(accessPanel(t, page, "yarr"), "Tick at least one person or group, or choose everyone") {
 		t.Errorf("nobody ticked = %d\n%s", resp.StatusCode, page)
+	}
+	// The panel shows what was sent, not the setting it was refused over.
+	if p := accessPanel(t, page, "yarr"); !strings.Contains(p, `value="some" checked`) || strings.Contains(p, `value="everyone" checked`) {
+		t.Errorf("the refused form isn't shown as sent:\n%s", p)
 	}
 	for _, who := range []string{"", "anyone"} {
 		resp := saveAccess(h, h.signedIn("root"), "yarr", who, "kim")
@@ -223,7 +233,7 @@ func TestAccess_InviteLetsThemOpenTickedApps(t *testing.T) {
 	// yarr, open to everyone, is left as it is even if a form names it.
 	resp := h.post(root, portal+"/people", portal, url.Values{"action": {"invite"}, "display_name": {"Alex"}, "app": {"wiki", "yarr"}})
 	page = body(t, resp)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "Alex can open Wiki.") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, "Alex can open Wiki, and every app open to everyone here.") {
 		t.Fatalf("invite = %d\n%s", resp.StatusCode, page)
 	}
 	if set, _ := a.log(); len(set) != 1 || set[0] != "wiki [jo,group:family,alex] by root" {
@@ -252,5 +262,28 @@ func TestPerson_ListsTheAppsTheyCanOpen(t *testing.T) {
 	}
 	if page := body(t, h.get(root, portal+"/people/kim")); strings.Contains(page, ">Wiki</a>") {
 		t.Error("kim's page lists wiki")
+	}
+}
+
+// Someone a ticked group already lets in is said to be, so leaving them
+// unticked doesn't read as shutting them out; ticked, they need no note.
+func TestAccess_SaysWhoAGroupAlreadyLetsIn(t *testing.T) {
+	ps := people{
+		users:  []auth.User{{Username: "jo", DisplayName: "Jo", Groups: []string{"family"}}, {Username: "kim", Groups: []string{"family"}}},
+		groups: []string{"family"},
+	}
+	row := accessRowFor(route{Name: "wiki", Allow: []string{"group:family", "kim"}}, ps)
+	notes := map[string]string{}
+	for _, o := range row.Options {
+		notes[o.Value] = o.Label + "|" + o.Note
+	}
+	if notes["jo"] != "Jo|already in through the family group" {
+		t.Errorf("jo = %q", notes["jo"])
+	}
+	if notes["kim"] != "kim|" {
+		t.Errorf("kim = %q", notes["kim"])
+	}
+	if notes["group:family"] != "The family group: Jo, kim|" {
+		t.Errorf("family = %q", notes["group:family"])
 	}
 }

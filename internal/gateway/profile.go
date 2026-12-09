@@ -28,6 +28,7 @@ type profileView struct {
 // openApp is one app its viewer can open, with why, so someone can see what
 // is theirs to use and ask the right person about the rest.
 type openApp struct {
+	Name  string
 	Title string
 	URL   string
 	Why   string
@@ -53,7 +54,7 @@ func (g *Gateway) appsOpenTo(u auth.User, aboutThem bool) []openApp {
 		if title == "" {
 			title = titleCase(rt.Name)
 		}
-		out = append(out, openApp{Title: title, URL: g.appOrigin(rt.Name) + "/", Why: whyAllowed(u, rt, aboutThem)})
+		out = append(out, openApp{Name: rt.Name, Title: title, URL: g.appOrigin(rt.Name) + "/", Why: whyAllowed(u, rt, aboutThem)})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out
