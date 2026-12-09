@@ -49,6 +49,10 @@ type route struct {
 	// MCPFromPortal says MCPFunnel was set on the portal's Internet access
 	// page, over the manifest's ManifestMCPFunnel.
 	MCPFromPortal, ManifestMCPFunnel bool
+	// AllowFromPortal says Allow was set under the app's Manage menu, over
+	// the manifest's ManifestAllow (empty: everyone).
+	AllowFromPortal bool
+	ManifestAllow   []string
 	// FromPortal says Funnel and PublicPaths were set on the portal's
 	// Internet access page, over the manifest's ManifestFunnel and
 	// ManifestPublicPaths.
@@ -150,6 +154,7 @@ func (g *Gateway) refreshRoutes(ctx context.Context) {
 			Funnel: s.Funnel, MCPFunnel: s.MCPFunnel, FromPortal: s.FromPortal, ManifestFunnel: s.ManifestFunnel,
 			ManifestPublicPaths: s.ManifestPublicPaths, TailscaleName: s.TailscaleName,
 			MCPFromPortal: s.MCPFromPortal, ManifestMCPFunnel: s.ManifestMCPFunnel,
+			AllowFromPortal: s.AllowFromPortal, ManifestAllow: s.ManifestAllow,
 			GatewayOnly: s.Visibility == manifest.VisibilityGateway,
 		}
 		if t := s.Tailnet; t != nil {

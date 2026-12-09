@@ -1,11 +1,14 @@
 package gateway
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/sroberts/outpost/internal/auth"
 )
@@ -35,13 +38,33 @@ type peopleView struct {
 	ErrorFor, RowError string
 	// MailReady says Outpost can email a link, so the forms offer to.
 	MailReady bool
+	// InviteApps are the apps not open to everyone, which the invite form
+	// can let the new person open.
+	InviteApps []inviteApp
+	// KnownGroups are the groups people are in, offered as they type one,
+	// since a mistyped group is a new one that opens nothing.
+	KnownGroups []string
+}
+
+// inviteApp is an app the invite form offers.
+type inviteApp struct {
+	Name, Title string
+	Checked     bool
 }
 
 type inviteForm struct {
 	DisplayName, Username, Email, Groups string
 	Admin                                bool
+	// Apps are the apps ticked for them to open.
+	Apps []string
 	// Send is "email the invite to them", which starts ticked.
 	Send bool
+}
+
+// blank says nothing was typed or ticked: a fresh form, not one sent back
+// with an error.
+func (f inviteForm) blank() bool {
+	return f.DisplayName == "" && f.Username == "" && f.Email == "" && f.Groups == "" && !f.Admin && !f.Send && len(f.Apps) == 0
 }
 
 type personRow struct {
@@ -77,6 +100,12 @@ type issuedView struct {
 	URL      string
 	Expires  string
 	Message  string
+	// Apps are the apps they were let open; AccessError what went wrong
+	// letting them open the rest.
+	Apps        string
+	AccessError string
+	// AlsoOpen says some apps are open to everyone, so Apps isn't all.
+	AlsoOpen bool
 	// Emailed is the address the link was emailed to; MailError why it
 	// couldn't be, when the admin asked for it to be.
 	Emailed   string
@@ -136,9 +165,31 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 		return
 	}
 	now := g.now()
+	v.KnownGroups = knownGroups(users)
 	v.MailReady = MailReady(g.mail)
-	if v.Form == (inviteForm{}) {
+	if v.Form.blank() {
 		v.Form.Send = true
+	}
+	if _, ok := g.exposure.(AllowExposure); ok {
+		for _, rt := range g.routes.all() {
+			if len(rt.Allow) == 0 {
+				continue
+			}
+			v.InviteApps = append(v.InviteApps, inviteApp{Name: rt.Name, Title: firstNonEmpty(rt.Title, titleCase(rt.Name)),
+				Checked: slices.Contains(v.Form.Apps, rt.Name)})
+		}
+		slices.SortFunc(v.InviteApps, func(a, b inviteApp) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)) })
+		// Two apps of one title would be two boxes nobody can tell apart,
+		// and ticking the wrong one lets them into the wrong app.
+		seen := map[string]int{}
+		for _, a := range v.InviteApps {
+			seen[strings.ToLower(a.Title)]++
+		}
+		for i, a := range v.InviteApps {
+			if seen[strings.ToLower(a.Title)] > 1 {
+				v.InviteApps[i].Title = a.Title + " (" + a.Name + ")"
+			}
+		}
 	}
 	for _, p := range users {
 		row := personRow{
@@ -200,6 +251,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			Email:       strings.TrimSpace(f.Get("email")),
 			Groups:      f.Get("groups"),
 			Admin:       f.Get("admin") != "",
+			Apps:        f["app"],
 			Send:        f.Get("send") != "",
 		}
 		in := Invite{
@@ -230,7 +282,12 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, Error: err.Error()})
 			return
 		}
-		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.mailIssued(r, u, p, link, false, form.Send && p.Email != "", via)})
+		iv := g.mailIssued(r, u, p, link, false, form.Send && p.Email != "", via)
+		if !p.Admin {
+			iv.Apps, iv.AccessError = g.letOpen(r, u, p, form.Apps, via)
+			iv.AlsoOpen = slices.ContainsFunc(g.routes.all(), func(rt route) bool { return len(rt.Allow) == 0 && !rt.Hidden })
+		}
+		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: iv})
 	case "resend":
 		p, link, err := g.invitePerson(Invite{Username: target}, u.Username, via)
 		if err != nil {
@@ -314,6 +371,71 @@ func (g *Gateway) mailIssued(r *http.Request, by, p auth.User, link IssuedLink, 
 	iv.Emailed = p.Email
 	g.activity.record(EventPeople, "%s emailed %s's %s link to them %s", by.Username, p.Username, what, via)
 	return iv
+}
+
+// letOpen adds username to the allow list of each app named, over its
+// manifest, and says which it did and what went wrong with the rest. An
+// app open to everyone is left as it is: adding a name would shut everyone
+// else out.
+func (g *Gateway) letOpen(r *http.Request, by, p auth.User, apps []string, via string) (string, string) {
+	username := p.Username
+	a, ok := g.exposure.(AllowExposure)
+	if !ok || len(apps) == 0 {
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	g.letOpenMu.Lock()
+	defer g.letOpenMu.Unlock()
+	// The route table is only as fresh as the last refresh, and an allow
+	// list read from it is written back whole: a change made since, here or
+	// from the CLI, would be undone.
+	g.refreshRoutes(ctx)
+	var done, failed []string
+	wrote := false
+	for _, name := range apps {
+		rt, ok := g.routes.get(name)
+		if !ok || len(rt.Allow) == 0 {
+			continue
+		}
+		title := firstNonEmpty(rt.Title, titleCase(rt.Name))
+		// Already let in, by name or by a group given in the same form: a
+		// name added as well would outlast their leaving that group.
+		if allowed(p, rt) {
+			done = append(done, title)
+			continue
+		}
+		if err := a.SetAllow(ctx, rt.Name, append(slices.Clone(rt.Allow), username), by.Username); err != nil {
+			g.lg("user", by.Username, "app", rt.Name, "err", err).Warnf("gateway: letting %s open %s: %v", username, rt.Name, err)
+			failed = append(failed, title)
+			continue
+		}
+		g.activity.record(EventExposure, "%s let %s open %s %s", by.Username, username, rt.Name, via)
+		done = append(done, title)
+		wrote = true
+	}
+	if wrote {
+		g.refreshRoutes(r.Context())
+	}
+	var problem string
+	if len(failed) > 0 {
+		problem = "Outpost couldn't let them open " + andList(failed) + ". Try again under each app's Manage menu."
+	}
+	return andList(done), problem
+}
+
+// knownGroups are the groups users are in, sorted.
+func knownGroups(users []auth.User) []string {
+	var out []string
+	for _, u := range users {
+		for _, gr := range u.Groups {
+			if !slices.Contains(out, gr) {
+				out = append(out, gr)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // groupList reads a comma- or space-separated list of groups.

@@ -38,6 +38,11 @@ type personView struct {
 	// password shows its error at that field, with its confirm left open.
 	Action      string
 	MinPassword int
+	// Apps are the apps they can open and why, hidden ones too, for
+	// someone who isn't an admin.
+	Apps []openApp
+	// KnownGroups are offered as the admin types one.
+	KnownGroups []string
 }
 
 // Rechecked says the failed form asked for the admin's password, so its
@@ -130,6 +135,10 @@ func (g *Gateway) personData(r *http.Request, u, p auth.User) personView {
 	if !p.LastLoginAt.IsZero() {
 		v.LastSeen = signedInAt(now, p.LastLoginAt)
 	}
+	if !p.Admin {
+		v.Apps = g.appsOpenTo(p, true)
+	}
+	v.KnownGroups = g.readPeople().groups
 	if !v.Self {
 		// Theirs, not the admin's: none of them is "this one".
 		v.SignIns = g.signIns(r, p)

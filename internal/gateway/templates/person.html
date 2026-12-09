@@ -14,11 +14,18 @@
 <form method="post" action="/people/{{.Username}}#access">
 <input type="hidden" name="action" value="groups">
 <label for="groups">Groups</label>
-<input id="groups" name="groups" type="text" value="{{.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="groups-hint">
+<input id="groups" name="groups" type="text" value="{{.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="groups-hint"{{if .KnownGroups}} list="known-groups"{{end}}>
+{{if .KnownGroups}}<datalist id="known-groups">{{range .KnownGroups}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}
 <p class="hint field-hint" id="groups-hint">Separated by commas, such as family. An app shared with a group opens for everyone in it. Leave it empty for none.</p>
 <button type="submit"><span>Save groups</span></button>
 </form>
-{{if not .Self}}<div class="row-acts">
+<h3 class="apps-title" id="apps-title">Apps they can open</h3>
+{{if .Admin}}<p class="hint">Every app: admins open them all.</p>
+{{else if .Apps}}<ul class="open-apps" aria-labelledby="apps-title">
+{{range .Apps}}<li><a href="{{.URL}}">{{.Title}}</a> <span class="hint">{{.Why}} · <a class="change" href="/#set-access-{{.Name}}">Change<span class="sr"> who can open {{.Title}}</span></a></span></li>
+{{end}}</ul>
+{{else}}<p class="hint">None yet. Choose who can open each app under its Manage menu in <a href="/">the catalog</a>, or add them to a group an app is shared with.</p>
+{{end}}{{if not .Self}}<div class="row-acts">
 <details class="confirm" name="access"{{if eq .Action "admin"}} open{{end}}><summary class="pill"><span>{{if .Admin}}Stop being an admin{{else}}Make an admin{{end}}<span aria-hidden="true">…</span></span></summary>
 <p>{{if .Admin}}{{.Name}} keeps their apps but can no longer manage apps, people or settings.{{else}}{{.Name}} can then manage apps, people and settings, and open every app.{{end}}</p>
 <form method="post" action="/people/{{.Username}}#access">

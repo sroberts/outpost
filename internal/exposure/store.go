@@ -3,7 +3,9 @@
 // them from the internet. A setting here wins over the manifest's funnel and
 // public_paths; an app with none uses the manifest's. Whether its MCP
 // endpoint is answered from the internet is kept apart, in mcp_settings, so
-// either can be set, or go back to the manifest's, without the other.
+// either can be set, or go back to the manifest's, without the other. Who
+// may open an app, over its manifest's allow, is kept apart again, in
+// allow_settings.
 //
 // Like auth.db and secrets.db, exposure.db is authoritative: nothing can
 // rebuild it, so it is kept apart from state.db, which is only a cache.
@@ -12,9 +14,11 @@ package exposure
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -33,6 +37,12 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE TABLE IF NOT EXISTS mcp_settings (
     service    TEXT PRIMARY KEY,
     mcp_funnel INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS allow_settings (
+    service    TEXT PRIMARY KEY,
+    allow      TEXT NOT NULL,
     updated_at INTEGER NOT NULL,
     updated_by TEXT NOT NULL
 );
@@ -58,6 +68,9 @@ type Store struct {
 	// mcp is mcp_settings: whether each app the portal set answers its
 	// mcp_path from the internet.
 	mcp map[string]bool
+	// allow is allow_settings: who may open each app the portal set it
+	// for. An empty list is everyone, as in a manifest.
+	allow map[string][]string
 }
 
 // Open opens, creating if needed, the database at path.
@@ -122,10 +135,83 @@ func (s *Store) reload() error {
 	if err != nil {
 		return err
 	}
+	allow, err := s.readAllow()
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
-	s.cache, s.mcp = cache, mcp
+	s.cache, s.mcp, s.allow = cache, mcp, allow
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *Store) readAllow() (map[string][]string, error) {
+	rows, err := s.db.Query(`SELECT service, allow FROM allow_settings`)
+	if err != nil {
+		return nil, fmt.Errorf("read allow settings: %w", err)
+	}
+	defer func() { _ = rows.Close() }() // read-only
+	out := map[string][]string{}
+	for rows.Next() {
+		var service, list string
+		if err := rows.Scan(&service, &list); err != nil {
+			return nil, err
+		}
+		var allow []string
+		if err := json.Unmarshal([]byte(list), &allow); err != nil {
+			return nil, fmt.Errorf("allow setting for %s: %w", service, err)
+		}
+		out[service] = allow
+	}
+	return out, rows.Err()
+}
+
+// AllowOverride is who the portal lets open service, and false for ok if
+// the portal hasn't said, so the manifest's allow applies. An empty list is
+// everyone.
+func (s *Store) AllowOverride(service string) (allow []string, ok bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	allow, ok = s.allow[service]
+	return slices.Clone(allow), ok
+}
+
+// SetAllow records who may open service, over its manifest's allow: user
+// names and "group:<name>", or none for everyone. The caller has checked
+// it against the manifest's rules.
+func (s *Store) SetAllow(service string, allow []string, by string) error {
+	if service == "" {
+		return fmt.Errorf("a service is required")
+	}
+	if allow == nil {
+		allow = []string{}
+	}
+	list, err := json.Marshal(allow)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`INSERT INTO allow_settings (service, allow, updated_at, updated_by) VALUES (?, ?, ?, ?)
+		ON CONFLICT(service) DO UPDATE SET allow = excluded.allow,
+		updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+		service, string(list), s.now().Unix(), by); err != nil {
+		return fmt.Errorf("save allow setting: %w", err)
+	}
+	return s.reload()
+}
+
+// ResetAllow forgets the portal's allow for service, so the manifest's
+// applies again.
+func (s *Store) ResetAllow(service string) error {
+	if _, err := s.db.Exec(`DELETE FROM allow_settings WHERE service = ?`, service); err != nil {
+		return fmt.Errorf("reset allow setting: %w", err)
+	}
+	return s.reload()
+}
+
+// Forget drops every setting the portal made for service, for when it is
+// removed: one left behind would be laid over the next app given its name.
+func (s *Store) Forget(service string) error {
+	return errors.Join(s.Reset(service), s.ResetMCPFunnel(service), s.ResetAllow(service))
 }
 
 func (s *Store) readMCP() (map[string]bool, error) {

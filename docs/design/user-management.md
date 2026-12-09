@@ -1,6 +1,6 @@
 # Design: managing people from the portal
 
-Status: being built. PRs 1 (#202), 2 (#203), 4 (#211, #217) and 5 (#218, #219, #222) merged; PR 6 (emailed links and "Forgot your password?") written.
+Status: being built. PRs 1 (#202), 2 (#203), 4 (#211, #217) and 5 (#218, #219, #222) merged; PR 6 (emailed links and "Forgot your password?") written; PR 7 (who can open which app) written.
 Branch: `feat/user-management`
 Date: 2026-12-03
 
@@ -201,9 +201,8 @@ people and groups. It's stored where the funnel overrides are, flagged
 `AllowFromPortal`, with "Go back to the manifest's setting" offered. The
 People page's invite form writes the same override when you tick apps.
 
-This needs the owner's agreement (see open questions). It means the manifest
-is no longer the only source of `allow`, as `FromPortal` already is for
-internet access.
+The owner agreed (resolved question 2). It means the manifest is no longer
+the only source of `allow`, as `FromPortal` already is for internet access.
 
 ### TOTP (optional, needs a decision)
 
@@ -378,3 +377,24 @@ Answered by the owner on 2026-12-03: yes to all four.
 - **PR 2: `NoteSignIn`** records a sign-in made without `Authenticate`: by a
   link, and by the setup link, which until now left the first admin showing
   "hasn't signed in yet".
+- **PR 7: ticking nobody is refused,** in the Manage menu, the CLI and over
+  the socket, because an empty `allow` means everyone. Over the socket,
+  everyone has to be said (`Everyone`), so a list emptied by mistake can't
+  open an app to all. Admins aren't offered: they open every app either way.
+  An entry naming nobody here yet stays ticked, so saving keeps it.
+- **PR 7: the invite form offers only apps not open to everyone.** Adding a
+  name to an app open to everyone would shut everyone else out. An admin's
+  invite adds nobody, nor does one whose groups already open the app. Each
+  grant is recorded in the activity feed.
+- **PR 7: an invite's grant replaces the manifest's list, as every override
+  does** (owner's call, review of 2026-12-09). Ticking an app whose `allow`
+  comes from its manifest copies that list into a portal setting with the
+  new name added, so later edits to the manifest's `allow` don't reach that
+  app until someone goes back to the manifest's setting. The panel says
+  "Set here, over the manifest". An add-only override was considered and
+  left out: it would need its own table and rules for showing and resetting.
+- **PR 7 puts "apps they can open" on each person's page,** hidden apps
+  included and with the reason, rather than as a count on the People list.
+  A removed person's name stays in a portal-set list, as it would in a
+  manifest's, shown ticked as "nobody here by that name yet" until someone
+  unticks it.

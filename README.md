@@ -1509,6 +1509,19 @@ public_paths = ["/webhook/*", "/feed.xml"] # served without a login
   app and see every one, hidden ones marked. A name that matches no user or
   group yet is logged, not refused, so a manifest can come first. It also
   decides who may open the app's [raw TCP forwards](#raw-tcp-forwards).
+  An app's **Who can open** setting, under its **Manage** menu in the
+  portal, can set it instead: everyone who can sign in, or only the people
+  and groups ticked. Like Internet access it wins over the manifest until
+  **Use the manifest's setting** puts the manifest back, and it is held to
+  the same rules. Ticking nobody is refused rather than read as everyone.
+  From a terminal:
+
+  ```
+  outpost access <service>                 who may open it, and where that's set
+  outpost access <service> --allow A...    only these usernames and group:<name>s
+  outpost access <service> --everyone      everyone who can sign in
+  outpost access <service> --reset         go back to the manifest's
+  ```
 - **`public_paths`** are for webhooks and feeds that carry their own
   credentials. A pattern is an exact path or a prefix ending in `/*`. With
   [`funnel = true`](#funnel-webhooks-from-the-internet) the internet reaches
@@ -1532,10 +1545,15 @@ where each stands: active, invited, invite expired, not set up, or turned off.
 Nobody has to choose a password for anyone else:
 
 - **Invite someone** takes a name (the username is made from it unless you
-  give one), an optional email, groups and whether they're an admin, and
-  shows a link, with a message ready to paste into a text or chat. The link
+  give one), an optional email, groups, the apps they can open (of those not
+  open to everyone, which adds them to each app's Who can open setting), and
+  whether they're an admin, and shows a link, with a message ready to paste into a text or chat. The link
   opens a page that greets them by name, asks them to choose a password, and
   signs them in. It works once, for 7 days; making a new one ends the old.
+  Ticking an app whose list still comes from its manifest copies that list
+  into the app's portal setting with them added, so later edits to the
+  manifest's `allow` don't reach it until **Use the manifest's setting**.
+  An app a group you gave them already opens is left as it is.
 - **Reset password** makes a link that works once, for an hour, for someone
   who has forgotten theirs. Their old password keeps working until they use
   it; then every session and access token they had ends. A reset never stands
@@ -1547,6 +1565,8 @@ Each name opens that person's own page (`/people/<username>`), which holds
 everything that changes their access:
 
 - **Groups**, and **make an admin** or **stop being an admin**.
+- **Apps they can open**, hidden ones too, and why: open to everyone, shared
+  with them by name, or through a group.
 - **Turn off** signs them out everywhere, revokes their access tokens and
   cancels any invite or reset link, until they're turned back on. Nothing of
   theirs is removed.

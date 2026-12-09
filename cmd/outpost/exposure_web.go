@@ -74,6 +74,35 @@ func (e exposureWeb) ResetMCPFunnel(ctx context.Context, service, _ string) erro
 	return e.apply(ctx)
 }
 
+// SetAllow sets who may open service, over its manifest's allow. An empty
+// allow is everyone; the caller makes sure that's what was meant.
+func (e exposureWeb) SetAllow(ctx context.Context, service string, allow []string, by string) error {
+	svc, err := e.manifest(service)
+	if err != nil {
+		return err
+	}
+	merged, errs := svc.WithAllow(allow)
+	if len(errs) > 0 {
+		parts := make([]string, len(errs))
+		for i, err := range errs {
+			parts[i] = err.Error()
+		}
+		return errors.New(strings.Join(parts, "; "))
+	}
+	if err := e.store.SetAllow(service, merged.Allow, by); err != nil {
+		return err
+	}
+	return e.apply(ctx)
+}
+
+// ResetAllow goes back to the manifest's allow for service.
+func (e exposureWeb) ResetAllow(ctx context.Context, service, _ string) error {
+	if err := e.store.ResetAllow(service); err != nil {
+		return err
+	}
+	return e.apply(ctx)
+}
+
 // manifest is service's manifest as it is on disk, for checking a setting
 // against.
 func (e exposureWeb) manifest(service string) (*manifest.Service, error) {

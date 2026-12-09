@@ -108,6 +108,10 @@ const (
 	CmdExposureReset    = "exposure.reset"
 	CmdExposureMCP      = "exposure.mcp"
 	CmdExposureMCPReset = "exposure.mcp-reset"
+	// CmdAccessSet sets who may open an app, over its manifest's allow;
+	// CmdAccessReset goes back to the manifest's.
+	CmdAccessSet   = "access.set"
+	CmdAccessReset = "access.reset"
 
 	CmdBusStreams   = "bus.streams"
 	CmdBusEvents    = "bus.events"

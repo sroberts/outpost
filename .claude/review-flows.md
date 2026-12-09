@@ -195,3 +195,15 @@ Precondition: admin and bob exist (bob has a password, groups `family`, and is s
 4. Enter a name nobody has. Expected: the same answer; nothing sent.
 5. Ask seven times quickly. Expected: "Too many tries from here. Wait a minute, then try again." (429).
 6. A cross-origin POST to `/forgot`. Expected: refused; nothing sent.
+
+## 24. Who can open an app (admin)
+Precondition: admin and bob exist; apps echo, flaky and span; bob has groups `family`. Check at 1280px and 390px.
+1. Catalog, echo's Manage menu. Expected: "Who can open Echo" reading "everyone", Everyone chosen, bob and the family group offered unticked, the admin not offered; "Admins open every app either way."
+2. Choose "Only some people and groups" with nothing ticked, Save. Expected: refused inline in that panel, "Tick at least one person or group, or choose everyone", with "Only some" still chosen; nothing changed. The ticks are hidden while Everyone is chosen.
+3. Tick "The family group: Bob", Save. Expected: "Saved: only the family group can open Echo, besides admins."; the summary reads "the family group"; "Set here, over the manifest, which lets everyone open it." and "Use the manifest's setting…" appear; the feed records it.
+4. As bob: echo still in the catalog and opens. Untick family and tick nobody but a new user: bob no longer sees echo, and its address gives "No access".
+5. Use the manifest's setting…. Expected: a confirm, "Everyone who can sign in will be able to open Echo again.", then "Let everyone open Echo"; after it, "Back to the manifest: everyone who can sign in can open Echo."
+6. `/people/bob`. Expected: "Apps they can open" listing each with why (open to everyone, shared with them by name, through the family group) and a Change link that opens that app's panel.
+7. With echo set to family only: Invite someone shows "Apps they can open" with Echo under Admin (apps open to everyone not listed; ticking Admin hides them). Invite Jo with Echo ticked. Expected: "Jo can open Echo, and every app open to everyone here." in the link panel; echo's list now has jo. With groups `family` typed as well, no name is added.
+8. CLI: `outpost access echo` says who and where it's set; `--allow bob`, `--everyone`, `--reset` each work; `--allow` and `--everyone` together refused.
+9. As bob: a POST of `access-save` refused (403); a cross-origin POST refused.
