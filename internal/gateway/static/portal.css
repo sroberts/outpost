@@ -1077,6 +1077,8 @@ label.check input {
 .set-body > form { margin-top: 0.6rem; justify-items: start; max-width: 34rem; }
 .set-body > form > label, .set-body > form > input, .set-body > form > textarea { width: 100%; }
 .set-body > form.undo { margin-top: 0.25rem; }
+/* Going back to the manifest is apart from Save, not a second one. */
+.set-body > details.confirm { margin-top: 1rem; }
 .set-body .error, .set-body .notice { margin: 0 0 0.25rem; font-size: var(--t14); }
 .set-body .urls { list-style: none; margin: 0.15rem 0 0; padding: 0; display: grid; gap: 4px; justify-items: start; }
 .set-body .urls .cmd { display: inline-block; max-width: 100%; margin-top: 0; overflow-wrap: anywhere; }

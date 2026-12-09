@@ -111,11 +111,14 @@
 {{else if .GatewayOnly}}<p class="hint">Funnel needs the app on the tailnet, and its manifest says <code>visibility = "gateway"</code>.</p>{{else}}<p class="hint">Funnel needs the app on the tailnet, with a <code>tailscale_name</code>.</p>{{end}}
 <button type="submit"><span>Save<span class="sr"> {{$a.Title}}'s internet access</span></span></button>
 </form>
-{{if .FromPortal}}<form class="undo" method="post" action="/settings">
+{{if .FromPortal}}<details class="confirm"><summary class="pill"><span>Use the manifest's setting<span class="sr"> for {{$a.Title}}</span><span aria-hidden="true">…</span></span></summary>
+<p>The manifest's public paths and Funnel setting, as above, apply to {{$a.Title}} again.</p>
+<form method="post" action="/settings">
 <input type="hidden" name="action" value="public-reset">
 <input type="hidden" name="app" value="{{$a.Name}}">
-<button class="plain" type="submit"><span>Use the manifest's setting<span class="sr"> for {{$a.Title}}</span></span></button>
-</form>{{end}}
+<button type="submit"><span>Go back to the manifest's setting<span class="sr"> for {{$a.Title}}'s internet access</span></span></button>
+</form>
+</details>{{end}}
 {{with .MCP}}<h3 class="set-sub">MCP endpoint <code>{{.Path}}</code></h3>
 <p class="meta">{{.State}}</p>
 {{if .URL}}<ul class="urls"><li><code class="cmd">{{.URL}}</code></li></ul>{{end}}
@@ -128,11 +131,14 @@
 <button type="submit"><span>Save<span class="sr"> {{$a.Title}}'s MCP endpoint</span></span></button>
 {{else if $a.Public.GatewayOnly}}<p class="hint">Funnel needs the app on the tailnet, and its manifest says <code>visibility = "gateway"</code>.</p>{{else}}<p class="hint">Funnel needs the app on the tailnet, with a <code>tailscale_name</code>.</p>{{end}}
 </form>
-{{if .FromPortal}}<form class="undo" method="post" action="/settings">
+{{if .FromPortal}}<details class="confirm"><summary class="pill"><span>Use the manifest's setting<span class="sr"> for {{$a.Title}}'s MCP endpoint</span><span aria-hidden="true">…</span></span></summary>
+<p>Whether the internet reaches {{$a.Title}}'s MCP endpoint goes back to what its manifest says.</p>
+<form method="post" action="/settings">
 <input type="hidden" name="action" value="mcp-reset">
 <input type="hidden" name="app" value="{{$a.Name}}">
-<button class="plain" type="submit"><span>Use the manifest's setting<span class="sr"> for {{$a.Title}}'s MCP endpoint</span></span></button>
-</form>{{end}}{{end}}
+<button type="submit"><span>Go back to the manifest's setting<span class="sr"> for {{$a.Title}}'s MCP endpoint</span></span></button>
+</form>
+</details>{{end}}{{end}}
 </div>
 </details>{{end}}
 {{with .Secrets}}<details class="setting" name="set-{{$a.Name}}" id="set-secrets-{{$a.Name}}"{{if eq $a.Open "secrets"}} open{{end}}><summary><span class="set-name">Secrets</span><span class="count">{{if .Count}}{{.Count}} {{if eq .Count 1}}variable{{else}}variables{{end}}{{else}}none{{end}}</span></summary>
