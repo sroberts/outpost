@@ -41,6 +41,9 @@ type peopleView struct {
 	// InviteApps are the apps not open to everyone, which the invite form
 	// can let the new person open.
 	InviteApps []inviteApp
+	// KnownGroups are the groups people are in, offered as they type one,
+	// since a mistyped group is a new one that opens nothing.
+	KnownGroups []string
 }
 
 // inviteApp is an app the invite form offers.
@@ -162,6 +165,7 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 		return
 	}
 	now := g.now()
+	v.KnownGroups = knownGroups(users)
 	v.MailReady = MailReady(g.mail)
 	if v.Form.blank() {
 		v.Form.Send = true
@@ -418,6 +422,20 @@ func (g *Gateway) letOpen(r *http.Request, by, p auth.User, apps []string, via s
 		problem = "Outpost couldn't let them open " + andList(failed) + ". Try again under each app's Manage menu."
 	}
 	return andList(done), problem
+}
+
+// knownGroups are the groups users are in, sorted.
+func knownGroups(users []auth.User) []string {
+	var out []string
+	for _, u := range users {
+		for _, gr := range u.Groups {
+			if !slices.Contains(out, gr) {
+				out = append(out, gr)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // groupList reads a comma- or space-separated list of groups.

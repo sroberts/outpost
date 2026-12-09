@@ -14,7 +14,8 @@
 <form method="post" action="/people/{{.Username}}#access">
 <input type="hidden" name="action" value="groups">
 <label for="groups">Groups</label>
-<input id="groups" name="groups" type="text" value="{{.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="groups-hint">
+<input id="groups" name="groups" type="text" value="{{.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="groups-hint"{{if .KnownGroups}} list="known-groups"{{end}}>
+{{if .KnownGroups}}<datalist id="known-groups">{{range .KnownGroups}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}
 <p class="hint field-hint" id="groups-hint">Separated by commas, such as family. An app shared with a group opens for everyone in it. Leave it empty for none.</p>
 <button type="submit"><span>Save groups</span></button>
 </form>

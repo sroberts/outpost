@@ -86,16 +86,7 @@ func (g *Gateway) readPeople() people {
 		g.lg("err", err).Warnf("gateway: list people for the apps' menus: %v", err)
 		return people{}
 	}
-	var groups []string
-	for _, u := range users {
-		for _, gr := range u.Groups {
-			if !slices.Contains(groups, gr) {
-				groups = append(groups, gr)
-			}
-		}
-	}
-	slices.Sort(groups)
-	return people{users: users, groups: groups}
+	return people{users: users, groups: knownGroups(users)}
 }
 
 // accessRowFor is who may open rt, with everyone here offered.

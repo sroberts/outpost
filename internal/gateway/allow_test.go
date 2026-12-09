@@ -313,3 +313,19 @@ func TestAccess_InviteAddsNoNameAGroupCovers(t *testing.T) {
 		t.Errorf("set %q; the family group already lets them in", set)
 	}
 }
+
+// The groups fields offer the groups people are in, since a mistyped group
+// is a new one that opens nothing; and each access panel names its app.
+func TestAccess_GroupsAreOfferedAndPanelsNamed(t *testing.T) {
+	h, _ := allowHarness(t)
+	root := h.signedIn("root")
+	for _, path := range []string{"/people", "/people/kim"} {
+		page := body(t, h.get(root, portal+path))
+		if !strings.Contains(page, `list="known-groups"`) || !strings.Contains(page, `<datalist id="known-groups"><option value="family"></option></datalist>`) {
+			t.Errorf("%s offers no groups", path)
+		}
+	}
+	if !strings.Contains(accessPanel(t, body(t, h.get(root, portal+"/")), "wiki"), `<span class="set-name">Who can open Wiki</span>`) {
+		t.Error("wiki's panel doesn't name it")
+	}
+}

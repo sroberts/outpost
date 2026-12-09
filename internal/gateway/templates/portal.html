@@ -64,7 +64,7 @@
 {{with .Settings}}{{template "settings" .}}{{end}}
 </details>{{end}}{{end}}
 {{define "settings"}}{{$a := .}}<div class="app-set">
-{{with .Access}}<details class="setting" name="set-{{$a.Name}}" id="set-access-{{$a.Name}}"{{if eq $a.Open "access"}} open{{end}}><summary><span class="set-name">Who can open it</span><span class="count">{{.Words}}</span></summary>
+{{with .Access}}<details class="setting" name="set-{{$a.Name}}" id="set-access-{{$a.Name}}"{{if eq $a.Open "access"}} open{{end}}><summary><span class="set-name">Who can open {{$a.Title}}</span><span class="count">{{.Words}}</span></summary>
 <div class="set-body">
 {{if eq $a.Open "access"}}{{template "flash" $a}}{{end}}
 {{if .Manifest}}<p class="meta">{{.Manifest}}</p>{{end}}
@@ -72,7 +72,7 @@
 <input type="hidden" name="action" value="access-save">
 <input type="hidden" name="app" value="{{$a.Name}}">
 <fieldset class="models">
-<legend class="sr">Who can open {{$a.Title}}</legend>
+<legend class="sr">Everyone, or only some</legend>
 <label class="check"><input type="radio" name="who" value="everyone"{{if .Everyone}} checked{{end}}> Everyone who can sign in</label>
 <label class="check"><input type="radio" name="who" value="some"{{if not .Everyone}} checked{{end}}> Only some people and groups</label>
 </fieldset>

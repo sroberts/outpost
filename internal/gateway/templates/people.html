@@ -43,7 +43,8 @@
 <input id="inv-email" name="email" type="email" value="{{.Form.Email}}" autocomplete="off" spellcheck="false" aria-describedby="inv-email-hint">
 <p class="hint field-hint" id="inv-email-hint">Optional.</p>
 <label for="inv-groups">Groups</label>
-<input id="inv-groups" name="groups" type="text" value="{{.Form.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="inv-groups-hint">
+<input id="inv-groups" name="groups" type="text" value="{{.Form.Groups}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="inv-groups-hint"{{if .KnownGroups}} list="known-groups"{{end}}>
+{{if .KnownGroups}}<datalist id="known-groups">{{range .KnownGroups}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}
 <p class="hint field-hint" id="inv-groups-hint">Optional, separated by commas, such as family. An app shared with a group opens for everyone in it.</p>
 <label class="check"><input type="checkbox" name="admin" value="1"{{if .Form.Admin}} checked{{end}}> Admin: can manage apps, people and settings</label>
 {{if .InviteApps}}<fieldset class="models" aria-describedby="inv-apps-hint">

@@ -198,7 +198,7 @@ Precondition: admin and bob exist (bob has a password, groups `family`, and is s
 
 ## 24. Who can open an app (admin)
 Precondition: admin and bob exist; apps echo, flaky and span; bob has groups `family`. Check at 1280px and 390px.
-1. Catalog, echo's Manage menu. Expected: "Who can open it" reading "everyone", Everyone chosen, bob and the family group offered unticked, the admin not offered; "Admins open every app either way."
+1. Catalog, echo's Manage menu. Expected: "Who can open Echo" reading "everyone", Everyone chosen, bob and the family group offered unticked, the admin not offered; "Admins open every app either way."
 2. Choose "Only some people and groups" with nothing ticked, Save. Expected: refused inline in that panel, "Tick at least one person or group, or choose everyone", with "Only some" still chosen; nothing changed. The ticks are hidden while Everyone is chosen.
 3. Tick "The family group: Bob", Save. Expected: "Saved: only the family group can open Echo, besides admins."; the summary reads "the family group"; "Set here, over the manifest, which lets everyone open it." and "Use the manifest's setting…" appear; the feed records it.
 4. As bob: echo still in the catalog and opens. Untick family and tick nobody but a new user: bob no longer sees echo, and its address gives "No access".
