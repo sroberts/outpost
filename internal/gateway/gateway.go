@@ -167,6 +167,10 @@ type Gateway struct {
 	checks       chan struct{} // slots for concurrent password hashing
 	activity     *activity
 
+	// letOpenMu serialises letOpen's read-modify-write of allow lists, so
+	// two invites at once don't each drop the other's name.
+	letOpenMu sync.Mutex
+
 	// relyingParty checks security keys, as the portal's host.
 	relyingParty *webauthn.WebAuthn
 	// secondFactors are sign-ins waiting for their key; enrolments are keys

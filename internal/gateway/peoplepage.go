@@ -173,6 +173,17 @@ func (g *Gateway) renderPeople(w http.ResponseWriter, r *http.Request, u auth.Us
 				Checked: slices.Contains(v.Form.Apps, rt.Name)})
 		}
 		slices.SortFunc(v.InviteApps, func(a, b inviteApp) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)) })
+		// Two apps of one title would be two boxes nobody can tell apart,
+		// and ticking the wrong one lets them into the wrong app.
+		seen := map[string]int{}
+		for _, a := range v.InviteApps {
+			seen[strings.ToLower(a.Title)]++
+		}
+		for i, a := range v.InviteApps {
+			if seen[strings.ToLower(a.Title)] > 1 {
+				v.InviteApps[i].Title = a.Title + " (" + a.Name + ")"
+			}
+		}
 	}
 	for _, p := range users {
 		row := personRow{
@@ -366,6 +377,12 @@ func (g *Gateway) letOpen(r *http.Request, by auth.User, username string, apps [
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
+	g.letOpenMu.Lock()
+	defer g.letOpenMu.Unlock()
+	// The route table is only as fresh as the last refresh, and an allow
+	// list read from it is written back whole: a change made since, here or
+	// from the CLI, would be undone.
+	g.refreshRoutes(ctx)
 	var done, failed []string
 	for _, name := range apps {
 		rt, ok := g.routes.get(name)

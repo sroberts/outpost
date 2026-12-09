@@ -14,6 +14,7 @@ package exposure
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -205,6 +206,12 @@ func (s *Store) ResetAllow(service string) error {
 		return fmt.Errorf("reset allow setting: %w", err)
 	}
 	return s.reload()
+}
+
+// Forget drops every setting the portal made for service, for when it is
+// removed: one left behind would be laid over the next app given its name.
+func (s *Store) Forget(service string) error {
+	return errors.Join(s.Reset(service), s.ResetMCPFunnel(service), s.ResetAllow(service))
 }
 
 func (s *Store) readMCP() (map[string]bool, error) {

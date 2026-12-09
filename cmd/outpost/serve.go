@@ -373,12 +373,10 @@ func (a *app) cmdServe(args []string) error {
 		},
 		OnForget: func(service string) {
 			grants.forget(service)
-			// The portal's say over its funnel and public paths goes too.
+			// The portal's say over it goes too, who may open it included,
+			// or the next app given its name would inherit it.
 			if exposureStore != nil {
-				if err := exposureStore.Reset(service); err != nil {
-					component("manifest").Error(err.Error())
-				}
-				if err := exposureStore.ResetMCPFunnel(service); err != nil {
+				if err := exposureStore.Forget(service); err != nil {
 					component("manifest").Error(err.Error())
 				}
 			}

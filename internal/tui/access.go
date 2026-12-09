@@ -30,11 +30,13 @@ func accessActions() []action {
 	}
 	return []action{
 		{id: "access", group: "Access", title: "who can open an app", about: "everyone, or only some people and groups; admins open every app either way",
-			fields:  []formField{svcField, optional("allow", "who", "everyone, or usernames and group:<name>, space separated")},
+			// Not optional: like the socket, which wants everyone said, a
+			// field cleared by mistake mustn't open the app to all.
+			fields:  []formField{svcField, text("allow", "who", "everyone, or usernames and group:<name>, space separated")},
 			prefill: selectedAccess, needs: hasAccessOps,
 			confirm: func(v vals) string {
 				who := strings.TrimSpace(v["allow"])
-				if who == "" || who == "everyone" {
+				if isEveryone(who) {
 					return "Let everyone who can sign in open " + v["service"] + "?"
 				}
 				return "Let only " + who + " open " + v["service"] + "? Anyone else is refused; admins aren't."
@@ -43,7 +45,7 @@ func accessActions() []action {
 				x, _ := m.accessOps()
 				who := strings.TrimSpace(v["allow"])
 				return busy(m, "applying", do("access", v["service"], func() (string, error) {
-					if who == "" || who == "everyone" {
+					if isEveryone(who) {
 						return x.AccessEveryone(v["service"])
 					}
 					return x.AccessAllow(v["service"], list(who))
@@ -60,3 +62,7 @@ func accessActions() []action {
 			}, covers: []string{"ipc:AccessReset"}},
 	}
 }
+
+// isEveryone reads "everyone" in the access form, however it's written.
+// Nothing else, a blank included, means it.
+func isEveryone(who string) bool { return strings.EqualFold(strings.TrimSpace(who), "everyone") }

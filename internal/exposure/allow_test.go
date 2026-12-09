@@ -56,3 +56,40 @@ func TestAllow_SetResetAndKept(t *testing.T) {
 		t.Error("ResetAllow took the MCP setting too")
 	}
 }
+
+// Forgetting an app drops every setting the portal made for it, who may
+// open it included, so a new app given its name starts from its manifest.
+func TestForget_DropsEverySetting(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "exposure.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Set("files", true, []string{"/hook"}, "root"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMCPFunnel("files", true, "root"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAllow("files", nil, "root"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAllow("wiki", []string{"jo"}, "root"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Forget("files"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Get("files"); ok {
+		t.Error("its public paths were kept")
+	}
+	if _, ok := s.MCPOverride("files"); ok {
+		t.Error("its MCP setting was kept")
+	}
+	if _, ok := s.AllowOverride("files"); ok {
+		t.Error("who may open it was kept")
+	}
+	if _, ok := s.AllowOverride("wiki"); !ok {
+		t.Error("another app's setting went too")
+	}
+}

@@ -81,6 +81,11 @@ func whyAllowed(u auth.User, rt route, aboutThem bool) string {
 			}
 		}
 	}
+	if group == "" {
+		// Neither their name nor a group of theirs: only an admin, whom
+		// allowed lets in regardless, gets here.
+		return "Every app opens for an admin"
+	}
 	return "Through the " + group + " group"
 }
 
