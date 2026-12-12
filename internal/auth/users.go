@@ -47,6 +47,9 @@ var (
 	ErrBadCredentials = errors.New("wrong username or password")
 	// ErrEmailTaken is a profile change to an email another user has.
 	ErrEmailTaken = errors.New("emails are one per person")
+	// ErrProfileChanged is an EditProfile whose user's name or email was
+	// changed by someone else after the edit was based on them.
+	ErrProfileChanged = errors.New("the name or email changed since it was read")
 )
 
 // lastAdminError explains a refusal that would leave nobody able to manage
@@ -238,6 +241,23 @@ func (s *Store) SetOwnProfile(username, displayName, email string) error {
 	return s.setProfile(username, displayName, email, true)
 }
 
+// ProfileEdit is a change to a user's name and email made from what they
+// were when it was read: WasName and WasEmail. Self is SetOwnProfile's.
+type ProfileEdit struct {
+	WasName, WasEmail string
+	Name, Email       string
+	Self              bool
+}
+
+// EditProfile is SetProfile, or SetOwnProfile when e.Self, made only while
+// the user's name and email are still what the edit was read from; otherwise
+// it returns ErrProfileChanged and changes nothing. A save based on a stale
+// read would otherwise write the old values back over someone else's change,
+// and a form that saw no new email would skip the password it asks for one.
+func (s *Store) EditProfile(username string, e ProfileEdit) error {
+	return s.setProfileIf(username, e.Name, e.Email, e.Self, &e)
+}
+
 // SetDisplayName changes only a user's display name. Their email, and
 // whether they set it themselves, stay as they were: renaming someone isn't
 // vouching for an address nobody looked at.
@@ -258,6 +278,10 @@ func (s *Store) SetDisplayName(username, displayName string) error {
 }
 
 func (s *Store) setProfile(username, displayName, email string, self bool) error {
+	return s.setProfileIf(username, displayName, email, self, nil)
+}
+
+func (s *Store) setProfileIf(username, displayName, email string, self bool, was *ProfileEdit) error {
 	if err := ValidProfile(displayName, email); err != nil {
 		return err
 	}
@@ -270,6 +294,9 @@ func (s *Store) setProfile(username, displayName, email string, self bool) error
 	r, err := s.getUser(tx, username)
 	if err != nil {
 		return err
+	}
+	if was != nil && (r.DisplayName != was.WasName || r.Email != was.WasEmail) {
+		return fmt.Errorf("save %s: %w", username, ErrProfileChanged)
 	}
 	norm := NormEmail(email)
 	emailChanged := norm != NormEmail(r.Email)
