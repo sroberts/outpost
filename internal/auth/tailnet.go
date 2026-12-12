@@ -88,18 +88,23 @@ func (s *Store) UserForTailnetLogin(login string) (User, error) {
 		return User{}, fmt.Errorf("look up tailnet login: %w", err)
 	}
 
-	rows, err := s.db.Query(`SELECT username FROM users WHERE tailnet_login = '' AND email_self = 0 AND lower(trim(email)) = ? LIMIT 2`, login)
+	// Compared in Go, as emailHolder does: SQL's lower() folds only ASCII,
+	// so someone whose login differs from their email only in the case of
+	// an accented letter wouldn't be found.
+	rows, err := s.db.Query(`SELECT username, email FROM users WHERE tailnet_login = '' AND email_self = 0 AND email != ''`)
 	if err != nil {
 		return User{}, fmt.Errorf("look up tailnet login by email: %w", err)
 	}
 	var names []string
 	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
+		var n, email string
+		if err := rows.Scan(&n, &email); err != nil {
 			rows.Close()
 			return User{}, err
 		}
-		names = append(names, n)
+		if NormEmail(email) == login {
+			names = append(names, n)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
