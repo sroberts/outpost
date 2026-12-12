@@ -5,7 +5,7 @@
 <h1>People</h1>
 {{with .People}}<p class="lede">Everyone who can sign in here. Invite someone and they get a link to choose their own password; you never need to know it.</p>
 {{if and .Notice (not .NoticeFor)}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
-{{with .Issued}}<section class="panel issued" aria-labelledby="issued-title" id="issued">
+{{with .Issued}}<section class="panel issued" aria-labelledby="issued-title" id="issued"{{with .Held}} data-held="{{.}}"{{end}}>
 <h2 id="issued-title">{{if .Reset}}Reset link for {{.Name}}{{else}}Invite link for {{.Name}}{{end}}</h2>
 {{if .Emailed}}<p class="notice" role="status">Emailed to {{.Emailed}}. Good for one use; it {{.Expires}}. If it doesn't arrive, send them the link below another way.</p>
 {{else}}{{if .MailError}}<p class="error" role="alert">It couldn't be emailed: {{.MailError}}</p>
@@ -14,7 +14,7 @@
 {{if .Apps}}<p class="notice" role="status">{{.Name}} can open {{.Apps}}{{if .AlsoOpen}}, and every app open to everyone here{{end}}.</p>
 {{else if .AlsoOpen}}<p class="notice" role="status">{{.Name}} can open every app open to everyone here.</p>{{end}}
 {{if .AccessError}}<p class="error" role="alert">{{.AccessError}}</p>{{end}}
-<p class="required">It won't be shown again, and reloading this page makes a new link, so this one would stop working.</p>
+<p class="required">{{if .Held}}It's shown here for 5 minutes, then not again.<noscript> Reloading this page makes a new link, so this one would stop working.</noscript>{{else}}It won't be shown again, and reloading this page makes a new link, so this one would stop working.{{end}}</p>
 <label for="issued-message">Message to send</label>
 <textarea id="issued-message" class="copyable" rows="8" readonly>{{.Message}}</textarea>
 <button type="button" class="pill" data-share="issued-message" hidden><span>Send…</span></button>
