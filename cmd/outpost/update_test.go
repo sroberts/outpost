@@ -271,6 +271,14 @@ func fakeservice(t *testing.T) string {
 // minus the tailnet and the gateway. home must be short enough for a socket.
 func runDaemon(t *testing.T, home string) *ipc.Client {
 	t.Helper()
+	c, stop := launchDaemon(t, home)
+	t.Cleanup(stop)
+	return c
+}
+
+// launchDaemon is runDaemon, leaving the stopping to the caller.
+func launchDaemon(t *testing.T, home string) (*ipc.Client, func()) {
+	t.Helper()
 	store, err := state.Open(filepath.Join(home, "state.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -296,45 +304,75 @@ func runDaemon(t *testing.T, home string) *ipc.Client {
 	loopDone, serveDone := make(chan struct{}), make(chan struct{})
 	go func() { defer close(loopDone); _ = sup.Run(ctx) }()
 	go func() { defer close(serveDone); _ = srv.Serve(ctx) }()
-	t.Cleanup(func() {
+	stop := func() {
 		_ = sup.Shutdown(context.Background())
 		cancel()
 		srv.Close()
 		<-serveDone
 		<-loopDone
 		store.Close()
-	})
-	return ipc.NewClient(filepath.Join(home, "outpost.sock"))
+	}
+	return ipc.NewClient(filepath.Join(home, "outpost.sock")), stop
 }
 
 // daemonHome is an Outpost home with svc installed at v1.0.0 from
 // fakeservice, running under a daemon, and healthy.
+//
+// svc's port is free when freePort picks it, but under a busy parallel
+// suite something else can take it before svc binds it; svc then exits
+// and backs off, never listening (#224). So a home whose svc doesn't come
+// up is stopped and the whole thing tried again on another port.
 func daemonHome(t *testing.T) (string, *ipc.Client, []byte) {
 	t.Helper()
-	home, err := os.MkdirTemp("", "op")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(home) })
 	original, err := os.ReadFile(fakeservice(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	declareInstalled(t, home, "svc", original, freePort(t), "v1.0.0")
-
 	prev := updatePoll
 	updatePoll = 50 * time.Millisecond
 	t.Cleanup(func() { updatePoll = prev })
 
-	c := runDaemon(t, home)
-	svc, err := manifest.Load(filepath.Join(home, "services", "svc.toml"))
+	const tries = 3
+	var why []string
+	for try := 1; try <= tries; try++ {
+		home, err := os.MkdirTemp("", "op")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := freePort(t)
+		declareInstalled(t, home, "svc", original, port, "v1.0.0")
+		c, stop := launchDaemon(t, home)
+		svc, err := manifest.Load(filepath.Join(home, "services", "svc.toml"))
+		if err != nil {
+			stop()
+			_ = os.RemoveAll(home) // a temp dir; the failure is what matters
+			t.Fatal(err)
+		}
+		_, err = waitHealthy(c, svc, "", 10*time.Second)
+		if err == nil {
+			t.Cleanup(func() { stop(); _ = os.RemoveAll(home) }) // a temp dir
+			return home, c, original
+		}
+		why = append(why, fmt.Sprintf("try %d, port %d: %v; svc's log ends:\n%s", try, port, err, logTail(home, "svc")))
+		stop()
+		_ = os.RemoveAll(home) // a temp dir; this try is being abandoned
+	}
+	t.Fatalf("svc never came up in %d tries:\n%s", tries, strings.Join(why, "\n"))
+	return "", nil, nil
+}
+
+// logTail is the last few lines of a service's log in home, for a failure
+// message, or why there are none.
+func logTail(home, name string) string {
+	b, err := os.ReadFile(filepath.Join(home, "logs", name+".log"))
 	if err != nil {
-		t.Fatal(err)
+		return "(" + err.Error() + ")"
 	}
-	if _, err := waitHealthy(c, svc, "", 10*time.Second); err != nil {
-		t.Fatalf("svc never came up: %v", err)
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(lines) > 5 {
+		lines = lines[len(lines)-5:]
 	}
-	return home, c, original
+	return strings.Join(lines, "\n")
 }
 
 // The whole point: a new release replaces the old one and is running and
