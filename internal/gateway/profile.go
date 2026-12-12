@@ -127,12 +127,25 @@ func (g *Gateway) saveDetails(w http.ResponseWriter, r *http.Request, u auth.Use
 	}
 	// An admin's own email counts as confirmed: they'd only have to save
 	// it again on the People page, where SetProfile vouches for it anyway.
-	save := g.auth.SetOwnProfile
-	if u.Admin {
-		save = g.auth.SetProfile
-	}
-	err := save(u.Username, name, email)
+	// Saved only over what this request read: an admin's change made since
+	// would otherwise be written back over, and the password check above
+	// was decided against it.
+	err := g.auth.EditProfile(u.Username, auth.ProfileEdit{
+		WasName: u.DisplayName, WasEmail: u.Email, Name: name, Email: email, Self: !u.Admin,
+	})
 	switch {
+	case errors.Is(err, auth.ErrProfileChanged):
+		cur, gerr := g.auth.GetUser(u.Username)
+		if gerr != nil {
+			g.lg("err", gerr).Errorf("gateway: save details for %s: %v", u.Username, gerr)
+			fail(http.StatusInternalServerError, "Something went wrong. Try again.", false)
+			return
+		}
+		d := g.accountData(r, cur)
+		d.Profile = &profileView{Name: cur.DisplayName, Email: cur.Email,
+			Error: "Your details were changed while you were saving. Here they are now; make your change again."}
+		g.render(w, r, http.StatusConflict, "account", d)
+		return
 	case errors.Is(err, auth.ErrEmailTaken):
 		// Not who has it: this page isn't an admin's, and that would say
 		// which of the people here uses which address.
