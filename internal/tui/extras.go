@@ -409,6 +409,10 @@ func (m Model) usersPane() string {
 
 	rows := [][]string{{"NAME", "ROLE", "GROUPS", "STATUS", "LAST SIGN-IN", "SESSIONS"}}
 	keys := ipc.AnyKeys(m.users)
+	emails := ipc.AnyEmail(m.users)
+	if emails {
+		rows[0] = append(rows[0], "EMAIL")
+	}
 	if keys {
 		rows[0] = append(rows[0], "KEYS")
 	}
@@ -433,6 +437,9 @@ func (m Model) usersPane() string {
 			groups = "-"
 		}
 		row := []string{u.Username, role, groups, status, last, fmt.Sprintf("%d", u.Sessions)}
+		if emails {
+			row = append(row, u.EmailWords())
+		}
 		if keys {
 			row = append(row, u.KeyWords())
 		}

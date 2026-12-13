@@ -1,8 +1,22 @@
 // Plain details elements work without any of this. With it, a confirmation
 // gets a real Cancel, Escape closes the innermost menu showing and hands focus
-// back to what opened it, and a reload lands on the note it was sent to.
+// back to what opened it, a reload lands on the note it was sent to, and a
+// usage panel open when poll.js reloaded is open again.
 (function () {
   "use strict";
+  // Usage panels poll.js's reload closed, opened again: the page refreshed
+  // its figures, and the admin was reading them. Once, on the same page.
+  try {
+    var reopen = JSON.parse(sessionStorage.getItem("outpost-reopen") || "null");
+    sessionStorage.removeItem("outpost-reopen");
+    if (reopen && reopen.path === location.pathname) {
+      reopen.ids.forEach(function (id) {
+        var li = document.getElementById(id);
+        var d = li && li.querySelector("details.stats");
+        if (d) d.open = true;
+      });
+    }
+  } catch (e) { /* nothing kept, or storage refused: the panels stay shut */ }
   function close(d) {
     d.open = false;
     d.querySelector("summary").focus();
