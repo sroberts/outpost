@@ -1,0 +1,30 @@
+# Outpost
+
+> Run your own apps from one binary, behind one login.
+
+Outpost is a Go daemon for a home server or small box, on macOS or Linux. You
+declare each app as a TOML manifest in `~/.outpost/services/`, and one static
+binary (the daemon, CLI, terminal dashboard and login gateway) keeps them
+running, backs them up, installs and updates them from GitHub releases with
+rollback, and can give each its own Tailscale address behind one sign-in. Apps
+run as plain processes, not containers. It is pre-1.0 and MIT licensed.
+
+## Start here
+
+- [README](https://github.com/sroberts/outpost/blob/main/README.md): install, quick start, and the full reference
+- [Quick start](https://github.com/sroberts/outpost/blob/main/README.md#quick-start)
+- [Releases](https://github.com/sroberts/outpost/releases): static binaries for darwin and linux, arm64 and amd64, with SHA256SUMS
+
+## Reference
+
+- [Manifest schema](https://github.com/sroberts/outpost/blob/main/README.md#manifest-schema)
+- [CLI](https://github.com/sroberts/outpost/blob/main/README.md#cli)
+- [The login gateway](https://github.com/sroberts/outpost/blob/main/README.md#the-login-gateway)
+- [Event bus](https://github.com/sroberts/outpost/blob/main/README.md#event-bus)
+- [What Outpost trusts](https://github.com/sroberts/outpost/blob/main/README.md#what-outpost-trusts)
+
+## Building an app for Outpost
+
+- [Service contract](https://github.com/sroberts/outpost/blob/main/outpost-service-spec.md): what a managed app must do; a running Outpost also serves it at `/.well-known/outpost-service-spec.md`
+- [Building a new app with a coding agent](https://github.com/sroberts/outpost/blob/main/docs/new-app-with-an-agent.md)
+- [Outpost-ready apps](https://github.com/sroberts/outpost/blob/main/README.md#outpost-ready-projects)
