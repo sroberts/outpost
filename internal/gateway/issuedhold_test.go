@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sroberts/outpost/internal/auth"
 )
 
 var heldAttr = regexp.MustCompile(`data-held="([^"]+)"`)
@@ -65,5 +67,54 @@ func TestPeople_NewerLinkEndsTheHeldOne(t *testing.T) {
 	}
 	if page := body(t, h.get(admin, portal+html.UnescapeString(first[1]))); strings.Contains(page, `id="issued-url"`) {
 		t.Error("a link a newer one replaced is still shown")
+	}
+}
+
+// The page fetched again from the held URL says what a reload does there,
+// not the warning meant for the answer to a post.
+func TestPeople_HeldPageDoesNotWarnAboutReposting(t *testing.T) {
+	h, admin, _ := personSetup(t)
+	m := heldAttr.FindStringSubmatch(body(t, h.post(admin, portal+"/people", portal, url.Values{"action": {"reset"}, "username": {"jo"}})))
+	if m == nil {
+		t.Fatal("no held URL")
+	}
+	page := body(t, h.get(admin, portal+html.UnescapeString(m[1])))
+	if !heldAttr.MatchString(page) || strings.Contains(page, "It won't be shown again") {
+		t.Errorf("the held page lost its held URL or warns about reposting:\n%s", page)
+	}
+}
+
+// A held link isn't shown once it can't be used: its person removed, or
+// their invite accepted.
+func TestPeople_HeldLinkGoesWhenItCantBeUsed(t *testing.T) {
+	h, admin, _ := personSetup(t)
+	h.addUser(auth.User{Username: "sam"})
+	invite := func(name string) string {
+		t.Helper()
+		m := heldAttr.FindStringSubmatch(body(t, h.post(admin, portal+"/people", portal, url.Values{"action": {"invite"}, "display_name": {name}})))
+		if m == nil {
+			t.Fatalf("no held URL for %s", name)
+		}
+		return html.UnescapeString(m[1])
+	}
+	shown := func(held string) bool { return strings.Contains(body(t, h.get(admin, portal+held)), `id="issued-url"`) }
+
+	removed := invite("Kim Lee")
+	if !shown(removed) {
+		t.Fatal("a held invite isn't shown at all")
+	}
+	if err := h.store.RemoveUser("kim.lee"); err != nil {
+		t.Fatal(err)
+	}
+	if shown(removed) {
+		t.Error("an invite for someone removed is still shown")
+	}
+
+	accepted := invite("Ash Ray")
+	if err := h.store.SetPassword("ash.ray", "a perfectly good password"); err != nil {
+		t.Fatal(err)
+	}
+	if shown(accepted) {
+		t.Error("an invite already accepted is still shown")
 	}
 }
