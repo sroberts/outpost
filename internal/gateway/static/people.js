@@ -4,6 +4,14 @@
 // without the API it needs, shows only what works by hand.
 (function () {
   "use strict";
+  // A link just made is the answer to a post, so a reload would post again,
+  // making a new link and ending this one. The server holds it for a few
+  // minutes under a URL of its own; with that in the address bar, a reload
+  // fetches the same link instead.
+  var held = document.querySelector("[data-held]");
+  if (held && window.history && history.replaceState) {
+    history.replaceState(null, "", held.dataset.held);
+  }
   // Typing a long password twice, unseen, on a phone is where a new person
   // gets stuck; this shows both fields while it's ticked.
   document.querySelectorAll("label[data-reveal]").forEach(function (l) {

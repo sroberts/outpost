@@ -110,6 +110,8 @@ type issuedView struct {
 	// couldn't be, when the admin asked for it to be.
 	Emailed   string
 	MailError string
+	// Held is the URL that shows this again for a few minutes, or "".
+	Held string
 }
 
 func (g *Gateway) peopleUser(w http.ResponseWriter, r *http.Request) (auth.User, bool) {
@@ -123,6 +125,11 @@ func (g *Gateway) peoplePage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := peopleView{}
 	v.NoticeFor, v.Notice = g.peopleNotice(r)
+	if handle := r.URL.Query().Get("issued"); handle != "" {
+		if v.Issued = g.heldIssuedFor(r, u, handle); v.Issued == nil {
+			v.NoticeFor, v.Notice = "", "That link isn't shown here any more. If it wasn't sent, make a new one from their row."
+		}
+	}
 	g.renderPeople(w, r, u, http.StatusOK, v)
 }
 
@@ -287,14 +294,14 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			iv.Apps, iv.AccessError = g.letOpen(r, u, p, form.Apps, via)
 			iv.AlsoOpen = slices.ContainsFunc(g.routes.all(), func(rt route) bool { return len(rt.Allow) == 0 && !rt.Hidden })
 		}
-		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: iv})
+		g.showIssued(w, r, u, iv)
 	case "resend":
 		p, link, err := g.invitePerson(Invite{Username: target}, u.Username, via)
 		if err != nil {
 			rowFail(err)
 			return
 		}
-		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.mailIssued(r, u, p, link, false, f.Get("send") != "", via)})
+		g.showIssued(w, r, u, g.mailIssued(r, u, p, link, false, f.Get("send") != "", via))
 	case "reset":
 		link, err := g.resetLink(target, u.Username, via)
 		if err != nil {
@@ -306,7 +313,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 			rowFail(err)
 			return
 		}
-		g.renderPeople(w, r, u, http.StatusOK, peopleView{Issued: g.mailIssued(r, u, p, link, true, f.Get("send") != "", via)})
+		g.showIssued(w, r, u, g.mailIssued(r, u, p, link, true, f.Get("send") != "", via))
 	case "edit":
 		name, email := f.Get("display_name"), f.Get("email")
 		p, err := g.editPerson(target, &name, &email, u.Username, via)
@@ -352,8 +359,8 @@ func (g *Gateway) issued(p auth.User, link IssuedLink, reset bool) *issuedView {
 
 // mailIssued is issued, having emailed the link to p first when the admin
 // asked. A link that couldn't be sent is still shown, with why, so the
-// admin can send it another way: it's already made, and can't be shown
-// again.
+// admin can send it another way: it's already made, and is shown only for
+// a few minutes (issuedHoldFor).
 func (g *Gateway) mailIssued(r *http.Request, by, p auth.User, link IssuedLink, reset, send bool, via string) *issuedView {
 	iv := g.issued(p, link, reset)
 	if !send {

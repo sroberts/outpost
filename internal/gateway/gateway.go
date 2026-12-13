@@ -165,6 +165,7 @@ type Gateway struct {
 	proxy        *httputil.ReverseProxy
 	pages        pages
 	checks       chan struct{} // slots for concurrent password hashing
+	issuedHold   issuedHold    // People page links just made; see issuedhold.go
 	activity     *activity
 
 	// letOpenMu serialises letOpen's read-modify-write of allow lists, so
