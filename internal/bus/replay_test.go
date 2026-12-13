@@ -14,7 +14,7 @@ import (
 func TestSecurity_AppCannotForgeAReplay(t *testing.T) {
 	ctx := context.Background()
 	b := openTestBus(t)
-	if err := b.SyncApps(ctx, []AppDecl{{Name: "domestique"}}); err != nil {
+	if err := b.SyncApps(ctx, []AppDecl{{Name: "domestique", Publishes: []string{"workout.moved"}}}); err != nil {
 		t.Fatal(err)
 	}
 	js, err := jetstream.New(connectApp(t, b, "domestique"))
