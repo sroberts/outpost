@@ -17,6 +17,5 @@ Report it privately through [GitHub's private vulnerability reporting](https://g
 
 Include what you found, how to reproduce it, and the impact you expect: for
 example, which of the gateway, the control socket, the tailnet nodes or a
-manifest it involves, and whether it needs local access. You can expect an
-acknowledgement within TODO(maintainer): a response time, such as 7 days, and
-updates until it's fixed and disclosed.
+manifest it involves, and whether it needs local access. You'll get an
+acknowledgement, and updates until it's fixed and disclosed.
