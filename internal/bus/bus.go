@@ -98,6 +98,7 @@ type Options struct {
 type appState struct {
 	pubKey     string
 	credsPath  string
+	publishes  []string // relative to outpost.<app>., as declared
 	subscribes []string
 	rev        string
 	// ready is whether every declared subscription's consumer was made. The
@@ -311,38 +312,47 @@ func (s *Service) remintFromDisk(ctx context.Context, declared func(string) bool
 			_ = os.Remove(filepath.Join(s.credsDir, e.Name())) // best effort; invalid already
 			continue
 		}
-		subs, err := credsSubscribes(filepath.Join(s.credsDir, e.Name()))
+		pubs, subs, err := credsGrant(filepath.Join(s.credsDir, e.Name()), app)
 		if err != nil {
 			s.logf("bus: read old creds for %s: %v", app, err)
 			continue
 		}
-		if err := s.ensureAppLocked(ctx, app, subs); err != nil {
+		if err := s.ensureAppLocked(ctx, app, pubs, subs); err != nil {
 			s.logf("bus: remint creds for %s: %v", app, err)
 		}
 	}
 }
 
-// credsSubscribes is the declared subscriptions a .creds file was minted for.
-func credsSubscribes(path string) ([]string, error) {
+// credsGrant is what a .creds file for app was minted to publish, relative
+// to outpost.<app>., and the subscriptions it was minted for. Creds from
+// before publishes were enforced allow outpost.<app>.>, which names no
+// subject, so they come back with none: the next apply restores the rest.
+func credsGrant(path, app string) (publishes, subscribes []string, err error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	token, err := jwt.ParseDecoratedJWT(data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	claims, err := jwt.DecodeUserClaims(token)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var subs []string
 	for _, sub := range claims.Sub.Allow {
 		if sub != "_INBOX.>" && ValidatePattern(sub) == nil {
-			subs = append(subs, sub)
+			subscribes = append(subscribes, sub)
 		}
 	}
-	return subs, nil
+	prefix := "outpost." + app + "."
+	for _, pub := range claims.Pub.Allow {
+		rel, ok := strings.CutPrefix(pub, prefix)
+		if ok && rel != NotificationEvent && !strings.ContainsAny(rel, "*>") {
+			publishes = append(publishes, rel)
+		}
+	}
+	return publishes, subscribes, nil
 }
 
 func (s *Service) ensureStreams(ctx context.Context) error {
@@ -452,7 +462,7 @@ func (s *Service) SyncApps(ctx context.Context, decls []AppDecl) error {
 			continue
 		}
 		active[d.Name] = true
-		if err := s.ensureAppLocked(ctx, d.Name, d.Subscribes); err != nil {
+		if err := s.ensureAppLocked(ctx, d.Name, d.Publishes, d.Subscribes); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -496,7 +506,12 @@ func (s *Service) EnsureApp(ctx context.Context, app string, subscribes []string
 	if s.closed {
 		return "", "", errors.New("bus: service is closed")
 	}
-	if err := s.ensureAppLocked(ctx, app, subscribes); err != nil {
+	// What it may publish stays as its last declaration said.
+	var pubs []string
+	if st := s.apps[app]; st != nil {
+		pubs = st.publishes
+	}
+	if err := s.ensureAppLocked(ctx, app, pubs, subscribes); err != nil {
 		return "", "", err
 	}
 	st := s.apps[app]
@@ -518,13 +533,13 @@ func (s *Service) Resolve(service string) (map[string]string, string) {
 	}
 	st, ok := s.apps[service]
 	if !ok || !st.ready {
-		var subs []string
+		var pubs, subs []string
 		if ok {
-			subs = st.subscribes
+			pubs, subs = st.publishes, st.subscribes
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := s.ensureAppLocked(ctx, service, subs); err != nil {
+		if err := s.ensureAppLocked(ctx, service, pubs, subs); err != nil {
 			s.logf("bus: provision creds for %s: %v", service, err)
 		}
 		// Creds it still holds work even if a consumer didn't come up.
@@ -560,12 +575,14 @@ func (s *Service) EnsureInternalConsumer(ctx context.Context, owner, consumerNam
 	})
 }
 
-func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []string) error {
+func (s *Service) ensureAppLocked(ctx context.Context, app string, publishes, subscribes []string) error {
 	if err := ValidateAppName(app); err != nil {
 		return err
 	}
 	sorted := append([]string(nil), subscribes...)
 	sort.Strings(sorted)
+	pubs := append([]string(nil), publishes...)
+	sort.Strings(pubs)
 	if err := s.checkConsumersFreeLocked(ctx, app, sorted); err != nil {
 		// A clash means what it held before is no longer what its manifest
 		// says. A lookup that failed says nothing about the app, so it keeps
@@ -580,7 +597,7 @@ func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []
 		}
 		return err
 	}
-	rev := permRevision(s.url, app, sorted)
+	rev := permRevision(s.url, app, pubs, sorted)
 	credsPath := filepath.Join(s.credsDir, app+".creds")
 
 	prev := s.apps[app]
@@ -600,14 +617,14 @@ func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []
 			}
 			s.accounts[app] = acct
 		}
-		acct.claims.Imports = appImports(s.auth.acctPub, app, sorted)
+		acct.claims.Imports = appImports(s.auth.acctPub, app, pubs, sorted)
 		if prev != nil && prev.pubKey != "" {
 			acct.claims.RevokeAt(prev.pubKey, time.Now().UTC())
 		}
 		if err := s.publishAccountLocked(acct); err != nil {
 			return fmt.Errorf("update account for %s: %w", app, err)
 		}
-		pub, creds, err := mintAppCreds(acct, app, sorted)
+		pub, creds, err := mintAppCreds(acct, app, pubs, sorted)
 		if err != nil {
 			return err
 		}
@@ -617,6 +634,7 @@ func (s *Service) ensureAppLocked(ctx context.Context, app string, subscribes []
 		s.apps[app] = &appState{
 			pubKey:     pub,
 			credsPath:  credsPath,
+			publishes:  pubs,
 			subscribes: sorted,
 			rev:        rev,
 		}

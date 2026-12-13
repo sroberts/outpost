@@ -1165,9 +1165,12 @@ OUTPOST_BUS_CREDS=~/.outpost/bus/creds/<app>.creds
 OUTPOST_APP=<app>
 ```
 
-Each app's `.creds` file lets it publish only under `outpost.<app>.>` and
-consume only from the subjects declared under `[bus]` in its manifest;
-undeclared subscriptions and dynamic consumers are rejected by the broker.
+Each app's `.creds` file lets it publish only the events declared under
+`[bus] publishes` in its manifest, plus `outpost.<app>.notification.created`
+for push notifications, and consume only from the subjects declared under
+`[bus] subscribes`; undeclared publishes, undeclared subscriptions and
+dynamic consumers are rejected by the broker. An app with no `[bus]` can send
+notifications and nothing else.
 New credentials are minted when the daemon restarts and when an app's `[bus]`
 changes, and the app is restarted to pick them up. An app's name has to be
 letters, digits, `-` or `_` (and not `dlq`) for it to get the bus.

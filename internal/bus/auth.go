@@ -258,13 +258,40 @@ func newAppAccount(app string) (*appAccount, error) {
 	return &appAccount{kp: kp, pub: pub, claims: claims}, nil
 }
 
+// NotificationEvent is what an app publishes, under its own prefix, to send
+// a push notification (spec §bus, notifications). Every app may, declared
+// or not: the notification service is Outpost's, not another app's.
+const NotificationEvent = "notification.created"
+
+// PublishSubjects is the full subjects app may publish: each of its
+// declared publishes, relative to outpost.<app>., and NotificationEvent.
+// Nothing else, so a subscriber can read from an app's manifest everything
+// it can emit, and a compromised app can't send an event it never
+// declared (#215).
+func PublishSubjects(app string, publishes []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range append(append([]string(nil), publishes...), NotificationEvent) {
+		subj := "outpost." + app + "." + p
+		if !seen[subj] {
+			seen[subj] = true
+			out = append(out, subj)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // appImports is everything app's account may reach in the Outpost account:
-// publishing under its own prefix, the declared subjects live, and its own
-// durable consumers. Nothing else in the Outpost account is visible to it.
-func appImports(outpostPub, app string, subscribes []string) jwt.Imports {
+// publishing its declared subjects, the subjects it subscribes to live, and
+// its own durable consumers. Nothing else in the Outpost account is visible
+// to it.
+func appImports(outpostPub, app string, publishes, subscribes []string) jwt.Imports {
 	imps := jwt.Imports{
-		{Name: "publish", Subject: jwt.Subject("outpost." + app + ".>"), Account: outpostPub, Type: jwt.Service},
 		{Name: "js-info", Subject: "$JS.API.INFO", Account: outpostPub, Type: jwt.Service},
+	}
+	for _, subj := range PublishSubjects(app, publishes) {
+		imps = append(imps, &jwt.Import{Name: "publish " + subj, Subject: jwt.Subject(subj), Account: outpostPub, Type: jwt.Service})
 	}
 	for _, sub := range subscribes {
 		cname := ConsumerName(app, sub)
@@ -279,10 +306,11 @@ func appImports(outpostPub, app string, subscribes []string) jwt.Imports {
 }
 
 // mintAppCreds mints a fresh NKey user, signed by app's own account, granting
-// permission to publish under outpost.<app>.> and consume strictly from its
-// declared subscriptions and durable consumers. The account's imports are
-// the real boundary; these permissions say the same again at the user.
-func mintAppCreds(acct *appAccount, app string, subscribes []string) (pubKey string, creds []byte, err error) {
+// permission to publish its declared subjects (PublishSubjects) and consume
+// strictly from its declared subscriptions and durable consumers. The
+// account's imports are the real boundary; these permissions say the same
+// again at the user.
+func mintAppCreds(acct *appAccount, app string, publishes, subscribes []string) (pubKey string, creds []byte, err error) {
 	kp, err := nkeys.CreateUser()
 	if err != nil {
 		return "", nil, err
@@ -299,9 +327,11 @@ func mintAppCreds(acct *appAccount, app string, subscribes []string) (pubKey str
 	claims := jwt.NewUserClaims(pub)
 	claims.Name = "app-" + app
 
-	// Publish permissions: only under outpost.<app>.>, plus the JetStream API
-	// endpoints needed to pull and ack its own consumers.
-	claims.Pub.Allow.Add("outpost." + app + ".>")
+	// Publish permissions: only its declared subjects, plus the JetStream
+	// API endpoints needed to pull and ack its own consumers.
+	for _, subj := range PublishSubjects(app, publishes) {
+		claims.Pub.Allow.Add(subj)
+	}
 	claims.Pub.Allow.Add("$JS.API.INFO")
 
 	// Subscribe permissions: _INBOX.> for request-reply & pull deliveries, plus
@@ -334,8 +364,9 @@ func mintAppCreds(acct *appAccount, app string, subscribes []string) (pubKey str
 	return pub, formatted, nil
 }
 
-// permRevision computes a stable hash of an app's bus URL and sorted subscriptions.
-func permRevision(url, app string, subscribes []string) string {
+// permRevision computes a stable hash of an app's bus URL and what it may
+// publish and subscribe to, so changing either mints new credentials.
+func permRevision(url, app string, publishes, subscribes []string) string {
 	sorted := append([]string(nil), subscribes...)
 	sort.Strings(sorted)
 	h := sha256.New()
@@ -343,6 +374,13 @@ func permRevision(url, app string, subscribes []string) string {
 	h.Write([]byte{0})
 	h.Write([]byte(app))
 	for _, s := range sorted {
+		h.Write([]byte{0})
+		h.Write([]byte(s))
+	}
+	// Publishes after a separator no subject can hold, so moving a subject
+	// from one list to the other changes the hash.
+	h.Write([]byte{0, 1})
+	for _, s := range PublishSubjects(app, publishes) {
 		h.Write([]byte{0})
 		h.Write([]byte(s))
 	}

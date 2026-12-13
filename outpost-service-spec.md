@@ -1769,8 +1769,11 @@ subscribes = [
 
 Outpost validates these declarations on `outpost apply`, provisions one durable
 pull consumer per subscription on stream `OUTPOST`, and mints a NATS
-credentials file granting exactly those rights. Undeclared subscriptions and
-dynamic consumers are rejected by the broker.
+credentials file granting exactly those rights. Undeclared publishes,
+undeclared subscriptions and dynamic consumers are rejected by the broker: an
+app publishes only the events it lists, plus `notification.created` (see §4),
+which every app may send without declaring it. Changing either list mints new
+credentials, and the app is restarted to pick them up.
 
 ### 2. Get connection details
 
@@ -1905,8 +1908,8 @@ the apps that already handled it from handling it twice.
 2. **Filter on `outpostuser`:** users are not isolated at the subject level; never act on another user's objects.
 3. **Ack only after the side effect commits:** crash or error before committing must result in redelivery.
 4. **Ignore unknown versions:** never crash on a `.v2` or unrecognized `type`.
-5. **Publish only under your own prefix:** Outpost enforces `outpost.<app>.>` in NATS credentials. To get the bus at all, an app's name must be letters, digits, `-` or `_` (and not `dlq`), since it becomes a subject token.
-6. **Trust the subject, not the envelope, for who published:** Outpost enforces only the `<app>` token of the subject. `source`, `type` and `outpostuser` are what the publisher wrote, and an admin's test events (`outpost bus publish`, the Event bus page) can be published on any app's subject. Act on `outpostuser` only as far as you trust the app the subject names to say who it was for.
+5. **Publish only what you declare:** Outpost's NATS credentials let an app publish exactly the subjects in its `[bus] publishes`, under `outpost.<app>.`, and `outpost.<app>.notification.created`; anything else is refused. A subscriber can read from an app's manifest every event it can emit. To get the bus at all, an app's name must be letters, digits, `-` or `_` (and not `dlq`), since it becomes a subject token.
+6. **Trust the subject, not the envelope, for who published:** Outpost enforces the subject, which names the publishing app and an event it declared. `source`, `type` and `outpostuser` are what the publisher wrote, and an admin's test events (`outpost bus publish`, the Event bus page) can be published on any app's subject. Act on `outpostuser` only as far as you trust the app the subject names to say who it was for.
 7. **Re-read the credentials file on reconnect:** Outpost mints new credentials when the daemon restarts and when your `[bus]` table changes; the old ones stop working. `nats.UserCredentials(path)` already reads the file each time it connects.
 
 ### 7. Testing
