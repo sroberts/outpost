@@ -212,16 +212,20 @@ type LinkInfo struct {
 // UserInfo is a user as the CLI sees one. It has no hash fields, so nothing
 // secret can leave the daemon by this route.
 type UserInfo struct {
-	Username    string    `json:"username"`
-	DisplayName string    `json:"display_name,omitempty"`
-	Email       string    `json:"email,omitempty"`
-	Admin       bool      `json:"admin,omitempty"`
-	Disabled    bool      `json:"disabled,omitempty"`
-	Groups      []string  `json:"groups,omitempty"`
-	HasPassword bool      `json:"has_password"`
-	CreatedAt   time.Time `json:"created_at"`
-	LastLoginAt time.Time `json:"last_login_at"`
-	Sessions    int       `json:"sessions"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name,omitempty"`
+	Email       string `json:"email,omitempty"`
+	// EmailSelfSet is set when they chose Email themselves and no admin has
+	// saved it since: until then it isn't matched to a tailnet login or
+	// sent to apps.
+	EmailSelfSet bool      `json:"email_self_set,omitempty"`
+	Admin        bool      `json:"admin,omitempty"`
+	Disabled     bool      `json:"disabled,omitempty"`
+	Groups       []string  `json:"groups,omitempty"`
+	HasPassword  bool      `json:"has_password"`
+	CreatedAt    time.Time `json:"created_at"`
+	LastLoginAt  time.Time `json:"last_login_at"`
+	Sessions     int       `json:"sessions"`
 	// TailnetLogin is the Tailscale login linked to the user, if any.
 	TailnetLogin string `json:"tailnet_login,omitempty"`
 	// SecurityKeys is how many security keys they have enrolled.
@@ -265,9 +269,32 @@ func AnyKeys(users []UserInfo) bool {
 	return false
 }
 
+// AnyEmail reports whether anyone in users has an email, so a table can
+// leave its email column out until someone does.
+func AnyEmail(users []UserInfo) bool {
+	for _, u := range users {
+		if u.Email != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// EmailWords is u's email for a table, marked as the People page marks it
+// when they set it themselves; "-" if they have none.
+func (u UserInfo) EmailWords() string {
+	switch {
+	case u.Email == "":
+		return "-"
+	case u.EmailSelfSet:
+		return u.Email + " (set by them)"
+	}
+	return u.Email
+}
+
 func userInfo(u auth.User, everyone bool) UserInfo {
 	return UserInfo{
-		Username: u.Username, DisplayName: u.DisplayName, Email: u.Email,
+		Username: u.Username, DisplayName: u.DisplayName, Email: u.Email, EmailSelfSet: u.EmailSelfSet,
 		Admin: u.Admin, Disabled: u.Disabled, Groups: u.Groups, HasPassword: u.HasPassword,
 		CreatedAt: u.CreatedAt, LastLoginAt: u.LastLoginAt, Sessions: u.Sessions,
 		TailnetLogin: u.TailnetLogin,

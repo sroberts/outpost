@@ -356,7 +356,12 @@ func writeUserTable(w io.Writer, users []ipc.UserInfo) error {
 	// The keys column only once anyone has a key or must have one, so a
 	// setup that doesn't use them keeps the table it had.
 	keys := ipc.AnyKeys(users)
+	// Likewise the email column, only once anyone has one.
+	emails := ipc.AnyEmail(users)
 	header := "NAME\tADMIN\tGROUPS\tSTATUS\tLAST LOGIN\tSESSIONS"
+	if emails {
+		header += "\tEMAIL"
+	}
 	if keys {
 		header += "\tSECURITY KEYS"
 	}
@@ -383,6 +388,9 @@ func writeUserTable(w io.Writer, users []ipc.UserInfo) error {
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d",
 			u.Username, orDash(admin), orDash(strings.Join(u.Groups, ",")), status, last, u.Sessions)
+		if emails {
+			fmt.Fprintf(tw, "\t%s", u.EmailWords())
+		}
 		if keys {
 			fmt.Fprintf(tw, "\t%s", u.KeyWords())
 		}

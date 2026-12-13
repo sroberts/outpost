@@ -518,7 +518,7 @@ outpost user edit <name> [--display-name N] [--email E]
                                  change a name or email; only the flags given change
 outpost user passwd <name>       set a password and end the user's sessions
 outpost user rm <name>           remove a user
-outpost user list                users, their groups and live sessions
+outpost user list                users, their groups, live sessions and emails
 outpost user groups <name> +g -g add to and remove from groups
 outpost user disable|enable <name>
 outpost user sessions <name>     where the user is signed in
@@ -1590,7 +1590,8 @@ feed with the admin who made it.
 a new email asks for your password again, since reset links go there. An email
 you set yourself isn't used to recognise your tailnet devices, and isn't sent
 to your apps, until an admin saves it on the People page, where it's marked
-"set by them": otherwise anyone could type someone else's Tailscale login, or
+"set by them", as it is in `outpost user list` and the TUI's people view:
+otherwise anyone could type someone else's Tailscale login, or
 claim an app account that's linked by email. An admin's own email counts as
 confirmed. **Apps you can open** lists each app that's open to you and why:
 open to everyone, through a group, or shared with you by name.
