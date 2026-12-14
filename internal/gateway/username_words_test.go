@@ -24,3 +24,17 @@ func TestPeople_UsernameErrorDoesntSayLowercase(t *testing.T) {
 		t.Errorf("a bad username = %d", resp.StatusCode)
 	}
 }
+
+// Making a token leads the panel and revoking follows it, since making one
+// is what most visits are for (#210).
+func TestAccount_MakeATokenComesBeforeRevoke(t *testing.T) {
+	h, _, jo := personSetup(t)
+	if _, _, err := h.store.CreateAccessToken("jo", "laptop", nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	page := body(t, h.get(jo, portal+"/account"))
+	mk, rv := strings.Index(page, `id="token-make"`), strings.Index(page, "Revoke the ones picked")
+	if mk < 0 || rv < 0 || mk > rv {
+		t.Errorf("make at %d, revoke at %d; want make first", mk, rv)
+	}
+}

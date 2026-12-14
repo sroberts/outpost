@@ -341,7 +341,7 @@ An ordered list; each station draws the stretch of line above it, so the line en
 `outpost status <app>` in 12px porcelain monospace on Raised Enamel, 1px rule border, 4px radius, selectable as a whole with one tap.
 
 ### Confirm
-Every action that changes something is a disclosure, not a modal: its pill opens a short paragraph of consequences in 14px dim, then the one porcelain button that does it, named in full ("Update Sous to v0.14.0"). Tapping the pill again cancels; a `noscript` hint says so. An error inside a confirmation keeps the error style.
+Every action that changes something is a disclosure, not a modal: its pill opens a short paragraph of consequences in 14px dim, then the one porcelain button that does it, named in full ("Update Sous to v0.14.0"). Tapping the pill again cancels; a `noscript` hint says so. An error inside a confirmation keeps the error style. Its button is sized to its words, with Cancel beneath, not stretched across the column like a panel form's: a confirm is a small decision inside a row, and a full-width button would read as the panel's main action. That is deliberate.
 
 ### Disclosure chevron
 A drawn 6px chevron (two 1.5px currentColor strokes, rotated 45°) at the end of a summary line; open, it turns to point up (translateY(3px), rotate(-135deg)) over 0.2s on the station's curve, and doesn't move under reduced motion. Used by the Manage pill, usage figures, settings lines, folded sections and More filters. Never a Unicode arrow.
