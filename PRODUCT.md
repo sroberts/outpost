@@ -110,13 +110,16 @@ without a rewrite.
    place to edit.
 2. **Get people to their app.** The portal is a front door, not a destination:
    the fewest steps from sign-in to the app.
-3. **Management stays in the terminal, with two exceptions.** Admins get a
+3. **Management stays in the terminal, with a few exceptions.** Admins get a
    Manage menu on each app in the portal (start, stop, restart, back up now,
    update), and each goes through the same API as the CLI, an update's
    rollback included. The Event bus page also lets an admin replay a dead
    letter and send a test event, because recovering a stuck event is
    something to do from a phone; both go through the same API as
-   `outpost bus`. The web surface doesn't otherwise grow admin controls;
+   `outpost bus`. People and Access tokens let an admin invite someone,
+   send them a link, change their access, and turn off, remove or revoke
+   the tokens of anyone, because shutting someone out can't wait for a
+   terminal. The web surface doesn't otherwise grow admin controls;
    the CLI and TUI own operating Outpost.
 4. **Nothing to install, nothing to fetch.** Every page works from the one
    binary on a network with no internet access.

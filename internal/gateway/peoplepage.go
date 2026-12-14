@@ -277,7 +277,7 @@ func (g *Gateway) peopleSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 		if auth.ValidUsername(strings.ToLower(in.Username)) != nil {
 			g.renderPeople(w, r, u, http.StatusBadRequest, peopleView{Form: form, UserError: true,
-				Error: "A username is up to 32 lowercase letters, numbers, dots, dashes and underscores, starting with a letter or number."})
+				Error: "A username is up to 32 letters, numbers, dots, dashes and underscores, starting with a letter or number. Capitals become lowercase."})
 			return
 		}
 		// A form always describes a new person: inviting someone who exists

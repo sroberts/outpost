@@ -367,8 +367,8 @@ func (g *Gateway) toolAddPerson(a logsAccess, args json.RawMessage) (any, *rpcEr
 	if err != nil {
 		return toolResult(err.Error(), nil, true), nil
 	}
-	return toolResult(fmt.Sprintf("Added %s as %s. They can't sign in until they're sent an invite: open %s and choose Send invite beside them.",
-		displayName(u), username, g.portalOrigin+peoplePath), map[string]any{"person": toPersonJSON(u, g.now())}, false), nil
+	return toolResult(fmt.Sprintf("Added %s as %s. They can't sign in until they're sent an invite: open %s and make them an invite link.",
+		displayName(u), username, g.portalOrigin+personPath(username)), map[string]any{"person": toPersonJSON(u, g.now())}, false), nil
 }
 
 func (g *Gateway) toolRenamePerson(a logsAccess, args json.RawMessage) (any, *rpcError) {

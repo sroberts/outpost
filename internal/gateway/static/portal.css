@@ -194,6 +194,8 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .hint a { overflow-wrap: anywhere; }
 .hint { font-size: var(--t13); font-weight: 400; }
 .empty { margin: 1.5rem 0 0; }
+/* Under a hint, an empty list reads as the hint's next line, not louder. */
+.panel > .hint ~ .empty { font-size: var(--t13); }
 
 /* The hub: the lamp, and what this place is called. */
 .hub { display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; align-items: center; }
