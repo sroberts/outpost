@@ -1,0 +1,313 @@
+# Operating Outpost
+
+Where files live, running at startup, updating Outpost itself, and backups.
+
+## Layout
+
+Everything lives under `~/.outpost` (or `$OUTPOST_HOME`, or `--home`):
+
+```
+~/.outpost/
+  services/<name>.toml     service manifests — the source of truth
+  data/<name>/             default location for service storage
+  logs/<name>.log          stdout and stderr, each line stamped with its time and
+                           stream, rotated at 10 MiB, 3 kept
+  backups/<name>/<ts>.tar.gz
+  tsnet/<name>/            per-service Tailscale node identity
+  state.db                 SQLite observed state and event log
+  auth.db                  users, password hashes, sessions, signing keys,
+                           linked tailnet logins (0600)
+  secrets.db               secrets and their bindings, values sealed (0600)
+  secrets.key              the key that seals them (0600)
+  exposure.db              public paths, Funnel and MCP endpoints on the
+                           internet, set on the portal, over the
+                           manifests' (0600)
+  ai.db                    AI models and their apps chosen on the portal,
+                           and the key apps' AI tokens come from (0600)
+  bus/                     embedded NATS/JetStream store, NKey seeds
+                           (keys.json, 0600), and per-app creds/ (0600)
+  config.toml              global settings, mode 0600 (optional)
+  outpost.sock             control socket, mode 0600
+  outpost.pid              running daemon's PID
+  logs/outpost.log         the daemon's own log, rotated like a service's
+  logs/outpost-access.log  every request the gateway answered, one JSON object
+                           each, rotated the same way
+  logs/outpost.out.log     the daemon's output as launchd keeps it (macOS;
+                           journal on Linux)
+```
+
+`state.db` is a cache of observed reality, not the source of truth. Deleting it
+and re-running `outpost apply` converges to the same running state; there is a
+test for exactly that. The one thing it holds that is *not* a cache is your
+intent: `outpost stop` records that a service should stay down.
+
+`auth.db` is the opposite: nothing can rebuild it. It holds users, argon2id
+password hashes, sessions (stored only as SHA-256 hashes of their tokens) and
+the keys that sign identity tokens, so it lives apart from `state.db` and
+should be backed up with the manifests. `outpost backup` covers service
+storage, not this file. The same goes for `secrets.db`, which must be kept
+with `secrets.key`, and for `exposure.db`, which records what the portal
+set over the manifests: without it, each app goes back to its manifest's
+public paths and Funnel. Without `ai.db`, the models go back to
+`config.toml`'s and every app gets a new AI token when it next starts.
+
+> **Note on socket paths.** Unix domain sockets have a hard length limit in the
+> kernel (104 bytes on macOS). `~/.outpost/outpost.sock` is well under it, but a
+> deeply nested `--home` can exceed it; Outpost reports this explicitly rather
+> than failing with a bare `bind: invalid argument`.
+
+## Running at startup
+
+Outpost supervises the services; the init system supervises Outpost. Both
+platforms are supported, and the generated file is the same shape either way:
+start at boot or login, restart the daemon if it dies, and give it enough time
+on the way down to stop its services in order.
+
+```sh
+outpost install            # write the launchd job / systemd unit
+outpost install --enable   # write it and start it
+outpost install --print    # print it without writing anything
+outpost install --system   # boot-time service instead of per-user (needs root)
+outpost uninstall          # stop it and remove it
+outpost daemon restart     # restart the daemon through it
+```
+
+`install` writes the file and prints the commands that would enable it, rather
+than running them — registering a background service should be a deliberate act.
+Pass `--enable` to have Outpost run them for you.
+
+Pass `--authkey` to save a Tailscale auth key to `config.toml`, as
+`outpost config --authkey` does; that reads it from the terminal instead, out of
+the process table and shell history. `TS_AUTHKEY` in the shell running
+`install` isn't copied into the unit file, which other users can read.
+
+If `config.toml` doesn't yet say whether to use Tailscale, `install` checks
+whether Tailscale is running on the machine, says what it found, and asks
+whether each service should get its own Tailscale identity. The answer is
+written to `config.toml`, so it's asked once. `--tailscale` and
+`--no-tailscale` answer without asking, and so does an auth key: `--authkey`
+means on, unless the home already has a setting or
+`--no-tailscale` is given. Otherwise, with no terminal, a new install gets
+Tailscale off and an existing one is left as it is.
+
+### Updating Outpost itself
+
+```sh
+outpost update --self --check   # what is installed, what is latest; changes nothing
+outpost update --self           # install the latest release and restart the daemon on it
+outpost update --self --to v0.2.0
+```
+
+`update --self` downloads a release of Outpost from GitHub, checks it against the
+release's `SHA256SUMS`, and replaces the binary the daemon's launchd job or
+systemd unit runs. Before anything stops, it runs the download to make sure it
+is the release asked for and runs on this machine, and copies `auth.db` to
+`~/.outpost/backups/auth-<old release>-<time>.db`, since a new daemon may
+migrate it and nothing else can rebuild your users. Only the two newest of
+those copies are kept, since each holds password hashes and keys as they were,
+including ones you have since changed. Then it restarts the daemon
+through the job, so **every service restarts with it**, just as with
+`outpost daemon restart`.
+
+If the new daemon doesn't come back as the new release within `--wait`, the old
+binary is put back and the daemon restarted on that. `auth.db` isn't put back:
+the copy is there if you need it. Otherwise the old binary is kept as
+`<binary>.previous`.
+
+It needs the job, since nothing else could start the new daemon, so install one
+first. It refuses, changing nothing, when:
+
+- this `outpost` is a development build with uncommitted changes, or from
+  `go install`. There's no telling which release is newer than that; `--to` a
+  tag, or `--force` for the latest. A clean `make build` between tags, such as
+  `v0.2.0-30-g6c3ba82`, is the exception: it was made from v0.2.0, so any
+  later release is an update for it, and it is refused only when the latest
+  is no later than v0.2.0.
+- the job runs a different binary from the `outpost` you ran. It names the one to
+  run instead.
+- the binary belongs to a package manager, such as Homebrew or Nix, or to another
+  user, or its directory isn't writable. Update it the way it was installed.
+- the release publishes no checksum for it. `--allow-unverified` installs it
+  anyway.
+- a service update is running, since the restart would end it with no rollback.
+  Wait for it to finish.
+- a manifest doesn't validate, since the new daemon wouldn't start and every
+  service would stay down. Fix it first.
+- another `update --self` is running, for this home or for another home whose
+  daemon runs the same binary.
+
+`--force` reinstalls the release that is already installed, or installs over a
+development build; it doesn't override any of the above.
+
+While it runs, `outpost daemon restart` refuses unless given `--force`, naming
+the update of Outpost itself.
+
+Going back works as it does for a service: an older release is only installed
+when you name it with `--to`, and then with a warning.
+
+#### From the portal
+
+With the gateway on, the Updates page has a row for Outpost, and an admin can
+install its latest release from there. It is `update --self` with no flags:
+the same checks, download, `auth.db` copy, wait and rollback. Pressing the
+button starts `outpost __self-update` as a process of its own, since the
+daemon can't outlive its own restart. That process replaces the binary and
+stops the daemon with SIGTERM, and launchd or systemd starts it again on the
+new binary. **Every app restarts with it.** The page waits it out and reloads
+once Outpost is back, with the result. The activity feed records who started
+it and how it ended.
+
+The row says why instead of offering the button when Outpost can't be updated
+from there: a development build (other than a clean one made from a release older than the latest), a binary a package manager or another user
+owns, a daemon that wasn't started by its launchd job or systemd unit (and so
+wouldn't be started again), or a systemd system service, which has to be
+updated on the host with `sudo outpost update --self`. While it runs, apps'
+Update buttons are turned off and the catalog's Manage actions are refused,
+and it won't start while one of those is under way. Its progress is kept in
+`~/.outpost/self-update.json`. Its output goes to
+`~/.outpost/logs/self-update.log` on macOS, and to
+`journalctl --user -u outpost-self-update-<label>` under systemd.
+
+### Upgrading
+
+```sh
+make install              # replace the binary
+outpost install           # if needed; same flags as before, such as --system
+outpost daemon restart    # put the daemon on the new binary
+```
+
+`outpost install` is only needed if the binary has moved or a new version has
+added a question: it rewrites the service file and asks. If the job is already
+loaded it says so rather than offering to load it again. launchd keeps the
+definition it loaded, so if the file changed it prints the commands that apply
+it, and those restart the daemon too.
+
+### Restarting the daemon
+
+`outpost daemon restart` restarts the daemon through its launchd job or systemd
+unit, then waits until a new daemon answers on the socket and reports its
+version. It can tell the new daemon from the old one, which may still be
+answering or stopping its services, and if none comes up in `--wait` (three
+minutes by default) it says which of those it was waiting for and where the log
+is.
+
+Services go down with the daemon and come back with the new one, so expect a
+short outage for each. The old daemon stops them in order, each with SIGTERM and
+SIGKILL after 10 seconds. The new one starts them again, apart from any you
+stopped and any halted after a crash loop, which stay that way. If stopping takes
+longer than the job's 60-second limit, the init system kills the daemon; on
+launchd services still running then are reclaimed as orphans when the new daemon
+starts, and on systemd they're killed with it.
+
+It refuses, changing nothing, when:
+
+- no job is installed for this home. A daemon you started by hand in a terminal
+  is left running; stop and start it there. A job with the same label that runs a
+  different `--home` isn't touched either.
+- an update is running, since the restart would end it with no rollback. `--force`
+  goes ahead.
+- a manifest doesn't validate, since the new daemon wouldn't start and every
+  service would stay down. `--force` goes ahead here too.
+
+It looks for a per-user job and then a boot-time one, and `--system` skips the
+first. A boot-time job needs root, so it runs its commands through `sudo` unless
+you are root already. A job installed with `--label` takes the same `--label`.
+
+### User scope versus system scope
+
+| | Starts | Needs root | Where |
+|---|---|---|---|
+| default | at login | no | `~/Library/LaunchAgents`, `~/.config/systemd/user` |
+| `--system` | at boot | yes | `/Library/LaunchDaemons`, `/etc/systemd/system` |
+
+**This distinction matters on a headless machine.** The default installs a
+per-user service, which starts when you log in — so a Mac Mini that reboots
+unattended will not start Outpost until someone logs in. Either enable automatic
+login, or install with `--system`.
+
+On Linux the equivalent trap is lingering: a systemd user unit stops at logout
+and does not start at boot unless `loginctl enable-linger <user>` has been run.
+`outpost install` prints that command along with the others.
+
+### What the generated files do
+
+**macOS (launchd):** `RunAtLoad` and `KeepAlive` start the daemon and bring it
+back if it exits. `ThrottleInterval` stops a daemon that fails immediately from
+spinning. `ExitTimeOut` gives Outpost 60 seconds to stop its services before
+launchd escalates to SIGKILL. Outpost's own output goes to
+`~/.outpost/logs/outpost.{out,err}.log`.
+
+**Linux (systemd):** `Restart=always` with `RestartSec=5`, and
+`StartLimitIntervalSec=0` so systemd never gives up restarting.
+`KillMode=mixed` sends SIGTERM to the daemon alone, so it can stop its services
+in order, and `TimeoutStopSec=60` bounds that before systemd kills what is left.
+Outpost's own output goes to the journal — `journalctl --user -u outpost -f`.
+
+Per-service logs are files under `~/.outpost/logs/` on both platforms either way.
+
+### Surviving an unclean shutdown
+
+A daemon killed with SIGKILL — an OOM kill, a power cut, `kill -9` — never runs
+its shutdown path, so its services keep running, reparented to init and still
+holding their ports.
+
+On startup Outpost finds those processes, using the PIDs recorded in `state.db`,
+and stops them before starting replacements. Without that, every service would
+restart-loop against a port its own orphan still held. A recorded PID is only
+acted on if the process is alive *and* its command line matches the manifest's
+binary — PIDs get recycled, and killing an unrelated process would be worse than
+leaving an orphan.
+
+Orphans are stopped rather than adopted: a process that is not the daemon's own
+child cannot be waited on, so the supervisor could not observe it exiting.
+
+## Backups
+
+```sh
+outpost backup plumbline          # one service
+outpost backup                    # every service, in turn
+outpost backup --list plumbline
+outpost restore plumbline
+outpost restore plumbline 2026-09-08T23-04-11
+```
+
+A backup stops the service, tars its storage directory to
+`~/.outpost/backups/<service>/<timestamp>.tar.gz`, and restarts it if it was
+running. A service you had already stopped stays stopped.
+
+Restore stops the service, replaces its storage from the archive, and restarts
+it. **Restore discards anything written since the backup**, including files the
+archive does not contain. The previous directory is kept until the new one is
+in place, so a failed restore does not destroy the data it was replacing.
+
+Archives are plain `tar.gz` and can be unpacked with standard tools. Extraction
+refuses entries that escape the target directory, including absolute paths,
+`../` traversal, and writes through a symlink the archive itself created.
+
+### Scheduling
+
+Outpost has no scheduler of its own. It writes one for the init system instead —
+a launchd calendar job on macOS, a systemd timer on Linux — so the scheduling is
+handled by something already designed for it (spec §10, open question 2).
+
+```sh
+outpost backup --schedule daily --at 03:30      # write the job
+outpost backup --schedule daily --enable        # write it and activate it
+outpost backup --schedule hourly
+outpost backup --schedule weekly --at 04:00
+outpost backup plumbline --schedule daily       # one service rather than all
+outpost backup --unschedule                     # remove it
+```
+
+As with `install`, it writes the file and prints the command that activates it
+rather than running it; `--enable` opts in, and `--system` makes it a boot-time
+job.
+
+The systemd timer is `Persistent=true`, so a backup missed while the machine was
+off runs once it comes back. Both jobs are one-shots — nothing restarts them
+when the backup finishes.
+
+On Linux the units are `outpost-backup.timer` and `outpost-backup.service`, so
+`journalctl -u outpost-backup` shows the runs. v0.1.0 and earlier named them
+`backup.timer` and `backup.service`; scheduling again with `--enable`, or
+`--unschedule`, clears those old units, and only if Outpost wrote them.

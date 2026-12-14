@@ -3,7 +3,7 @@
 Status: phase 1 (Ollama) built in v0.5.0; phase 2 (hosted providers and app
 access, [#120](https://github.com/sroberts/outpost/issues/120)) built on
 branch `feat/ai-providers`. The operator's side is in the README under
-[AI models](../../README.md#ai-models), and the app's side in
+[AI models](../shared-services.md#ai-models), and the app's side in
 `outpost-service-spec.md` §15. Phase 2 is described at the end; the rest of
 this note is phase 1 as designed, with what changed in building it here.
 

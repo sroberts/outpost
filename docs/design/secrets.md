@@ -1,7 +1,7 @@
 # Secrets
 
 Built in PR #116, released in v0.3.0. The operator-facing description is in
-the README under [Secrets](../../README.md#secrets), and the service's side is
+the README under [Secrets](../shared-services.md#secrets), and the service's side is
 in [`outpost-service-spec.md`](../../outpost-service-spec.md) §3. This note
 records why it is shaped the way it is.
 
