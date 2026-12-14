@@ -198,7 +198,7 @@ yarr  process  running  1s      0         -          tailnet</samp></pre>
         <p class="note"><code>outpost serve</code> stays in the foreground, and when it exits it stops every app it started. To start it at login instead, run <code>outpost install --enable</code>.</p>
       </li>
     </ol>
-    <p>The <a href="https://github.com/sroberts/outpost#the-login-gateway">login gateway</a> and <a href="https://github.com/sroberts/outpost#tailscale">Tailscale</a> are off until you turn them on. The README covers both, along with the <a href="https://github.com/sroberts/outpost#manifest-schema">manifest schema</a> and the full <a href="https://github.com/sroberts/outpost#cli">CLI</a>.</p>
+    <p>The <a href="https://github.com/sroberts/outpost/blob/main/docs/gateway.md#the-login-gateway">login gateway</a> and <a href="https://github.com/sroberts/outpost/blob/main/docs/tailscale.md#tailscale">Tailscale</a> are off until you turn them on. The README covers both, along with the <a href="https://github.com/sroberts/outpost/blob/main/docs/apps.md#manifest-schema">manifest schema</a> and the full <a href="https://github.com/sroberts/outpost/blob/main/docs/cli.md#cli">CLI</a>.</p>
   </div>
 </section>
 
@@ -230,7 +230,7 @@ yarr  process  running  1s      0         -          tailnet</samp></pre>
       <li><strong>Built and tested:</strong> supervision, the CLI and dashboard, autostart on launchd and systemd, backups, updates with rollback, users, the login gateway with its catalog, and the embedded event bus.</li>
       <li><strong>Checked by hand:</strong> Tailscale against a real tailnet, on macOS. Linux under systemd with Tailscale hasn't been tried yet.</li>
       <li><strong>Not built:</strong> container apps. <code>runtime = "container"</code> is rejected.</li>
-      <li><strong>Trust:</strong> apps run as your user, with no sandbox. Adding one means trusting its author with the machine. <a href="https://github.com/sroberts/outpost#what-outpost-trusts">What Outpost trusts</a> sets out the boundaries.</li>
+      <li><strong>Trust:</strong> apps run as your user, with no sandbox. Adding one means trusting its author with the machine. <a href="https://github.com/sroberts/outpost/blob/main/docs/gateway.md#what-outpost-trusts">What Outpost trusts</a> sets out the boundaries.</li>
     </ul>
   </div>
 </section>
