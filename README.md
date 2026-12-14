@@ -19,6 +19,10 @@ The manifest is the source of truth: you declare services as TOML files, and
 `outpost` reconciles what is running to match. Process supervision is Outpost's
 own code; `launchd` or `systemd` only keeps the Outpost daemon itself alive.
 
+<p><img src="docs/demo.gif" alt="outpost tui: the Overview, then the Services view with four running apps, one app's detail zoomed in, and its log in a panel" width="800"></p>
+
+Recorded from [`docs/demo.tape`](docs/demo.tape) with [VHS](https://github.com/charmbracelet/vhs) against four stand-in apps.
+
 ## Why
 
 - **One file to copy onto a machine.** The supervisor, CLI, dashboard and
