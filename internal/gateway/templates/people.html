@@ -24,7 +24,7 @@
 <button type="button" class="pill" data-copy="issued-url" hidden><span>Copy link</span></button>
 <p class="sr" data-copied role="status"></p>
 <p class="hint">They need to be able to reach this address. If Outpost is only on your tailnet, share this machine with them in Tailscale first.</p>
-<p class="onward"><a class="button" href="/people">Done</a></p>
+<p class="onward"><a class="button" href="{{or .Done "/people"}}">Done</a></p>
 </section>{{end}}
 {{if and .Error (not .Form.Username) (not .Form.DisplayName)}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 <section class="panel fold" aria-labelledby="invite-title" id="invite">
@@ -100,7 +100,7 @@
 </div>
 </li>
 {{end}}</ul>
-<p class="hint">Open someone's name to turn them off, remove them, change their groups or admin rights, see where they're signed in, or reset their security keys.</p>
+<p class="hint">Open someone's name for everything else: their groups and admin rights, where they're signed in, their security keys, turning them off or removing them.</p>
 {{end}}
 </main>
 {{end}}

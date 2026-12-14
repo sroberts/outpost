@@ -17,21 +17,23 @@
 <input id="details-name" name="name" value="{{.Name}}" maxlength="200" autocomplete="name" aria-describedby="details-name-hint">
 <p class="hint field-hint" id="details-name-hint">What Outpost and your apps call you. Leave it empty to go by your username, {{$.Username}}.</p>
 <label for="details-email">Email</label>
-<input id="details-email" name="email" type="email" value="{{.Email}}" maxlength="200" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="{{if .EmailTaken}}details-error {{end}}details-email-hint"{{if .EmailTaken}} aria-invalid="true"{{end}}>
+<input id="details-email" name="email" type="email" value="{{.Email}}" maxlength="200" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="{{if .EmailTaken}}details-error {{end}}details-email-hint"{{if .EmailTaken}} aria-invalid="true" autofocus{{end}} data-saved="{{.Saved}}">
 {{if .EmailTaken}}<p class="error field-hint" id="details-error" role="alert">{{.Error}}</p>
 {{end}}<p class="hint field-hint" id="details-email-hint">{{if .Unconfirmed}}Your apps won't see it until an admin confirms it. It's{{else}}Your apps can see it, and it's{{end}} where a link to choose a new password would go.</p>
-<label for="details-current">Current password <span class="hint">only to change your email</span></label>
-<input id="details-current" name="current" type="password" autocomplete="current-password"{{if .Rechecked}} aria-describedby="details-error" aria-invalid="true"{{end}}>
+<label for="details-current" data-recheck-for="details-email">Current password <span class="hint">only to change your email</span></label>
+<input id="details-current" data-recheck-for="details-email" name="current" type="password" autocomplete="current-password"{{if .Rechecked}} aria-describedby="details-error" aria-invalid="true" autofocus{{end}}>
 {{if .Rechecked}}<p class="error field-hint" id="details-error" role="alert">{{.Error}}</p>
 {{end}}<button type="submit">Save details</button>
 </form>
 </section>
-{{end}}{{if .OpenApps}}<section class="panel" aria-labelledby="open-title" id="open">
+{{end}}{{if and .Profile (not .Admin)}}<section class="panel" aria-labelledby="open-title" id="open">
 <h2 id="open-title">Apps you can open</h2>
-<ul class="open-apps">
+{{if .OpenApps}}<ul class="open-apps">
 {{range .OpenApps}}<li><a href="{{.URL}}">{{.Title}}</a> <span class="hint">{{.Why}}</span></li>
 {{end}}</ul>
 <p class="hint">To open another app, ask whoever runs this Outpost.</p>
+{{else}}<p class="hint">None yet. To open one, ask whoever runs this Outpost.</p>
+{{end}}
 </section>
 {{end}}{{if .SignIns}}<section class="panel" aria-labelledby="where-title" id="where">
 <h2 id="where-title">Where you're signed in</h2>

@@ -24,8 +24,19 @@ type personView struct {
 	// which needs a key of them whatever this says.
 	Require2FA, Everyone bool
 	Keys                 int
-	SignIns              []signInView
-	Tokens               int
+	// DisplayName is the name as stored, for the edit form: Name falls back
+	// on the username.
+	DisplayName string
+	// CanInvite and CanReset say which link they can be sent; MailReady
+	// that Outpost can email it.
+	CanInvite, CanReset, MailReady bool
+	// EditName and EditEmail are what was typed into a failed edit, put
+	// back in the form rather than lost.
+	EditName, EditEmail string
+	// HasKey is a key a reset still leaves them needing.
+	HasKey  bool
+	SignIns []signInView
+	Tokens  int
 	// Self is the admin looking at their own page. What they'd use to shut
 	// themselves out, or change their own password and keys, is on their
 	// account page instead.
@@ -69,6 +80,8 @@ var personDone = map[string]struct{ at, words string }{
 	"ended":       {"signins", "That sign-in is over, along with any app it opened."},
 	"keys":        {"keys", "%s's security keys and recovery codes are removed, and they're signed out everywhere. They sign in with their password next and can add a key from their account page."},
 	"password":    {"password", "%s's password is set. They're signed out everywhere; tell them the new one."},
+	"edited":      {"details", "Saved %s's details."},
+	"confirmed":   {"details", "%s's email is confirmed. Their apps see it now, and it recognises them on the tailnet."},
 }
 
 func personPath(username string) string { return peoplePath + "/" + url.PathEscape(username) }
@@ -131,6 +144,11 @@ func (g *Gateway) personData(r *http.Request, u, p auth.User) personView {
 		Keys:        p.SecurityKeys,
 		Self:        p.Username == u.Username,
 		MinPassword: auth.MinPasswordLen,
+		DisplayName: p.DisplayName,
+		HasKey:      p.SecurityKeys > 0,
+		CanInvite:   !p.HasPassword && !p.Disabled,
+		CanReset:    p.HasPassword && !p.Disabled && p.Username != u.Username,
+		MailReady:   MailReady(g.mail),
 	}
 	if !p.LastLoginAt.IsZero() {
 		v.LastSeen = signedInAt(now, p.LastLoginAt)
@@ -169,7 +187,7 @@ func (g *Gateway) renderPerson(w http.ResponseWriter, r *http.Request, u auth.Us
 // your account page handles with the checks that suit them.
 var personSelfOnly = map[string]bool{
 	"admin": true, "disable": true, "enable": true, "signout": true, "end": true,
-	"keys": true, "password": true, "remove": true,
+	"keys": true, "password": true, "remove": true, "reset": true,
 }
 
 func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name string) {
@@ -408,6 +426,71 @@ func (g *Gateway) personSubmit(w http.ResponseWriter, r *http.Request, name stri
 		g.activity.record(EventPeople, "%s removed %s from %s", u.Username, who, ip)
 		tokensGone(n, "removed")
 		http.Redirect(w, r, peoplePath+"?"+url.Values{"done": {"removed"}, "user": {who}}.Encode(), http.StatusSeeOther)
+
+	case "edit":
+		name, email := f.Get("display_name"), f.Get("email")
+		if _, err := g.editPerson(who, &name, &email, u.Username, "from "+ip); err != nil {
+			if errors.Is(err, auth.ErrNoSuchUser) {
+				broke("details", err)
+				return
+			}
+			v := g.personData(r, u, p)
+			v.ErrorAt, v.Error, v.Action = "details", sentence(strings.TrimSuffix(err.Error(), "."))+".", action
+			v.EditName, v.EditEmail = name, email
+			g.renderPerson(w, r, u, http.StatusBadRequest, v)
+			return
+		}
+		done("edited")
+
+	case "confirm":
+		// Only the address the admin was shown: had they changed it since,
+		// confirming would vouch for one nobody here has looked at.
+		seen := f.Get("email")
+		if !p.EmailSelfSet || p.Email == "" {
+			done("confirmed")
+			return
+		}
+		err := g.auth.EditProfile(who, auth.ProfileEdit{WasName: p.DisplayName, WasEmail: seen, Name: p.DisplayName, Email: seen})
+		if errors.Is(err, auth.ErrProfileChanged) {
+			fail(http.StatusConflict, "details", "Their email changed since this page loaded. Check the one shown now before you confirm it.")
+			return
+		}
+		if err != nil {
+			broke("details", err)
+			return
+		}
+		g.activity.record(EventPeople, "%s confirmed %s's email from %s", u.Username, who, ip)
+		done("confirmed")
+
+	case "invite", "reset":
+		// The same links the People list makes, shown on the same panel,
+		// which comes back here when the admin is done.
+		reset := action == "reset"
+		var (
+			link IssuedLink
+			err  error
+		)
+		switch {
+		case p.Disabled:
+			fail(http.StatusBadRequest, "password", "Turn "+displayName(p)+" back on first: a link can't sign in someone who's turned off.")
+			return
+		case reset && !p.HasPassword, !reset && p.HasPassword:
+			// The page changed under the admin: they've set a password since,
+			// or never had one to reset.
+			fail(http.StatusBadRequest, "password", "That link doesn't fit "+displayName(p)+" any more. Here's what they can be sent now.")
+			return
+		case reset:
+			link, err = g.resetLink(who, u.Username, "from "+ip)
+		default:
+			p, link, err = g.invitePerson(Invite{Username: who}, u.Username, "from "+ip)
+		}
+		if err != nil {
+			fail(http.StatusBadRequest, "password", sentence(strings.TrimSuffix(err.Error(), "."))+".")
+			return
+		}
+		iv := g.mailIssued(r, u, p, link, reset, f.Get("send") != "", "from "+ip)
+		iv.Done = personPath(who)
+		g.showIssued(w, r, u, iv)
 
 	default:
 		g.message(w, r, http.StatusBadRequest, "That didn't go through", "Outpost didn't recognise that form.", personPath(who), "Back")
