@@ -11,20 +11,25 @@ run as plain processes, not containers. It is pre-1.0 and MIT licensed.
 
 ## Start here
 
-- [README](https://github.com/sroberts/outpost/blob/main/README.md): install, quick start, and the full reference
+- [README](https://github.com/sroberts/outpost/blob/main/README.md): install, quick start, and links to the reference in docs/
 - [Quick start](https://github.com/sroberts/outpost/blob/main/README.md#quick-start)
 - [Releases](https://github.com/sroberts/outpost/releases): static binaries for darwin and linux, arm64 and amd64, with SHA256SUMS
 
 ## Reference
 
-- [Manifest schema](https://github.com/sroberts/outpost/blob/main/README.md#manifest-schema)
-- [CLI](https://github.com/sroberts/outpost/blob/main/README.md#cli)
-- [The login gateway](https://github.com/sroberts/outpost/blob/main/README.md#the-login-gateway)
-- [Event bus](https://github.com/sroberts/outpost/blob/main/README.md#event-bus)
-- [What Outpost trusts](https://github.com/sroberts/outpost/blob/main/README.md#what-outpost-trusts)
+- [Manifest schema](https://github.com/sroberts/outpost/blob/main/docs/apps.md#manifest-schema)
+- [CLI](https://github.com/sroberts/outpost/blob/main/docs/cli.md#cli)
+- [The login gateway](https://github.com/sroberts/outpost/blob/main/docs/gateway.md#the-login-gateway)
+- [Event bus](https://github.com/sroberts/outpost/blob/main/docs/shared-services.md#event-bus)
+- [What Outpost trusts](https://github.com/sroberts/outpost/blob/main/docs/gateway.md#what-outpost-trusts)
+- [Running apps](https://github.com/sroberts/outpost/blob/main/docs/apps.md): adding, updating and the manifest
+- [Configuration](https://github.com/sroberts/outpost/blob/main/docs/configuration.md)
+- [Shared services](https://github.com/sroberts/outpost/blob/main/docs/shared-services.md): secrets, AI models, mail, notifications, event bus
+- [Tailscale](https://github.com/sroberts/outpost/blob/main/docs/tailscale.md)
+- [Operating Outpost](https://github.com/sroberts/outpost/blob/main/docs/operations.md): layout, running at startup, backups
 
 ## Building an app for Outpost
 
 - [Service contract](https://github.com/sroberts/outpost/blob/main/outpost-service-spec.md): what a managed app must do; a running Outpost also serves it at `/.well-known/outpost-service-spec.md`
 - [Building a new app with a coding agent](https://github.com/sroberts/outpost/blob/main/docs/new-app-with-an-agent.md)
-- [Outpost-ready apps](https://github.com/sroberts/outpost/blob/main/README.md#outpost-ready-projects)
+- [Outpost-ready apps](https://github.com/sroberts/outpost/blob/main/docs/app-authors.md#outpost-ready-projects)
