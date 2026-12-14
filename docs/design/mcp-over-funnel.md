@@ -4,7 +4,7 @@ Status: built. Proposed 2026-11-13 and built 2026-11-15 in #138 (tokens), #139
 (gateway), #140 (manifest, node and visibility) and #141 (portal). It reverses
 one of the non-goals in [funnel-webhooks.md](funnel-webhooks.md). The
 operator's side is in the README under
-[Claude's connectors](../../README.md#claudes-connectors-an-mcp-endpoint-from-the-internet).
+[Claude's connectors](../tailscale.md#claudes-connectors-an-mcp-endpoint-from-the-internet).
 
 **What changed in building it.**
 

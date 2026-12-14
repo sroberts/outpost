@@ -1,7 +1,7 @@
 # Raw TCP forwards
 
 Built in PR #111. The operator-facing description is in the README under
-[Raw TCP forwards](../../README.md#raw-tcp-forwards), and the service's side
+[Raw TCP forwards](../tailscale.md#raw-tcp-forwards), and the service's side
 is in [`outpost-service-spec.md`](../../outpost-service-spec.md) §1. This note
 records why it is shaped the way it is.
 

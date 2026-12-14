@@ -2,7 +2,7 @@
 
 Status: built, on branch `feat/funnel-webhooks`. Designed 2026-11-03, built
 2026-11-06. The operator's side is in the README under
-[Funnel](../../README.md#funnel-webhooks-from-the-internet).
+[Funnel](../tailscale.md#funnel-webhooks-from-the-internet).
 
 **What changed in building it.** The open questions were answered, and one
 requirement was added:
