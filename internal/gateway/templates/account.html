@@ -246,16 +246,16 @@
 </details>{{end}}
 </li>
 {{end}}</ul>
+{{/* Making one is what most visits are for, so it leads. */}}<details class="confirm token-add" name="tokens" id="token-make"{{if eq .ErrorIn "create"}} open{{end}}><summary class="pill"><span>Make a token<span aria-hidden="true">…</span></span></summary>
+{{template "token-make" $}}
+<noscript><p class="hint">Tap Make a token… again to cancel.</p></noscript>
+</details>
 {{/* Revoking can't be undone, so it waits behind a confirm like every
 other change on this page that can't. */}}<details class="confirm" name="tokens"><summary class="pill danger"><span>Revoke the ones picked<span aria-hidden="true">…</span></span></summary>
 <p>Revoking takes effect at once: anything using one gets turned away.</p>
 <p class="hint" data-pick-count role="status" hidden></p>
 <button class="ghost" type="submit" form="tokens-revoke">Revoke the ones picked</button>
 <noscript><p class="hint">Tap Revoke the ones picked… again to cancel.</p></noscript>
-</details>
-<details class="confirm token-add" name="tokens" id="token-make"{{if eq .ErrorIn "create"}} open{{end}}><summary class="pill"><span>Make a token<span aria-hidden="true">…</span></span></summary>
-{{template "token-make" $}}
-<noscript><p class="hint">Tap Make a token… again to cancel.</p></noscript>
 </details>
 {{else}}<p class="empty">You have no access tokens.</p>
 <details class="confirm token-add" name="tokens" id="token-make"{{if eq .ErrorIn "create"}} open{{end}}><summary class="pill"><span>Make a token<span aria-hidden="true">…</span></span></summary>

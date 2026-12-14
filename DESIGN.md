@@ -217,7 +217,7 @@ A cold enamel night lit by exactly two warm things: the amber lamp and, when som
 - **Beam Teal** (beam): the line itself, every station ring that is up, the hub tally, app addresses, link underlines, the notice text and hover borders on pills and inputs. It is the colour of "working".
 
 ### Secondary
-- **Lamp Amber** (lamp, with lamp-core at the disc's hot centre): the hub lamp, and the operator's own instruments: the focus ring, the text caret, the text selection, a checkbox's tick and the skip link. Nothing else.
+- **Lamp Amber** (lamp, with lamp-core at the disc's hot centre): the hub lamp, and the operator's own instruments: the focus ring, the text caret, the text selection, a checkbox's tick or a radio's dot, and the skip link. Nothing else.
 
 ### Tertiary
 - **Signal Red** (down): the ring of a down station. Nothing else.
@@ -234,7 +234,7 @@ A cold enamel night lit by exactly two warm things: the amber lamp and, when som
 - **Field Edge** (field-edge): input borders at rest (about 4.1:1 on night).
 
 ### Named Rules
-**The One Lamp Rule.** Amber belongs to the lamp and to the operator's own instruments (focus ring, caret, selection, checkbox tick, skip link). It never marks a status, a link, a heading or a button.
+**The One Lamp Rule.** Amber belongs to the lamp and to the operator's own instruments (focus ring, caret, selection, checkbox tick or radio dot, skip link). It never marks a status, a link, a heading or a button.
 
 **The Red Means Down Rule.** Signal Red is spent only on a down station and on destructive actions; its ink variant also carries form errors and invalid fields. A screen with nothing down and nothing destructive shows no red.
 
@@ -341,7 +341,7 @@ An ordered list; each station draws the stretch of line above it, so the line en
 `outpost status <app>` in 12px porcelain monospace on Raised Enamel, 1px rule border, 4px radius, selectable as a whole with one tap.
 
 ### Confirm
-Every action that changes something is a disclosure, not a modal: its pill opens a short paragraph of consequences in 14px dim, then the one porcelain button that does it, named in full ("Update Sous to v0.14.0"). Tapping the pill again cancels; a `noscript` hint says so. An error inside a confirmation keeps the error style.
+Every action that changes something is a disclosure, not a modal: its pill opens a short paragraph of consequences in 14px dim, then the one porcelain button that does it, named in full ("Update Sous to v0.14.0"). Tapping the pill again cancels; a `noscript` hint says so. An error inside a confirmation keeps the error style. Its button is sized to its words, with Cancel beneath, not stretched across the column like a panel form's: a confirm is a small decision inside a row, and a full-width button would read as the panel's main action. That is deliberate.
 
 ### Disclosure chevron
 A drawn 6px chevron (two 1.5px currentColor strokes, rotated 45°) at the end of a summary line; open, it turns to point up (translateY(3px), rotate(-135deg)) over 0.2s on the station's curve, and doesn't move under reduced motion. Used by the Manage pill, usage figures, settings lines, folded sections and More filters. Never a Unicode arrow.
@@ -360,6 +360,12 @@ Lists that aren't stations (secrets, sign-ins, providers) are rows under 1px rul
 
 ### Apps someone can open
 `.open-apps`: on the account page and a person's page, the apps someone can open, as rows under 1px rules: the app's name as a 17px 650 link on the left, and on the right a 14px dim reason ("Through the family group", "Shared with you"), with a beam "Change" link on a person's page. A non-admin with none still gets the panel, saying "None yet" and who to ask; an admin gets no list, since they open everything.
+
+### People
+`/people` is the overview: an "Invite someone" fold with its "Add someone…" toggle (open while the admin is the only person), then one row per person with a small station mark, their name linking to their page, a 14px dim meta sentence (status, last sign-in, admin, groups, email), and a row of pills for their link and Edit. A link just made shows once in an issued panel above everything: the message to send and the link, each with Copy, a Send button where there's a share sheet, and Done.
+
+### Access tokens
+Your own tokens sit in a panel on the account page; an admin's `/tokens` lists everyone's, filtered by person or app. Each token is a row: its name, a dim meta sentence (apps, made, expires, last used and from where), and Rotate. Making one or rotating one asks for your password; the secret is shown once, on the page that answers the form, with Copy.
 
 ### Person page
 Everything an admin can do to one person lives on their page, in panels: Name and email (edit, and Confirm their email for one they set themselves), Access, Where they're signed in, Security keys, Password (a reset or invite link, or setting one for someone beside you) and Remove. The People list is the overview, with each person's links and an Edit kept on their row for speed.
@@ -398,7 +404,7 @@ Once the line is long, a "Filter apps" search field appears above it; it is pres
 - **Do** ship styles and scripts as files from the binary, versioned by a hash of their content, so the CSP stays `default-src 'self'`.
 
 ### Don't:
-- **Don't** use amber for anything but the lamp, the focus ring, the caret, the selection, a checkbox's tick and the skip link.
+- **Don't** use amber for anything but the lamp, the focus ring, the caret, the selection, a checkbox's tick or a radio's dot, and the skip link.
 - **Don't** use red for anything but a down station, destructive actions, and form errors.
 - **Don't** animate the line: no pulsing stations, flowing dashes or loading shimmer.
 - **Don't** put apps in cards or icon tiles; an app is a station on the line.

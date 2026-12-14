@@ -194,6 +194,8 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .hint a { overflow-wrap: anywhere; }
 .hint { font-size: var(--t13); font-weight: 400; }
 .empty { margin: 1.5rem 0 0; }
+/* Under a hint, an empty list reads as the hint's next line, not louder. */
+.panel > .hint ~ .empty { font-size: var(--t13); }
 
 /* The hub: the lamp, and what this place is called. */
 .hub { display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; align-items: center; }
@@ -498,8 +500,10 @@ form[data-keys="create"] > .hint { margin: 0; }
 .device label.device-name { cursor: pointer; }
 #tokens > .devices { margin-top: 0.5rem; border-bottom: var(--hair) solid var(--rule); }
 #tokens > .confirm { margin-top: 0.75rem; }
-/* Revoke acts on the list it closes; making one is a step of its own. */
+/* Under the list, Make a token leads and Revoke follows it; with no list,
+   making one is set off from the empty line. */
 #tokens > .token-add { margin-top: 1.5rem; }
+#tokens > .devices + .token-add { margin-top: 0.75rem; }
 #tokens .confirm form > label, #tokens .confirm form > fieldset { width: 100%; }
 /* Revoke's button posts the list's form from inside the confirm, so it
    has no form of its own to space it off the line above. */
