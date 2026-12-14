@@ -112,6 +112,9 @@ type issuedView struct {
 	MailError string
 	// Held is the URL that shows this again for a few minutes, or "".
 	Held string
+	// Done is where the panel's Done goes: back to the person's page when
+	// the link was made there, or "" for the People list.
+	Done string
 }
 
 func (g *Gateway) peopleUser(w http.ResponseWriter, r *http.Request) (auth.User, bool) {

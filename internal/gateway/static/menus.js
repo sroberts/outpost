@@ -73,6 +73,22 @@
     var a = e.target.closest && e.target.closest("a[href^='#']");
     if (a && a.getAttribute("href") === location.hash) reveal();
   });
+  // A password asked for only to change an email shows once the email
+  // typed differs from the one saved, and stays when it's the field at
+  // fault. Without this script it's always there.
+  var asked = document.querySelectorAll("[data-recheck-for]");
+  var at = asked.length && document.getElementById(asked[0].getAttribute("data-recheck-for"));
+  var faulted = Array.prototype.some.call(asked, function (el) { return el.hasAttribute("aria-invalid"); });
+  if (at && !faulted) {
+    var norm = function (s) { return (s || "").trim().toLowerCase(); };
+    var saved = norm(at.getAttribute("data-saved"));
+    var sync = function () {
+      var same = norm(at.value) === saved;
+      asked.forEach(function (el) { el.hidden = same; });
+    };
+    at.addEventListener("input", sync);
+    sync();
+  }
   var target = reveal();
   if (target && target.hasAttribute("tabindex")) target.focus({ preventScroll: true });
   // A refused setting comes back in place, with no hash to land on, so its

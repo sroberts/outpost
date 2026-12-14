@@ -313,7 +313,8 @@ Plain and certain; one filled button per form.
 - **Style:** night fill, porcelain text, 1px field-edge border, 6px radius, 46px tall, 0.6rem 0.75rem padding. Labels stack above in field-label type.
 - **Hover:** border turns beam teal.
 - **Focus:** border turns lamp amber, with the amber ring tightened to a 1px offset.
-- **Error:** border in Signal Red Ink when `aria-invalid`, with the error message above the form in Signal Red Ink, 550 weight, announced as an alert.
+- **Error:** border in Signal Red Ink when `aria-invalid`, with the error message directly under the field at fault in Signal Red Ink, 550 weight, announced as an alert, and that field focused. An error that belongs to no one field (a conflict, a store failure) sits above the form instead.
+- **Asked only when needed:** a password a form needs for one change (the account page's email) shows once that change is typed, and stays when it's the field at fault. Without script it is always shown.
 
 ### Navigation
 The rail: a full-width bar with a 1px rule beneath. Left, the host in 13px dim monospace (porcelain on hover), padded to a tall tap area and truncated with an ellipsis. Right, the account pill and the quiet sign-out pill. A skip link ("Skip to apps") sits above the rail off-screen and drops in as an amber tab on focus.
@@ -356,6 +357,12 @@ A 16px station for a row that isn't on the line (an AI model, the mail account):
 
 ### Rows and settings lines
 Lists that aren't stations (secrets, sign-ins, providers) are rows under 1px rules: a row name, a 14px dim meta sentence, then a row of pills. An app's own settings sit under its Manage menu as lines that open one at a time: a 15px 600 name on the left, a dim count on the right (Signal Red Ink when something needs attention), the chevron at the end. Reference matter read once (how apps call the AI endpoint) folds the same way under a real heading.
+
+### Apps someone can open
+`.open-apps`: on the account page and a person's page, the apps someone can open, as rows under 1px rules: the app's name as a 17px 650 link on the left, and on the right a 14px dim reason ("Through the family group", "Shared with you"), with a beam "Change" link on a person's page. A non-admin with none still gets the panel, saying "None yet" and who to ask; an admin gets no list, since they open everything.
+
+### Person page
+Everything an admin can do to one person lives on their page, in panels: Name and email (edit, and Confirm their email for one they set themselves), Access, Where they're signed in, Security keys, Password (a reset or invite link, or setting one for someone beside you) and Remove. The People list is the overview, with each person's links and an Edit kept on their row for speed.
 
 ### Logs
 The one page that leaves the 40rem measure: at the breakpoint it, its rail and its footer widen to 72rem, because log output is long and wrapping it wastes the screen. App, Level and Show share one row; Stream, Lines and Containing fold under a "More filters" disclosure that opens itself when one of them is set. Lines are monospaced; at the breakpoint they become columns (time, app when showing every app, level, message, with fields beneath the message) shared down the list through a subgrid, and below it each line keeps a wrapping meta row above its message. A level is a plain 12px word in a rule outline, not a status label: dim for info, porcelain on a field-edge outline for a warning, Signal Red Ink for an error. Amber marks no level.

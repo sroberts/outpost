@@ -919,6 +919,10 @@ form > .hint.field-hint, form > .error.field-hint { margin: -0.65rem 0 0; text-w
 }
 .people .fold .ref > summary:hover .count { border-color: var(--beam); }
 .link-form .check[hidden] { display: none; }
+/* The account page asks for the password only to change an email: menus.js
+   hides it until the email differs, and a label or input's display would
+   otherwise beat [hidden]. */
+[data-recheck-for][hidden] { display: none; }
 fieldset.apps, fieldset.models { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; padding: 0; border: 0; min-width: 0; }
 fieldset.apps legend, fieldset.models legend { padding: 0; margin-bottom: 0.25rem; font-weight: 550; font-size: var(--t15); }
 label.check {

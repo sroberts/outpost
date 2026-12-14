@@ -23,6 +23,9 @@ type profileView struct {
 	// Unconfirmed is a saved email they set themselves, which apps aren't
 	// told until an admin confirms it (appEmail).
 	Unconfirmed bool
+	// Saved is the email as stored, so the page can ask for the password
+	// only once the one typed differs from it.
+	Saved string
 }
 
 // openApp is one app its viewer can open, with why, so someone can see what
@@ -99,12 +102,12 @@ func (g *Gateway) saveDetails(w http.ResponseWriter, r *http.Request, u auth.Use
 	email := strings.TrimSpace(r.PostForm.Get("email"))
 	fail := func(status int, msg string, rechecked bool) {
 		d := g.accountData(r, u)
-		d.Profile = &profileView{Name: name, Email: email, Error: msg, Rechecked: rechecked}
+		d.Profile = &profileView{Name: name, Email: email, Error: msg, Rechecked: rechecked, Saved: u.Email}
 		g.render(w, r, status, "account", d)
 	}
 	taken := func() {
 		d := g.accountData(r, u)
-		d.Profile = &profileView{Name: name, Email: email, EmailTaken: true,
+		d.Profile = &profileView{Name: name, Email: email, EmailTaken: true, Saved: u.Email,
 			Error: "Someone else here already has that email. Use one that's yours alone."}
 		g.render(w, r, http.StatusBadRequest, "account", d)
 	}
@@ -142,7 +145,7 @@ func (g *Gateway) saveDetails(w http.ResponseWriter, r *http.Request, u auth.Use
 			return
 		}
 		d := g.accountData(r, cur)
-		d.Profile = &profileView{Name: cur.DisplayName, Email: cur.Email,
+		d.Profile = &profileView{Name: cur.DisplayName, Email: cur.Email, Saved: cur.Email,
 			Error: "Your details were changed while you were saving. Here they are now; make your change again."}
 		g.render(w, r, http.StatusConflict, "account", d)
 		return
