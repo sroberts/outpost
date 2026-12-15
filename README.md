@@ -19,6 +19,10 @@ The manifest is the source of truth: you declare services as TOML files, and
 `outpost` reconciles what is running to match. Process supervision is Outpost's
 own code; `launchd` or `systemd` only keeps the Outpost daemon itself alive.
 
+<p><img src="docs/demo.gif" alt="outpost tui: the Overview, then the Services view with four running apps, one app's detail zoomed in, and its log in a panel" width="800"></p>
+
+Recorded from [`docs/demo.tape`](docs/demo.tape) with [VHS](https://github.com/charmbracelet/vhs) against four stand-in apps.
+
 ## Why
 
 - **One file to copy onto a machine.** The supervisor, CLI, dashboard and
@@ -173,6 +177,45 @@ The README covers getting started. The rest of the reference is in `docs/`:
 - [For app authors](docs/app-authors.md): the contract an app follows to run under Outpost, and the apps that already do.
 - [Deviations from the spec](docs/deviations.md): where this code and spec.md disagree.
 - [Building a new app with an agent](docs/new-app-with-an-agent.md)
+
+## Troubleshooting
+
+**`warning: no daemon running; showing declared services only`**
+`outpost list` reads your manifests but nothing is supervising them. Start the
+daemon with `outpost serve`, or keep it running with `outpost install --enable`
+([Running at startup](docs/operations.md#running-at-startup)).
+
+**`an outpost daemon is already running (pid N)`**
+Another `outpost serve` owns this home, often the one `outpost install --enable`
+started. Use it, or stop it before starting another. To run a second Outpost for
+testing, give it its own home with `--home` or `OUTPOST_HOME`.
+
+**An app keeps restarting**
+Its healthcheck is failing or the process exits. Read why with
+`outpost logs <service> --level warn`
+([Logs](docs/cli.md#logs)), and check its
+[restart policy](docs/apps.md#restart-policies) and
+[startup grace](docs/apps.md#startup-grace) if it is slow to start.
+
+**`... has no published release, or is private and no credentials were found`**
+`outpost add owner/repo` only installs published releases. For a private
+repository, run `gh auth login` or set `GITHUB_TOKEN`.
+
+**`release vX publishes no asset for linux/arm64`**
+The release has no binary for this machine. Name the asset pattern with
+`asset = "...${GOOS}-${GOARCH}"` in the repository's `outpost.toml`, or add the
+app from a binary you built with `--binary`
+([Adding and removing services](docs/apps.md#adding-and-removing-services)).
+
+**`checksum mismatch for ...; refusing to install`**
+The download doesn't match the release's checksums, so nothing was installed.
+Run the command again; if it keeps failing, the release itself is broken.
+
+**An app has no tailnet address**
+Tailscale is off until you turn it on. See [Tailscale](docs/tailscale.md#tailscale),
+or [Running without Tailscale](docs/configuration.md#running-without-tailscale).
+
+Something else? Ask in an issue ([SUPPORT.md](SUPPORT.md)).
 
 ## Development
 
