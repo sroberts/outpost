@@ -1,0 +1,17 @@
+# Groups the notes that "Generate release notes" writes, by PR label.
+changelog:
+  exclude:
+    labels: [duplicate, invalid, wontfix]
+  categories:
+    - title: Features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Accessibility
+      labels: [accessibility]
+    - title: Docs
+      labels: [documentation]
+    - title: Dependencies
+      labels: [dependencies, github_actions, go]
+    - title: Other
+      labels: ["*"]
