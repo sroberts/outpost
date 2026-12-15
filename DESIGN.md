@@ -367,6 +367,9 @@ Lists that aren't stations (secrets, sign-ins, providers) are rows under 1px rul
 ### Access tokens
 Your own tokens sit in a panel on the account page; an admin's `/tokens` lists everyone's, filtered by person or app. Each token is a row: its name, a dim meta sentence (apps, made, expires, last used and from where), and Rotate. Making one or rotating one asks for your password; the secret is shown once, on the page that answers the form, with Copy.
 
+### Connect an assistant
+`/connect`, for anyone signed in, linked from the account page's Access tokens panel and an admin's places. Three panels: the apps with tools, each a row with its portal address and a Check pill whose result sits under it (green `notice` when it connects, `check-err` with the reason when not); a form for the client, apps (all ticked), expiry (90 days) and password; and what claude.ai can reach. Making one answers with a shown-once page, like a new token: the check repeated with the token, the chosen client's setup with Copy, the other clients behind a confirm, and "I've set it up" as the only way off. The token is always scoped to the apps picked, never every app.
+
 ### Person page
 Everything an admin can do to one person lives on their page, in panels: Name and email (edit, and Confirm their email for one they set themselves), Access, Where they're signed in, Security keys, Password (a reset or invite link, or setting one for someone beside you) and Remove. The People list is the overview, with each person's links and an Edit kept on their row for speed.
 

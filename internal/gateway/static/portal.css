@@ -97,6 +97,7 @@
   --g-theme: url("/.outpost/static/glyphs/theme.svg");
   --g-bus: url("/.outpost/static/glyphs/bus.svg");
   --g-token: url("/.outpost/static/glyphs/token.svg");
+  --g-plug: url("/.outpost/static/glyphs/plug.svg");
   scrollbar-color: var(--rule) var(--night);
 }
 @media (pointer: coarse) {
@@ -392,6 +393,7 @@ h2 { font-size: var(--t19); font-weight: 680; }
 .places a[href="/people"] { --glyph: var(--g-people); }
 .places a[href="/secrets"] { --glyph: var(--g-key); }
 .places a[href="/tokens"] { --glyph: var(--g-token); }
+.places a[href="/connect"] { --glyph: var(--g-plug); }
 .places a[href="/ai"] { --glyph: var(--g-spark); }
 .places a[href="/mail"] { --glyph: var(--g-mail); }
 .places a[href="/logs"] { --glyph: var(--g-lines); }
@@ -519,13 +521,13 @@ form[data-keys="create"] > .hint { margin: 0; }
 pre.cmd { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 1rem; margin: 1rem 0 0; }
 .filters label { flex: 1 1 10rem; }
-#tokens select, .filters select {
+#tokens select, .filters select, .connect select {
   font: inherit; color: var(--porcelain); background: var(--night); width: 100%; min-width: 0;
   min-height: var(--field); padding: calc(var(--space) * 0.75) 0.75rem;
   border: var(--edge) solid var(--field-edge); border-radius: var(--radius);
 }
-#tokens select:hover, .filters select:hover { border-color: var(--beam); }
-#tokens select:focus-visible, .filters select:focus-visible { outline-offset: 1px; border-color: var(--lamp); }
+#tokens select:hover, .filters select:hover, .connect select:hover { border-color: var(--beam); }
+#tokens select:focus-visible, .filters select:focus-visible, .connect select:focus-visible { outline-offset: 1px; border-color: var(--lamp); }
 #token-make { scroll-margin-top: 1rem; }
 .scope-apps { display: grid; padding-left: 2rem; }
 /* What must not be missed (a key the account still needs, codes shown only

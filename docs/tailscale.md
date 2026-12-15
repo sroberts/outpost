@@ -242,13 +242,15 @@ https://sous.<tailnet>.ts.net/mcp   from anywhere, with an internet token for so
 https://sous.<tailnet>.ts.net/      tailnet only, behind the login, as before
 ```
 
-On claude.ai, add a custom connector with that URL. Under **Request headers**,
-send `Authorization` with `Bearer opat_…`. Claude's phone apps then have it
-like any other connector. Anthropic describes request headers as a beta for a
-limited set of organizations. If adding a connector doesn't offer them, this
-can't be used yet, since Outpost has no OAuth server. Add the connector for
-yourself, not for a Team or Enterprise organization, which would send your
-token for every member.
+On claude.ai, add a custom connector with that URL and nothing else. Claude
+opens Outpost's sign-in in your browser, on the tailnet; sign in and press
+**Allow**, and Claude renews its own access from then on, with no token to
+make. The portal's **Connect an assistant** page lists these addresses. The
+design is in `docs/design/mcp-oauth.md`. A token made with `--internet` also
+works, sent under the connector's **Request headers**, where Anthropic offers
+them. Claude's phone apps then have it like any other connector. Add the
+connector for yourself, not for a Team or Enterprise organization, which
+would act as you for every member.
 
 The switch is also in the portal, in the app's **Internet access** setting,
 apart from its public paths. As there, **a setting made in the portal wins

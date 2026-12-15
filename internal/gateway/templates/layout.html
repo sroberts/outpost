@@ -32,6 +32,7 @@
 {{end}}{{if .PeopleLink}}<li><a href="/people"{{if or (eq .Page "people") (eq .Page "person")}} aria-current="page"{{end}}>People</a></li>
 {{end}}{{if .SecretsLink}}<li><a href="/secrets"{{if eq .Page "secrets"}} aria-current="page"{{end}}>Secrets</a></li>
 {{end}}{{if .TokensLink}}<li><a href="/tokens"{{if eq .Page "tokens"}} aria-current="page"{{end}}>Access tokens</a></li>
+{{end}}{{if .ConnectLink}}<li><a href="/connect"{{if eq .Page "connect"}} aria-current="page"{{end}}>Connect an assistant</a></li>
 {{end}}{{if .AILink}}<li><a href="/ai"{{if eq .Page "ai"}} aria-current="page"{{end}}>AI models</a></li>
 {{end}}{{if .MailLink}}<li><a href="/mail"{{if eq .Page "mail"}} aria-current="page"{{end}}>Mail</a></li>
 {{end}}{{if .ThemeLink}}<li><a href="/theme"{{if eq .Page "theme"}} aria-current="page"{{end}}>Theme</a></li>
@@ -45,8 +46,8 @@
 {{end}}
 {{define "rail"}}<header class="rail">
 <div class="rail-in">
-{{if or (eq .Page "codes") (eq .Page "token")}}<span class="home">{{.Host}}</span>{{else}}<a class="home" href="{{.Home}}"><span class="sr">Apps on </span>{{.Host}}</a>{{end}}
-{{/* Recovery codes and a new token are shown once: Sign out there would lose them. */}}{{if and .Who (ne .Page "codes") (ne .Page "token")}}<nav class="acct" aria-label="Account">
+{{if .Once}}<span class="home">{{.Host}}</span>{{else}}<a class="home" href="{{.Home}}"><span class="sr">Apps on </span>{{.Host}}</a>{{end}}
+{{/* Recovery codes and a new token are shown once: Sign out there would lose them. */}}{{if and .Who (not .Once)}}<nav class="acct" aria-label="Account">
 <a class="pill" href="/account"><span class="sr">Account: </span>{{.Who}}</a>
 <form method="post" action="/logout"><button class="pill quiet" type="submit">Sign out</button></form>
 </nav>{{end}}

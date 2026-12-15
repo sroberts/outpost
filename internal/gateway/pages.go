@@ -112,7 +112,7 @@ func loadAsset(file string) (*staticAsset, error) {
 
 func loadPages() (pages, error) {
 	p := pages{}
-	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "forgot", "people", "person", "token", "tokens"} {
+	for _, name := range []string{"login", "setup", "portal", "message", "account", "updates", "add", "secrets", "ai", "mail", "authorize", "logs", "bus", "key", "codes", "theme", "link", "forgot", "people", "person", "token", "tokens", "connect", "connected"} {
 		t, err := template.New(name).Funcs(template.FuncMap{
 			"lower": strings.ToLower,
 			// args hands a defined template more than one value.
@@ -131,6 +131,7 @@ func loadPages() (pages, error) {
 type pageData struct {
 	Title    string
 	Page     string // the template it's drawn with, so the admin's places can mark this one
+	Once     bool   // the page shows a secret for the only time; see shownOnce
 	Error    string
 	Notice   string // a quiet confirmation, such as being signed out
 	App      string
@@ -158,24 +159,30 @@ type pageData struct {
 	TokensLink  bool // the admin's list of everyone's access tokens
 	// Tokens is the account page's access tokens panel, AllTokens the
 	// admin's page of everyone's, and NewToken a secret shown once.
-	Tokens     *tokensData
-	AllTokens  *tokensAdmin
-	NewToken   *newToken
-	Secrets    *secretsView
-	AILink     bool // the AI models page is there for this user
-	AI         *aiView
-	MailLink   bool // the Mail page is there for this user
-	Mail       *mailView
-	LogsLink   bool // the Logs page is there for this user
-	Logs       *logsView
-	BusLink    bool // the Event Bus page is there for this user
-	Bus        *busView
-	UpdateRows []updateRow
-	ByHand     string // apps not from a release, in words
-	AllCount   int    // apps "Update all" would update
-	AllRunning bool   // an update of one or more apps is under way
-	Checked    string // when releases were last checked, in words
-	Refresh    bool   // reload while something on the page is in progress
+	Tokens    *tokensData
+	AllTokens *tokensAdmin
+	NewToken  *newToken
+	// Connect is the page that connects an MCP client, and Connected its
+	// setup, with a new token in it, shown once.
+	Connect   *connectView
+	Connected *connectedView
+	Secrets   *secretsView
+	AILink    bool // the AI models page is there for this user
+	AI        *aiView
+	MailLink  bool // the Mail page is there for this user
+	Mail      *mailView
+	LogsLink  bool // the Logs page is there for this user
+	// ConnectLink is the page that connects an MCP client to apps.
+	ConnectLink bool
+	Logs        *logsView
+	BusLink     bool // the Event Bus page is there for this user
+	Bus         *busView
+	UpdateRows  []updateRow
+	ByHand      string // apps not from a release, in words
+	AllCount    int    // apps "Update all" would update
+	AllRunning  bool   // an update of one or more apps is under way
+	Checked     string // when releases were last checked, in words
+	Refresh     bool   // reload while something on the page is in progress
 	// Icons draws the sprite the usage figures and actions use, when any show.
 	Icons bool
 	// Poll reloads the catalog while an action runs, by script so an open
@@ -290,6 +297,7 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 	d.Home = g.portalLink()
 	d.Version = version.Get().Version
 	d.Page = name
+	d.Once = shownOnce(name)
 	d.TouchIcon = icon180URL
 	if g.push != nil && d.Who != "" && !d.Restricted {
 		d.PushJS, d.PushKey = pushJSURL, g.push.PublicKey()
@@ -305,6 +313,7 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 		d.SecretsLink = g.secrets != nil
 		d.PeopleLink = true
 		d.TokensLink = true
+		d.ConnectLink = true
 		d.AILink = g.ai != nil
 		d.MailLink = g.mail != nil
 		d.LogsLink = g.logs != nil
@@ -327,7 +336,7 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 // shownOnce names the pages that show a secret for the only time: their
 // rail drops Sign out and the account link, and they list no places, so the
 // one way off is the button that says it's kept.
-func shownOnce(name string) bool { return name == "codes" || name == "token" }
+func shownOnce(name string) bool { return name == "codes" || name == "token" || name == "connected" }
 
 // pageHeaders lock the gateway's own pages down. They go on nothing proxied:
 // an app's headers are the app's business.

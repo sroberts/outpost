@@ -86,6 +86,12 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 		default:
 			g.addPage(w, r)
 		}
+	case connectPath:
+		if r.Method == http.MethodPost {
+			g.connectSubmit(w, r)
+		} else {
+			g.connectPage(w, r)
+		}
 	case tokensPath:
 		if r.Method == http.MethodPost {
 			g.tokensAdminSubmit(w, r)
