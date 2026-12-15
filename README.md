@@ -23,6 +23,20 @@ own code; `launchd` or `systemd` only keeps the Outpost daemon itself alive.
 
 Recorded from [`docs/demo.tape`](docs/demo.tape) with [VHS](https://github.com/charmbracelet/vhs) against four stand-in apps.
 
+## Contents
+
+- [Why](#why)
+- [Features](#features)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Ways to use it](#ways-to-use-it)
+- [Status](#status)
+- [Documentation](#documentation)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+- [Contributing](#contributing)
+- [License](#license)
+
 ## Why
 
 - **One file to copy onto a machine.** The supervisor, CLI, dashboard and
