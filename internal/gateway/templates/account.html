@@ -216,6 +216,7 @@
 {{define "tokens"}}{{with .Tokens}}<section class="panel" aria-labelledby="tokens-title" id="tokens">
 <h2 id="tokens-title">Access tokens</h2>
 <p class="hint">A token lets a script or an MCP client, such as Claude Code, reach your apps as you, without signing in. It reaches only apps you can open, and stops when you change your password or sign out everywhere.</p>
+<p class="hint">For Claude Code or Claude Desktop, <a href="/connect">Connect an assistant</a> makes the token and its setup together.</p>
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{if and .Error (eq .ErrorIn "revoke")}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{if .List}}<form method="post" action="/account#tokens" id="tokens-revoke">

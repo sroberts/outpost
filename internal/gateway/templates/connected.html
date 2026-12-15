@@ -1,0 +1,45 @@
+{{define "body"}}
+{{template "rail" .}}
+<main class="page connect">
+{{with .Connected}}<h1>Set up {{.Label}}</h1>
+<p class="lede">A token named <strong>{{.Name}}</strong> for {{.Apps}}, which {{.Expires}}. It's in the setup below, and this is the only time it's shown.</p>
+<section class="panel" aria-labelledby="checks-title">
+<h2 id="checks-title">Checked with the token</h2>
+<ul class="devices">
+{{range .Checks}}<li class="device"><div class="body">
+<p class="device-name">{{.Title}}</p>
+{{with .Check}}<p class="{{if .OK}}notice{{else}}check-err{{end}}">{{.Words}}</p>{{end}}
+</div></li>
+{{end}}</ul>
+</section>
+<section class="panel" aria-labelledby="setup-title">
+<h2 id="setup-title">Setup</h2>
+{{if eq .Client "code"}}{{template "setup-code" .}}{{else if eq .Client "desktop"}}{{template "setup-desktop" .}}{{else}}{{template "setup-other" .}}{{end}}
+<details class="confirm">
+<summary class="pill"><span>For another client<span aria-hidden="true">…</span></span></summary>
+{{if ne .Client "code"}}{{template "setup-code" .}}{{end}}
+{{if ne .Client "desktop"}}{{template "setup-desktop" .}}{{end}}
+{{if ne .Client "other"}}{{template "setup-other" .}}{{end}}
+</details>
+<p class="hint">Anyone with this setup can use these apps as you. Keep it out of shared files and chats; you can revoke the token under Access tokens on your account page.</p>
+{{/* A real navigation, not a #fragment, so the setup with the token in
+it leaves the screen. */}}<p class="onward"><a class="button" href="/connect?done=1">I've set it up</a></p>
+</section>
+{{end}}</main>
+{{end}}
+{{define "setup-code"}}<h3>Claude Code</h3>
+<p class="hint">Run in a terminal. <code>--scope user</code> makes them available in every project.</p>
+<pre class="cmd"><code id="setup-code">{{.Code}}</code></pre>
+{{template "setup-copy" "setup-code"}}{{end}}
+{{define "setup-desktop"}}<h3>Claude Desktop</h3>
+<p class="hint">In Claude Desktop, open Settings, then Developer, then Edit Config. Add these under <code>mcpServers</code> in <code>claude_desktop_config.json</code> and restart it. It runs the <code>mcp-remote</code> bridge, which needs Node.js.</p>
+<pre class="cmd"><code id="setup-desktop">{{.Desktop}}</code></pre>
+{{template "setup-copy" "setup-desktop"}}{{end}}
+{{define "setup-other"}}<h3>Another MCP client</h3>
+<p class="hint">Most clients that speak Streamable HTTP take this, or the same address and header in their own settings.</p>
+<pre class="cmd"><code id="setup-other">{{.Other}}</code></pre>
+{{template "setup-copy" "setup-other"}}{{end}}
+{{define "setup-copy"}}<div class="codes-actions" data-copy-actions hidden>
+<button class="plain" type="button" data-copy="{{.}}">Copy</button>
+<p class="hint" data-copied role="status"></p>
+</div>{{end}}

@@ -27,6 +27,34 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(w, `<!doctype html><title>frame</title><iframe id="portal" src=%q></iframe>`, r.URL.Query().Get("src"))
 	})
+	// Just enough of MCP's Streamable HTTP for the connect page's check:
+	// initialize, the notification after it, and one tool.
+	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			return
+		}
+		var msg struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		var result string
+		switch msg.Method {
+		case "initialize":
+			w.Header().Set("Mcp-Session-Id", "e2e")
+			result = `{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"echo","version":"1"}}`
+		case "tools/list":
+			result = `{"tools":[{"name":"echo","description":"Says it back","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}}}]}`
+		default:
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, msg.ID, result)
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		seen := map[string]any{"headers": map[string]string{}, "cookies": []string{}}
 		for name, v := range r.Header {

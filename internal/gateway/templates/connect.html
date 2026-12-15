@@ -1,0 +1,65 @@
+{{define "body"}}
+{{template "rail" .}}
+<main class="page connect">
+<p class="back"><a href="{{.Home}}">Back to apps</a></p>
+<h1>Connect an assistant</h1>
+{{with .Connect}}<p class="lede">Claude Code, Claude Desktop and other MCP clients can use your apps' tools as you. This makes a token for the apps you pick and gives you the setup to paste, checked.</p>
+{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+{{if .Error}}<p class="error" id="connect-error" role="alert">{{.Error}}</p>{{end}}
+<section class="panel" aria-labelledby="apps-title">
+<h2 id="apps-title">Apps with tools</h2>
+{{if .Apps}}<p class="hint">A client reaches each one at its address on this portal, so it has to run somewhere that can reach the portal.</p>
+<ul class="devices">
+{{range .Apps}}<li class="device">
+<div class="body">
+<p class="device-name">{{.Title}}</p>
+<p class="device-meta"><code>{{.URL}}</code></p>
+{{with .Down}}<p class="device-meta">{{.}}</p>{{end}}
+{{with .Check}}<p class="{{if .OK}}notice{{else}}check-err{{end}}" role="status">{{.Words}}</p>{{end}}
+</div>
+<form method="post" action="/connect">
+<input type="hidden" name="action" value="check">
+<input type="hidden" name="app" value="{{.Name}}">
+<button class="pill" type="submit">Check<span class="sr"> {{.Title}}</span></button>
+</form>
+</li>
+{{end}}</ul>
+{{else}}<p class="empty">None of the apps you can open has tools for an assistant yet.</p>
+{{end}}{{if .Unset}}<p class="hint">{{range $i, $t := .Unset}}{{if $i}}, {{end}}{{$t}}{{end}} {{if eq (len .Unset) 1}}says it has{{else}}say they have{{end}} tools, but {{if eq (len .Unset) 1}}its manifest doesn't{{else}}their manifests don't{{end}} say where, so no client can reach {{if eq (len .Unset) 1}}it{{else}}them{{end}}. Add <code>mcp_path = "/mcp"</code>, or wherever the app serves MCP, and apply.</p>
+{{end}}</section>
+{{if .Apps}}<section class="panel" aria-labelledby="make-title">
+<h2 id="make-title">Set one up</h2>
+<form method="post" action="/connect">
+<input type="hidden" name="action" value="make">
+<input type="hidden" name="username" value="{{$.Username}}" autocomplete="username">
+<fieldset class="apps">
+<legend>What you're connecting</legend>
+{{range .Clients}}<label class="check"><input type="radio" name="client" value="{{.Value}}"{{if eq .Value $.Connect.Client}} checked{{end}}> {{.Label}}</label>
+{{end}}</fieldset>
+<fieldset class="apps">
+<legend>Apps it can use</legend>
+{{range .Apps}}<label class="check"><input type="checkbox" name="app" value="{{.Name}}"{{if .Checked}} checked{{end}}> {{.Title}}</label>
+{{end}}</fieldset>
+<label>Token expires
+<select name="expires">
+{{range .Expiries}}<option value="{{.Value}}"{{if eq .Value $.Connect.Expiry}} selected{{end}}>{{.Label}}</option>
+{{end}}</select>
+</label>
+<p class="hint">The token reaches only the apps picked, as you, until it expires or you revoke it on your account page.</p>
+<label>Current password
+<input name="current" type="password" autocomplete="current-password" required{{if .BadPassword}} aria-invalid="true" aria-describedby="connect-error"{{end}}>
+</label>
+<button type="submit">Make a token and show the setup</button>
+</form>
+</section>
+{{end}}<section class="panel" aria-labelledby="web-title">
+<h2 id="web-title">Claude on the web and on phones</h2>
+<p class="hint">Claude's connectors on claude.ai and in Claude's phone apps connect from Anthropic's servers, not your device, so they can't use the addresses above. They need an app's MCP endpoint on the internet, which an admin turns on in the app's Internet access setting.</p>
+{{if .Internet}}<p class="hint">These are. Add a custom connector with the address alone; it signs you in here, with no token.</p>
+<ul class="devices">
+{{range .Internet}}<li class="device"><div class="body"><p class="device-name">{{.Title}}</p><p class="device-meta"><code>{{.URL}}</code></p></div></li>
+{{end}}</ul>
+{{else}}<p class="empty">None of your apps is on the internet.</p>
+{{end}}</section>
+{{end}}</main>
+{{end}}
