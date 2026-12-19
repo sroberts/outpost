@@ -308,11 +308,13 @@ func (g *Gateway) connectMake(w http.ResponseWriter, r *http.Request, u auth.Use
 
 // clientSetup writes each client's setup for apps, with the token in it.
 // A token is "opat_" and base64url, so in double quotes a shell takes it
-// as it is, and the JSON is written by the encoder.
+// as it is. An app's name is the admin's to choose and need not be a DNS
+// label, so it and its address are quoted for the shell when they need to
+// be. The JSON is written by the encoder.
 func clientSetup(apps []connectApp, secret string, allowHTTP bool) (code, desktop, other string) {
 	var b strings.Builder
 	for _, a := range apps {
-		fmt.Fprintf(&b, "claude mcp add --transport http --scope user %s %s \\\n  --header \"Authorization: Bearer %s\"\n", a.Name, a.URL, secret)
+		fmt.Fprintf(&b, "claude mcp add --transport http --scope user %s %s \\\n  --header \"Authorization: Bearer %s\"\n", shellQuote(a.Name), shellQuote(a.URL), secret)
 	}
 	code = strings.TrimSuffix(b.String(), "\n")
 
@@ -342,4 +344,14 @@ func clientSetup(apps []connectApp, secret string, allowHTTP bool) (code, deskto
 		return string(out)
 	}
 	return code, indent(ds), indent(others)
+}
+
+// shellQuote returns s as one word for a POSIX shell: as it is when every
+// byte is one a shell leaves alone, otherwise in single quotes, with any
+// single quote in it closed, escaped and reopened.
+func shellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.,:/@%+=") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

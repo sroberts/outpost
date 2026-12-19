@@ -232,6 +232,33 @@ func TestClientSetup_Formats(t *testing.T) {
 	}
 }
 
+func TestClientSetup_QuotesNamesForTheShell(t *testing.T) {
+	// A name is only held to a DNS label when the app has no subdomain or
+	// hostname, so the command can't take it as it is.
+	apps := []connectApp{{Name: "my notes;touch x", URL: "https://outpost.example.ts.net/mcp/my notes;touch x"}}
+	code, _, _ := clientSetup(apps, "opat_abc", false)
+	want := "claude mcp add --transport http --scope user 'my notes;touch x' 'https://outpost.example.ts.net/mcp/my notes;touch x' \\\n  --header \"Authorization: Bearer opat_abc\""
+	if code != want {
+		t.Errorf("code = %q\nwant %q", code, want)
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		"sous":                         "sous",
+		"https://h.ts.net/mcp/a-b_c.d": "https://h.ts.net/mcp/a-b_c.d",
+		"":                             "''",
+		"a b":                          "'a b'",
+		"it's":                         `'it'\''s'`,
+		"$(id)":                        "'$(id)'",
+		"a\nb":                         "'a\nb'",
+	} {
+		if got := shellQuote(in); got != want {
+			t.Errorf("shellQuote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func cutBetween(t *testing.T, s, from, to string) string {
 	t.Helper()
 	_, rest, ok := strings.Cut(s, from)
