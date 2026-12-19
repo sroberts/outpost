@@ -38,6 +38,8 @@ type route struct {
 	Source      string
 	Release     string
 	MCPPath     string // where the app serves MCP; "" if it doesn't say
+	// MCP is whether the manifest says the app serves MCP at all.
+	MCP bool
 	// Funnel is whether PublicPaths are meant to be answered from the
 	// internet, and FunnelState whether the node says they are.
 	Funnel      bool
@@ -149,7 +151,7 @@ func (g *Gateway) refreshRoutes(ctx context.Context) {
 		r := route{
 			Name: s.Name, Port: s.Port, Status: s.Status,
 			Title: s.Title, Description: s.Description, Hidden: s.Hidden,
-			Allow: s.Allow, PublicPaths: s.PublicPaths, MCPPath: s.MCPPath, Source: s.Source, Release: s.Release,
+			Allow: s.Allow, PublicPaths: s.PublicPaths, MCPPath: s.MCPPath, MCP: s.MCP, Source: s.Source, Release: s.Release,
 			Desired: s.Desired, Halted: s.Halted, RestartCount: s.RestartCount, NextAttempt: s.NextAttempt,
 			Funnel: s.Funnel, MCPFunnel: s.MCPFunnel, FromPortal: s.FromPortal, ManifestFunnel: s.ManifestFunnel,
 			ManifestPublicPaths: s.ManifestPublicPaths, TailscaleName: s.TailscaleName,

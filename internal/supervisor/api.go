@@ -53,6 +53,9 @@ type ServiceStatus struct {
 	Hidden      bool     `json:"hidden,omitempty"`
 	PublicPaths []string `json:"public_paths,omitempty"`
 	MCPPath     string   `json:"mcp_path,omitempty"`
+	// MCP is the manifest's mcp: the app says it serves MCP, whether or not
+	// MCPPath says where, so the portal can explain one that doesn't.
+	MCP bool `json:"mcp,omitempty"`
 	// Funnel is the manifest's funnel: whether public_paths are meant to be
 	// answered from the internet. Tailnet.Funnel says whether they are.
 	Funnel bool `json:"funnel,omitempty"`
@@ -347,6 +350,7 @@ func (s *Supervisor) statusOf(name string) ServiceStatus {
 		st.Release = svc.Release
 		st.PublicPaths = svc.PublicPaths
 		st.MCPPath = svc.MCPPath
+		st.MCP = svc.MCP
 		st.Funnel = svc.Funnel
 		st.MCPFunnel = svc.MCPFunnel
 		if m, ok := s.fromManifest[name]; ok {

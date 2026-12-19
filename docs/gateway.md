@@ -438,7 +438,8 @@ tell it from a browser. The app never sees the token itself.
 - **Apps only.** A token is refused on the portal, apart from its
   [MCP endpoints](#mcp-clients), and under `/.outpost/` on app hosts, so it
   can't reach the account page, updates or sign-in, and it never creates a
-  session or sets a cookie. Tokens are managed from the CLI.
+  session or sets a cookie. Tokens are managed from the CLI, or from the
+  account page.
 - **A failed token is an answer, not a fallback.** A token that is wrong, expired,
   revoked or out of scope gets a plain `401` with `WWW-Authenticate: Bearer`, and
   one whose user the `allow` list refuses gets a plain `403`; neither is
@@ -474,6 +475,21 @@ claude mcp add --transport http sous https://outpost.<tailnet>.ts.net/mcp/sous \
 
 Claude Desktop reaches it the same way through a local `mcp-remote` bridge.
 
+The portal's **Connect an assistant** page, `/connect`, does all of that for
+anyone signed in. It lists the apps they can open that have an `mcp_path`,
+each with a **Check** that runs `initialize` and `tools/list` through the
+portal and says how many tools came back, or what went wrong: no answer, a
+status that isn't MCP, or a tool a client will refuse, such as an input
+schema whose `properties` is `null`. Pick a client (Claude Code, Claude
+Desktop or another), the apps and an expiry, give your password, and it
+makes a token scoped to those apps, checks each one with it, and shows the
+setup once: the `claude mcp add` commands, a `claude_desktop_config.json`
+block that runs `mcp-remote` with the header in an environment variable, or
+the common `mcpServers` JSON with the URL and header. An admin is also told
+about any app whose manifest says `mcp = true` without an `mcp_path`. Apps
+whose MCP endpoint is on the internet are listed with the address to give
+claude.ai, which signs in by OAuth with no token.
+
 A request to `/mcp/<service>` goes through everything any token request does:
 the throttle, the token, its scope and the app's `allow` list. It then goes to
 the service at its `mcp_path`, with the query string kept, with `Host` set to
@@ -494,10 +510,10 @@ cookies on), `Mcp-Session-Id` passes through, and a service that is down gets
 a plain-text `502`. The portal answers OAuth discovery
 (`/.well-known/oauth-protected-resource` and the like) with a plain `404`, so
 a client whose token has stopped working reports that rather than looking for
-a sign-in. There is no OAuth server. Claude's connectors on claude.ai and in
+a sign-in. `/mcp/<name>` has no OAuth server. Claude's connectors on claude.ai and in
 Claude's phone apps run in Anthropic's cloud, not on your tailnet, so they
 can't use `/mcp/<name>`. They can use an app whose MCP endpoint is
-[put on the internet](tailscale.md#claudes-connectors-an-mcp-endpoint-from-the-internet), with a token made for it.
+[put on the internet](tailscale.md#claudes-connectors-an-mcp-endpoint-from-the-internet), which signs them in through Outpost.
 
 ## What Outpost trusts
 
