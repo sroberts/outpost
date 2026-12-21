@@ -42,12 +42,19 @@ const (
 	pushJSPath   = "/.outpost/static/push.js"
 	icon180Path  = "/.outpost/static/icon-180.png"
 	icon512Path  = "/.outpost/static/icon-512.png"
+	// The tab icon: the lamp, drawn to read at 16px, where the Home Screen
+	// icon's lighthouse is a smudge. favicon.ico is for browsers that ask for
+	// it at the root whatever the page says.
+	iconSVGPath = "/.outpost/static/icon.svg"
+	faviconPath = "/favicon.ico"
 )
 
 var (
 	pushJSURL  = versioned(pushJSPath, "static/push.js")
 	icon180URL = versioned(icon180Path, "static/icon-180.png")
 	icon512URL = versioned(icon512Path, "static/icon-512.png")
+	iconSVGURL = versioned(iconSVGPath, "static/icon.svg")
+	faviconURL = versioned(faviconPath, "static/favicon.ico")
 )
 
 // outpostSender is how Outpost's own notifications are named in the mute

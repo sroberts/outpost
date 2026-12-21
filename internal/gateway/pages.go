@@ -16,7 +16,7 @@ import (
 	"github.com/sroberts/outpost/internal/version"
 )
 
-//go:embed templates/*.html static/portal.css static/catalog.js static/poll.js static/return.js static/selfupdate.js static/menus.js static/logs.js static/bus.js static/keys.js static/people.js static/lighthouse.webp static/push.js static/sw.js static/icon-180.png static/icon-512.png static/glyphs/*.svg
+//go:embed templates/*.html static/portal.css static/catalog.js static/poll.js static/return.js static/selfupdate.js static/menus.js static/logs.js static/bus.js static/keys.js static/people.js static/lighthouse.webp static/push.js static/sw.js static/icon-180.png static/icon-512.png static/icon.svg static/favicon.ico static/glyphs/*.svg
 var assets embed.FS
 
 const (
@@ -249,6 +249,7 @@ type pageData struct {
 	Version              string // the build running, shown to anyone signed in
 	SpecLink             string // the app spec on GitHub, for an admin to hand to Claude
 	TouchIcon            string // the Home Screen icon
+	TabIcon, TabIconICO  string // the browser tab's icon, as SVG and for browsers without it
 	// PushJS keeps this device's subscription current on every signed-in
 	// page, and PushKey is what it subscribes with; both "" without push.
 	PushJS, PushKey string
@@ -299,6 +300,7 @@ func (g *Gateway) render(w http.ResponseWriter, r *http.Request, status int, nam
 	d.Page = name
 	d.Once = shownOnce(name)
 	d.TouchIcon = icon180URL
+	d.TabIcon, d.TabIconICO = iconSVGURL, faviconURL
 	if g.push != nil && d.Who != "" && !d.Restricted {
 		d.PushJS, d.PushKey = pushJSURL, g.push.PublicKey()
 	}
