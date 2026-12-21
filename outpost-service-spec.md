@@ -188,9 +188,10 @@ request you receive, on every path, except its own healthcheck on loopback.
 This is how an operator gets one login for all their services, so:
 
 - **Present no login of your own.** Treat the request as signed in. If your
-  service has optional built-in authentication — a password flag, a users
-  table — leave it off when `OUTPOST_AUTH=gateway`, or the operator signs in
-  twice.
+  service has optional built-in authentication — a password flag, accounts
+  with passwords — leave it off when `OUTPOST_AUTH=gateway`, or the operator
+  signs in twice. That's about logins, not records: keep whatever you need to
+  know about each user, keyed on their username (§20).
 - **Learn who is calling from the headers.** Every request carries:
 
   | Header | Contents |
@@ -220,6 +221,9 @@ This is how an operator gets one login for all their services, so:
   you can't know every host you're served at (Tailscale renames a node whose
   name is taken, after you've started), which is what `svc` is for. Trust none of these
   headers when `OUTPOST_AUTH` is unset — nothing strips them then.
+- **Decide whose data is whose.** Being signed in says who someone is, not
+  what they may see. More than one person can use you, and keeping their data
+  apart is your job: §20 is how.
 - **Log the request id.** `X-Outpost-Request-Id` is the id the gateway
   gave this request: it is in the gateway's access log and its own log, and
   goes back to the client in the response's header of the same name. Put it
@@ -358,6 +362,10 @@ Two consequences worth designing for:
   schema version anywhere but inside the directory itself.
 - **State written anywhere else is invisible to backup and lost on restore.**
   Not `$HOME`, not `/tmp`, not next to your binary, not a system-wide path.
+
+There is one directory for the service, not one per user. If you keep data for
+more than one person, separating it inside that directory is up to you (§20),
+and a backup or restore covers everyone's at once.
 
 Symlinks inside your storage directory are preserved by backup, but a restore
 refuses any archive whose entries escape the directory. Keep symlinks internal.
@@ -534,7 +542,7 @@ Do not build expecting any of this:
 | Identity on raw TCP | The gateway admits only allowed users' devices to a `tcp` forward, but tells you nothing about them; authenticate on those ports yourself |
 | A bind address | You bind loopback; Outpost never binds your port |
 | Webhook verification | Funnel can put your public paths on the internet, but Outpost can't check a sender's signature; verify it yourself (§3) |
-| Authorization | With the login gateway on, Outpost authenticates every request and tells you who it is (§3), but every user can open every app; decide what each may do yourself. Without the gateway, tailnet membership is the boundary |
+| Authorization | With the login gateway on, Outpost authenticates every request and tells you who it is (§3), and lets in only the users and groups the operator allows to open your app: everyone, unless they've set `allow` in your manifest or the portal. Admins can always open it. What each may see and do once inside is yours to decide (§20). Without the gateway, tailnet membership is the boundary |
 | Secrets in a file, or rotated in place | Outpost hands secrets over as environment variables and restarts you to change one; if you need a credential as a file, write it into your storage directory yourself |
 | A choice of AI model | Outpost gives you one LLM and one System 1 model, chosen by the operator from Ollama or a hosted provider (§15); for a model of your own choosing, bring its provider and key as a secret |
 | Service discovery | No registry; addresses are the operator's business |
@@ -598,6 +606,16 @@ A service conforms when all of these are true.
 - [ ] Serves nothing under `/.outpost/` and sets no cookie named `outpost` or `__Host-outpost`
 - [ ] Treats requests on public paths as anonymous, and verifies each webhook's signature
 - [ ] Authenticates every connection on a `tcp` port itself, and doesn't trust its source address
+
+**Multiple users** (§20)
+- [ ] Documents whether its data is shared, per-user or both
+- [ ] Keys per-user data on the username, never on email, display name or groups
+- [ ] Creates a user's record the first time it sees them, with no setup step
+- [ ] Checks ownership on the server, on every path to the data: pages, API, MCP, search, exports, feeds, events and background jobs
+- [ ] Answers a request for another user's object as if it didn't exist
+- [ ] Doesn't treat the first user, or any user, as an administrator unless configured to
+- [ ] With no gateway, keeps data under one local owner that can't be mistaken for a username
+- [ ] Passes the two-user check in §20
 
 **Updates** (when installed from a release, §14)
 - [ ] Every release has its binaries attached by the time it is published
@@ -815,6 +833,8 @@ OUTPOST_STORAGE_DIR=/tmp/probe ./myservice --port 8099   # must start clean
 # 8. Does not daemonize — the PID you start must be the one that stays
 ./myservice --port 8099 & echo "started $!" ; sleep 2 ; ps -p $!
 ```
+
+If you keep anything per user, run the two-user check in §20 as well.
 
 Then let Outpost exercise it for real:
 
@@ -1926,3 +1946,154 @@ b := bustest.Start(t,
 _, domJS := b.Connect(t, "domestique")
 _, spanJS := b.Connect(t, "span")
 ```
+
+---
+
+## 20. Handling multiple users
+
+An Outpost can have several users, and unless the operator says otherwise
+every one of them can open your app. The gateway settles who is calling (§3)
+and whether they may open you at all. It knows nothing about your data, so
+what each person sees once inside is up to you. An app that ignores this
+section still runs, and shows everyone the same thing.
+
+There is one of you, not one per user: one process, one port, one storage
+directory, serving everybody.
+
+### Decide whose data it is
+
+Choose one, and say which in your README, so an operator knows before
+inviting a second person:
+
+| Model | Means | Suits |
+|---|---|---|
+| **Shared** | everyone who can open you sees and changes the same data | a household recipe box, a shared shopping list |
+| **Per-user** | each person has their own, and nobody sees anyone else's | a training log, a journal, a reading list |
+| **Both** | some of each; say which is which | shared recipes with each person's own favourites |
+
+Shared is a fine answer when it's a decision. It isn't one to arrive at by
+not asking. Even in a shared app, preferences, read marks and drafts are
+usually each person's own, and it helps to record who added or changed a
+thing.
+
+Where people can share particular things, make private the default and
+sharing something a person does.
+
+### Key on the username
+
+`X-Outpost-User`, which is `sub` in the identity token, is the one identifier
+for a person. It is 1 to 32 characters of `a-z`, `0-9`, `.`, `_` and `-`,
+starting with a letter or digit, so it's safe as a database key, and Outpost
+has no way to change it once the user exists.
+
+- **Never key on the email, the display name or a group.** All of them
+  change, the email and name can be empty, and two people can have the same
+  name. Update your copy of them when they differ from what a request says.
+- **Create a user's record when you first see them.** There's no list of
+  users to fetch and no notice when one is added. Whoever arrives with a
+  username you don't know has been let in by the gateway: set up what they
+  need and carry on. Make it safe to happen twice at once, since a browser's
+  first page sends several requests together.
+- **Give nobody special treatment for being first.** The first person to
+  open you may not be the operator.
+
+**When a user is removed, you aren't told.** They stop arriving, and their
+data stays until you delete it. Outpost also lets a removed username be given
+out again, and nothing in the headers or the token tells the new person from
+the old one: they would open your app to the previous owner's data. So give
+the operator a way to delete, and ideally export, everything you hold for one
+username, and document it as a step to take when removing someone. Don't
+delete by yourself because someone has been away for a while.
+
+### Check ownership everywhere
+
+- **On the server, in the query.** Put the owner in the `WHERE` clause, or in
+  one data-access layer that every caller goes through, rather than
+  filtering a page after loading everything. Hiding a button isn't a check.
+- **Take the owner from the identity, never from the request.** A username in
+  a URL, a form or a JSON body, or an argument to an MCP tool, is something
+  the caller typed.
+- **Answer `404` for someone else's object,** just as for one that doesn't
+  exist, so guessing ids tells nobody what's there.
+- **Cover every way in:** the API and MCP as well as the pages, and search,
+  counts, exports, attachments and autocomplete, which are where leaks hide.
+  An access token arrives as its user (§3), so an agent sees what that person
+  would and no more.
+- **Tie sessions and connections to a user.** Record the username an
+  `Mcp-Session-Id` was made for and refuse it from anyone else. A WebSocket
+  or event stream belongs to whoever opened it: send it only their data.
+- **Put the user in cache keys.** A cached page, query or AI answer made from
+  one person's data must not be served to another. Send per-user responses
+  with `Cache-Control: private` or `no-store`, and remember that people share
+  browsers: clear what your page keeps in local storage or a service worker
+  when `user.username` in `/.outpost/frame.json` (§18) changes.
+- **Keep private data out of the logs.** Every admin can read them (§7).
+
+If keeping people's data apart matters, verify `X-Outpost-Identity` rather
+than trusting the plain header: without that, another process on the machine
+can connect to your port as anyone (§3).
+
+### Work with no request behind it
+
+Identity comes with a request, so anything that runs later has to carry it.
+
+- **Background jobs:** store the owner's username with the job when you queue
+  it, not the identity token, which lasts 60 seconds. An import or a sync
+  with an outside service belongs to the user who connected it, and so do the
+  credentials it uses. A secret from Outpost (§3) is the app's, so everyone
+  shares it.
+- **Public paths:** the request is anonymous whoever sent it (§3). If a feed
+  or webhook is one person's, give it an unguessable key of its own, find the
+  owner by the key, and let them replace it.
+- **Mail (§16):** addresses are the app's, and nothing says which user a
+  message is for. Don't work it out from the sender's address, which is easily
+  forged. If mail is per-user, let an alias be assigned to a user in your
+  settings.
+- **Notifications (§17):** always give `to`. Leaving it out sends to everyone
+  who can open you, which is right only for something everyone may see.
+- **Events (§19):** set `outpostuser` to the owner on everything that has one,
+  and when you receive one, act only on that user's data.
+- **Raw TCP (§1):** no user is named, so map your own keys or passwords to
+  usernames.
+
+### Who may do more
+
+Outpost doesn't tell you who its admins are: there is no such header or claim,
+and an Outpost admin can open every app without being on its list. What it
+gives you is `X-Outpost-Groups`, the same as `groups` in the token.
+
+If some people may do more than others, such as changing settings or deleting
+a user's data, take the names from configuration, an environment variable
+listing usernames or a group, and compare. Don't assume a group called
+`admin` means anything: groups are the operator's to name. With nothing
+configured, refuse those actions and say what to set, rather than allowing
+them to everyone. Read groups on each request, since they change, and never
+use one as the owner of data.
+
+### With no gateway
+
+When `OUTPOST_AUTH` is unset there are no users. Trust no identity header (§3)
+and treat everything as belonging to one local owner. Store it under a key no
+username can be, such as `_local`: usernames can't start with an underscore.
+
+An operator can turn the gateway on later, and that data then needs an owner.
+Don't give it to whoever signs in first. Let the operator name the username it
+goes to, in a setting or a command, and until they do, leave it where it is
+and log that it's waiting.
+
+### Check it with two users
+
+The mistakes here can't be seen with one user, so automate this. Run your app
+with `OUTPOST_AUTH=gateway` and send the headers yourself, or a token signed
+by a test key if you verify it:
+
+1. As `alice`, create one of everything you keep per user.
+2. As `bob`, never seen before, open the app. It works, and is empty.
+3. As `bob`, list, search, export, and call every MCP tool. Nothing of
+   Alice's appears, counts included.
+4. As `bob`, read, change and delete Alice's objects by id, on every path.
+   Each answers as an id that doesn't exist does.
+5. As `alice`, confirm nothing changed.
+6. Run the background jobs, and confirm each result went to its owner.
+7. Delete Alice's data as the operator would, and return as `alice`. It's
+   empty, and Bob's is untouched.
