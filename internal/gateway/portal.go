@@ -228,6 +228,10 @@ func (g *Gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 		g.serveAsset(w, r, "static/icon-180.png", "image/png")
 	case icon512Path:
 		g.serveAsset(w, r, "static/icon-512.png", "image/png")
+	case iconSVGPath:
+		g.serveAsset(w, r, "static/icon.svg", "image/svg+xml")
+	case faviconPath:
+		g.serveAsset(w, r, "static/favicon.ico", "image/x-icon")
 	case pushSubPath:
 		if g.push == nil {
 			http.NotFound(w, r)

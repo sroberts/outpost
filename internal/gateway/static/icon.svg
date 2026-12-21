@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The portal's lamp on the start of its line: a light on a post. The
+       halo is a solid ring and the stem short and thick so both survive 16px. -->
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="45%" r="50%">
+      <stop offset="22%" stop-color="#fff3df"/>
+      <stop offset="100%" stop-color="#f1c191"/>
+    </radialGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="#141a21"/>
+  <rect x="14" y="20" width="4" height="9" rx="1" fill="#79a59d"/>
+  <circle cx="16" cy="12" r="9" fill="#f1c191" fill-opacity="0.22"/>
+  <circle cx="16" cy="12" r="6" fill="url(#glow)"/>
+</svg>
