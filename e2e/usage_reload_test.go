@@ -21,11 +21,27 @@ func TestUsagePanelSurvivesTheActionReload(t *testing.T) {
 		chromedp.SendKeys(`input[name="password"]`, adminPassword, chromedp.ByQuery),
 		chromedp.SendKeys(`input[name="confirm"]`, adminPassword, chromedp.ByQuery),
 		chromedp.Submit(`form[action="/setup"]`, chromedp.ByQuery),
-		chromedp.WaitVisible(`li#app-echo.up a.name.go`, chromedp.ByQuery),
+		chromedp.WaitVisible(`li#app-echo`, chromedp.ByQuery),
 	))
+	// Echo may still be starting, and the page then reloads itself until it's
+	// up; a wait across that reload can lose the page and hang, so the test
+	// loads it itself until the row says up.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var up bool
+		must(t, chromedp.Run(ctx, chromedp.Navigate(d.portal+"/"),
+			chromedp.Evaluate(`!!document.querySelector("li#app-echo.up a.name.go")`, &up)))
+		if up {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("echo's row never showed it up")
+		}
+		time.Sleep(time.Second)
+	}
 
 	// Usage needs a sample or two before the row offers a panel.
-	deadline := time.Now().Add(30 * time.Second)
+	deadline = time.Now().Add(30 * time.Second)
 	for {
 		var has bool
 		must(t, chromedp.Run(ctx, chromedp.Navigate(d.portal+"/"),
