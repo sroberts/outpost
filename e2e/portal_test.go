@@ -63,14 +63,7 @@ func TestPortalInABrowser(t *testing.T) {
 	}
 
 	// First run: the one-time link creates the first admin and signs them in.
-	run("create the first admin",
-		chromedp.Navigate(d.setupURL),
-		chromedp.SendKeys(`input[name="username"]`, adminName, chromedp.ByQuery),
-		chromedp.SendKeys(`input[name="password"]`, adminPassword, chromedp.ByQuery),
-		chromedp.SendKeys(`input[name="confirm"]`, adminPassword, chromedp.ByQuery),
-		chromedp.Submit(`form[action="/setup"]`, chromedp.ByQuery),
-		chromedp.WaitVisible(`li#app-echo.up a.name.go`, chromedp.ByQuery),
-	)
+	setupAdmin(t, ctx, d)
 
 	// The session cookie is host-only and can't be read by script or sent
 	// cross-site: the __Host- prefix makes the browser itself enforce that.
@@ -183,6 +176,48 @@ func waitRestarted(t *testing.T, ctx context.Context, d *daemon) {
 		time.Sleep(250 * time.Millisecond)
 	}
 	t.Fatalf("the catalog didn't show echo back up after a restart; daemon log:\n%s", d.log())
+}
+
+// setupAdmin creates the first admin through the setup link and waits for
+// echo's row to show it up. One wait for that row has hung on CI until the
+// browser's two-minute timeout, with echo started and the admin made, and it
+// hasn't been reproduced, so every wait here has a timeout of its own, a look
+// that goes wrong is tried again, and a failure says what the page showed.
+func setupAdmin(t *testing.T, ctx context.Context, d *daemon) {
+	t.Helper()
+	page := func(ctx context.Context) string {
+		var s string
+		_ = chromedp.Run(ctx, chromedp.Evaluate(`location.href + " " + ((document.getElementById("app-echo") || {}).outerHTML || "no echo row")`, &s))
+		return s
+	}
+	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	err := chromedp.Run(sctx,
+		chromedp.Navigate(d.setupURL),
+		chromedp.SendKeys(`input[name="username"]`, adminName, chromedp.ByQuery),
+		chromedp.SendKeys(`input[name="password"]`, adminPassword, chromedp.ByQuery),
+		chromedp.SendKeys(`input[name="confirm"]`, adminPassword, chromedp.ByQuery),
+		chromedp.Submit(`form[action="/setup"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`li#app-echo`, chromedp.ByQuery),
+	)
+	cancel()
+	if err != nil {
+		t.Fatalf("create the first admin: %v; the page: %s", err, page(ctx))
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var up bool
+		lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := chromedp.Run(lctx, chromedp.Navigate(d.portal+"/"),
+			chromedp.Evaluate(`!!document.querySelector("li#app-echo.up a.name.go")`, &up))
+		cancel()
+		if err == nil && up {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("echo's row never showed it up: %v; the page: %s", err, page(ctx))
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // newBrowser starts a headless browser that resolves every host under domain
