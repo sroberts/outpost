@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"strconv"
 	"testing"
 	"time"
@@ -23,19 +24,25 @@ func TestUsagePanelSurvivesTheActionReload(t *testing.T) {
 		chromedp.Submit(`form[action="/setup"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`li#app-echo`, chromedp.ByQuery),
 	))
-	// Echo may still be starting, and the page then reloads itself until it's
-	// up; a wait across that reload can lose the page and hang, so the test
-	// loads it itself until the row says up.
+	// One wait for the row to show up here has hung on CI until the test's
+	// two-minute timeout, with echo started and the admin made, and it hasn't
+	// been reproduced. Each look is a fresh load with its own timeout, so a
+	// load that goes wrong is tried again, and a row that never comes up is
+	// reported as it stood.
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		var up bool
-		must(t, chromedp.Run(ctx, chromedp.Navigate(d.portal+"/"),
-			chromedp.Evaluate(`!!document.querySelector("li#app-echo.up a.name.go")`, &up)))
-		if up {
+		var row string
+		lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := chromedp.Run(lctx, chromedp.Navigate(d.portal+"/"),
+			chromedp.Evaluate(`!!document.querySelector("li#app-echo.up a.name.go")`, &up),
+			chromedp.Evaluate(`location.href + " " + ((document.getElementById("app-echo") || {}).outerHTML || "no echo row")`, &row))
+		cancel()
+		if err == nil && up {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("echo's row never showed it up")
+			t.Fatalf("echo's row never showed it up: %v %s", err, row)
 		}
 		time.Sleep(time.Second)
 	}
