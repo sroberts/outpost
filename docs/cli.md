@@ -32,6 +32,8 @@ outpost stop <service>           stop a running service
 outpost restart <service>        restart a service
 outpost backup [service]         archive a service's storage (all if omitted)
 outpost backup --list <service>  list existing backups
+outpost backup --prune [--dry-run] [service]
+                                 remove older backups that [backup] doesn't keep
 outpost restore <service> [ts]   restore from a backup (newest if ts omitted)
 outpost tui                      launch the dashboard
 outpost config [--init]          show the global configuration, or write a starter

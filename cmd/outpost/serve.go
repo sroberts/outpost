@@ -343,6 +343,7 @@ func (a *app) cmdServe(args []string) error {
 	sup, err := supervisor.New(supervisor.Options{
 		ServicesDir:     a.servicesDir(),
 		BackupDir:       a.backupsDir(),
+		Retention:       retention(a.config),
 		Tailnet:         router,
 		ManifestOptions: a.manifestOptions(useTailnet),
 		Store:           store,

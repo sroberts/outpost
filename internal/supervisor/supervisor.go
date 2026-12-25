@@ -21,6 +21,7 @@ import (
 
 	"github.com/charmbracelet/log"
 
+	"github.com/sroberts/outpost/internal/backup"
 	"github.com/sroberts/outpost/internal/logging"
 	"github.com/sroberts/outpost/internal/manifest"
 	"github.com/sroberts/outpost/internal/runtime"
@@ -74,6 +75,10 @@ type Options struct {
 	HealthFailThreshold int
 	// BackupDir holds per-service archive directories (§10).
 	BackupDir string
+	// Retention, when set, is the policy each successful backup prunes that
+	// service's older archives by. Nil prunes nothing unless asked
+	// (PruneBackups): an existing install opts in.
+	Retention *backup.Policy
 	// Tailnet, when set, gives each running service a Tailscale identity (§7).
 	Tailnet TailnetRouter
 	// ManifestOptions controls validation rules that depend on global config,
@@ -148,6 +153,7 @@ type manifestExposure struct {
 type Supervisor struct {
 	servicesDir  string
 	backupDir    string
+	retention    *backup.Policy
 	store        *state.Store
 	procRT       runtime.Runtime
 	tailnet      TailnetRouter
@@ -266,6 +272,7 @@ func New(opts Options) (*Supervisor, error) {
 	s := &Supervisor{
 		servicesDir:         opts.ServicesDir,
 		backupDir:           opts.BackupDir,
+		retention:           opts.Retention,
 		store:               opts.Store,
 		procRT:              opts.ProcessRuntime,
 		tailnet:             opts.Tailnet,

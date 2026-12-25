@@ -317,6 +317,19 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 	case CmdLogs:
 		return s.dispatchLogs(ctx, req)
 
+	case CmdPrune:
+		if req.Prune == nil {
+			return errorResponse(errors.New("backups.prune: no policy given"))
+		}
+		pruned, err := s.sup.PruneBackups(ctx, req.Service, req.Prune.Policy, req.Prune.DryRun)
+		if err != nil {
+			// What did go is still worth reporting alongside what didn't.
+			resp := errorResponse(err)
+			resp.Pruned = pruned
+			return resp
+		}
+		return Response{OK: true, Pruned: pruned}
+
 	case CmdBackups:
 		archives, err := s.sup.ListBackups(ctx, req.Service)
 		if err != nil {

@@ -15,6 +15,9 @@ import (
 	"github.com/sroberts/outpost/internal/size"
 
 	"github.com/sroberts/outpost/internal/autostart"
+	"github.com/sroberts/outpost/internal/backup"
+	"github.com/sroberts/outpost/internal/config"
+	"github.com/sroberts/outpost/internal/ipc"
 )
 
 // cmdBackup archives one service's storage, or every service's (§12).
@@ -27,6 +30,8 @@ func (a *app) cmdBackup(args []string) error {
 	system := fs.Bool("system", false, "install the schedule as a boot-time job (needs root)")
 	enable := fs.Bool("enable", false, "run the commands that activate the schedule")
 	unschedule := fs.Bool("unschedule", false, "remove a previously installed schedule")
+	prune := fs.Bool("prune", false, "remove older backups that [backup] in config.toml doesn't keep, instead of making one")
+	dryRun := fs.Bool("dry-run", false, "with --prune, list what would be removed and remove nothing")
 	positional, err := parseOptionalService(fs, "backup", args)
 	if err != nil {
 		return err
@@ -40,6 +45,13 @@ func (a *app) cmdBackup(args []string) error {
 		return fmt.Errorf("backup: unexpected argument %q", positional[1])
 	}
 
+	if *dryRun && !*prune {
+		return fmt.Errorf("backup: --dry-run goes with --prune")
+	}
+	if *prune && (*list || *schedule != "" || *unschedule) {
+		return fmt.Errorf("backup: --prune can't be combined with --list, --schedule or --unschedule")
+	}
+
 	// Scheduling writes an init-system job; it does not need a running daemon.
 	if *schedule != "" || *unschedule {
 		return a.manageSchedule(name, *schedule, *at, *system, *enable, *unschedule)
@@ -48,6 +60,10 @@ func (a *app) cmdBackup(args []string) error {
 	c := a.client()
 	if !c.Available() {
 		return errNoDaemon()
+	}
+
+	if *prune {
+		return a.pruneBackups(c, name, *dryRun)
 	}
 
 	if *list {
@@ -83,6 +99,78 @@ func (a *app) cmdBackup(args []string) error {
 	}
 	if msg != "" {
 		fmt.Fprintln(a.out, msg)
+	}
+	return nil
+}
+
+// pruneBackups removes, or with dryRun lists, the archives the retention
+// policy doesn't keep. Run for real on a home with no policy, it writes the
+// default to config.toml: asking to prune is the opt-in the design calls for
+// (docs/design/backup.md, "Retention"), and from then on each backup prunes.
+func (a *app) pruneBackups(c *ipc.Client, name string, dryRun bool) error {
+	policy, configured := a.config.Backup.Retention()
+	if !configured {
+		policy = a.config.Backup.PrunePolicy()
+	}
+	from := "from [backup] in config.toml"
+	if !configured {
+		from = "the default"
+	}
+	fmt.Fprintf(a.out, "Keeping %s (%s).\n", policy, from)
+
+	pruned, err := c.PruneBackups(name, policy, dryRun)
+	verb := "removed"
+	if dryRun {
+		verb = "would remove"
+	}
+	var freed int64
+	tw := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	for _, p := range pruned {
+		total := p.Kept + len(p.Removed)
+		switch {
+		case total == 0:
+			fmt.Fprintf(tw, "  %s\tno backups\n", p.Service)
+		case len(p.Removed) == 0:
+			fmt.Fprintf(tw, "  %s\tnothing to remove, %d kept\n", p.Service, p.Kept)
+		default:
+			fmt.Fprintf(tw, "  %s\t%s %d of %d\t%s\n", p.Service, verb, len(p.Removed), total, humanSize(p.Freed))
+		}
+		freed += p.Freed
+	}
+	if ferr := tw.Flush(); ferr != nil && err == nil {
+		err = ferr
+	}
+	if err != nil {
+		return err
+	}
+
+	switch {
+	case dryRun && freed > 0:
+		fmt.Fprintf(a.out, "That would free %s. Run it again without --dry-run to remove them.\n", humanSize(freed))
+	case dryRun:
+		fmt.Fprintln(a.out, "Nothing would be removed.")
+	case freed > 0:
+		fmt.Fprintf(a.out, "Freed %s.\n", humanSize(freed))
+	}
+	if dryRun || configured {
+		return nil
+	}
+	cfg := a.config
+	cfg.Backup = config.DefaultBackup()
+	if err := config.Save(a.configPath(), cfg); err != nil {
+		return fmt.Errorf("the backups were pruned, but the policy couldn't be written to config.toml, so later backups won't prune: %w", err)
+	}
+	a.config = cfg
+	fmt.Fprintf(a.out, "Wrote this policy to [backup] in %s, so each backup from now on removes older ones the same way.\n", a.configPath())
+	a.hintRestart()
+	return nil
+}
+
+// retention is the policy the daemon prunes by after each backup, or nil when
+// config.toml sets none, so an existing install prunes nothing until it opts in.
+func retention(cfg config.Config) *backup.Policy {
+	if p, ok := cfg.Backup.Retention(); ok {
+		return &p
 	}
 	return nil
 }

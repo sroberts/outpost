@@ -196,6 +196,13 @@ func (c *Client) Restore(name, timestamp string) (string, error) {
 	return resp.Message, err
 }
 
+// PruneBackups removes the archives policy doesn't keep, for one service or
+// every one when name is empty. With dryRun it only reports what would go.
+func (c *Client) PruneBackups(name string, policy backup.Policy, dryRun bool) ([]backup.Pruned, error) {
+	resp, err := c.do(Request{Command: CmdPrune, Service: name, Prune: &PruneRequest{Policy: policy, DryRun: dryRun}})
+	return resp.Pruned, err
+}
+
 // Backups lists a service's archives, newest first.
 func (c *Client) Backups(name string) ([]backup.Archive, error) {
 	resp, err := c.do(Request{Command: CmdBackups, Service: name})

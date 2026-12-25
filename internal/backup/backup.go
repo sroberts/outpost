@@ -372,8 +372,12 @@ func List(root, service string) ([]Archive, error) {
 		})
 	}
 
-	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	sortNewestFirst(out)
 	return out, nil
+}
+
+func sortNewestFirst(as []Archive) {
+	sort.SliceStable(as, func(i, j int) bool { return as[i].CreatedAt.After(as[j].CreatedAt) })
 }
 
 // Find locates one archive by timestamp. An empty timestamp means the newest.

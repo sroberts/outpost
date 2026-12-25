@@ -3,9 +3,11 @@ package supervisor
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sroberts/outpost/internal/backup"
+	"github.com/sroberts/outpost/internal/size"
 	"github.com/sroberts/outpost/internal/state"
 )
 
@@ -43,6 +45,11 @@ func (s *Supervisor) Backup(ctx context.Context, name string) (backup.Archive, e
 		}
 		s.event(name, state.EventBackup, "backed up to "+archive.Path)
 		s.lg("service", name, "action", "backup", "path", archive.Path).Infof("backed up %s to %s", name, archive.Path)
+		if s.retention != nil {
+			// After the backup, never before. A prune that fails is only
+			// reported, which prune itself does: the backup it follows is good.
+			_, _ = s.prune(name, *s.retention, false)
+		}
 
 		// Report the archive as it landed on disk.
 		return backup.Find(s.backupDir, name, archive.Timestamp)
@@ -134,6 +141,62 @@ func (s *Supervisor) BackupAll(ctx context.Context) ([]backup.Archive, error) {
 		return archives, fmt.Errorf("%d backup(s) failed: %v", len(failures), failures)
 	}
 	return archives, nil
+}
+
+// PruneBackups removes the archives policy doesn't keep, for one service or,
+// with name empty, for every declared one. With dryRun it removes nothing and
+// reports what it would. It runs on the loop, so it can't remove an archive a
+// backup is writing or a restore is reading.
+func (s *Supervisor) PruneBackups(ctx context.Context, name string, policy backup.Policy, dryRun bool) ([]backup.Pruned, error) {
+	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {
+		if s.backupDir == "" {
+			return nil, fmt.Errorf("no backup directory configured")
+		}
+		var names []string
+		if name != "" {
+			if _, ok := s.desired[name]; !ok {
+				return nil, fmt.Errorf("no such service %q", name)
+			}
+			names = []string{name}
+		} else {
+			for _, svc := range s.servicesLocked() {
+				names = append(names, svc.Name)
+			}
+		}
+		var (
+			out      []backup.Pruned
+			failures []string
+		)
+		for _, n := range names {
+			p, err := s.prune(n, policy, dryRun)
+			out = append(out, p)
+			if err != nil {
+				failures = append(failures, err.Error())
+			}
+		}
+		if len(failures) > 0 {
+			return out, fmt.Errorf("%s", strings.Join(failures, "; "))
+		}
+		return out, nil
+	})
+	pruned, _ := v.([]backup.Pruned) // nil when submit itself failed
+	return pruned, err
+}
+
+// prune applies policy to one service's archives and records what went.
+// Reconcile-loop goroutine only.
+func (s *Supervisor) prune(name string, policy backup.Policy, dryRun bool) (backup.Pruned, error) {
+	p, err := backup.Prune(s.backupDir, name, policy, dryRun)
+	if err != nil {
+		s.event(name, state.EventError, "pruning backups: "+err.Error())
+		s.lg("service", name, "action", "prune").Warnf("%s: %v", name, err)
+	}
+	if !dryRun && len(p.Removed) > 0 {
+		msg := fmt.Sprintf("removed %d older backup(s), %s, keeping %d", len(p.Removed), size.Bytes(uint64(max(p.Freed, 0))), p.Kept)
+		s.event(name, state.EventBackup, msg)
+		s.lg("service", name, "action", "prune", "removed", len(p.Removed), "freed", p.Freed).Infof("%s: %s", name, msg)
+	}
+	return p, err
 }
 
 // suspend stops a running instance for the duration of a backup or restore,

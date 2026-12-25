@@ -153,11 +153,27 @@ func (a *app) hintRestart() {
 func (a *app) saveTailscale(on bool) error {
 	cfg := a.config
 	cfg.Tailscale.Enabled = &on
+	// The first save of a new home is where its defaults are written. A
+	// new home prunes old backups from the start; one that already has
+	// backups, but no config.toml, keeps them all until it opts in.
+	if a.freshHome() && cfg.Backup == (config.Backup{}) {
+		cfg.Backup = config.DefaultBackup()
+	}
 	if err := config.Save(a.configPath(), cfg); err != nil {
 		return err
 	}
 	a.config = cfg
 	return nil
+}
+
+// freshHome reports whether this home has neither a config.toml nor any
+// backups yet.
+func (a *app) freshHome() bool {
+	if _, err := os.Stat(a.configPath()); !os.IsNotExist(err) {
+		return false
+	}
+	entries, err := os.ReadDir(a.backupsDir())
+	return os.IsNotExist(err) || (err == nil && len(entries) == 0)
 }
 
 // warnMissingTailscaleNames points out manifests that turning Tailscale on
