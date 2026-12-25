@@ -284,6 +284,44 @@ Archives are plain `tar.gz` and can be unpacked with standard tools. Extraction
 refuses entries that escape the target directory, including absolute paths,
 `../` traversal, and writes through a symlink the archive itself created.
 
+### Keeping fewer backups
+
+Each backup adds an archive, so without a limit they fill the disk. Set how
+many to keep in `config.toml`:
+
+```toml
+[backup]
+keep_last    = 7   # the newest archives, whatever their age
+keep_weekly  = 4   # then the newest of each week, for this many weeks
+keep_monthly = 6   # then the newest of each month, for this many months
+```
+
+An archive is kept if any of the three rules keeps it, so they overlap rather
+than add up. A week or month with no backup isn't counted: a service backed up
+only now and then keeps its history rather than losing it to the calendar.
+Weeks and months are in UTC, as archive names are. A service's newest archive
+is always kept.
+
+With a `[backup]` section, each backup removes that service's older archives
+the rules don't keep, once the new archive has been written. Only files named
+the way Outpost names its archives are ever removed. Removals go in the
+activity feed. The daemon reads the section when it starts, so restart it
+after changing it (`outpost daemon restart`).
+
+A new install writes these defaults. **A home without the section keeps every
+archive**, as it always has. To see what the policy would remove, and then
+remove it:
+
+```sh
+outpost backup --prune --dry-run         # list what would go; remove nothing
+outpost backup --prune                   # remove it
+outpost backup plumbline --prune         # one service rather than all
+```
+
+`--prune` goes by `[backup]` as the file is now, or by the defaults above when
+it has no such section. Run for real on a home without one, it writes the
+defaults into `config.toml`, so later backups prune the same way.
+
 ### Scheduling
 
 Outpost has no scheduler of its own. It writes one for the init system instead —

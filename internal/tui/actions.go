@@ -259,6 +259,29 @@ func actions() []action {
 					return b.String(), nil
 				})
 			}, covers: []string{"ipc:Backups"}},
+		{id: "prune", group: "Services", title: "prune backups", about: "remove older backups that [backup] in config.toml doesn't keep; shows what would go first",
+			fields: []formField{optional("service", "service", "every service")}, prefill: selectedService, needs: hasRunner,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				// Through the CLI, which reads the policy from config.toml as
+				// it is now and writes the default there on a home's first
+				// prune. A dry run first, so nothing goes before it's seen.
+				args := []string{"backup", "--prune"}
+				if name := v["service"]; name != "" {
+					args = append(args, name)
+				}
+				r := m.runner
+				return busy(m, "looking at backups", func() tea.Msg {
+					out, err := r(append(args, "--dry-run")...)
+					msg := outputMsg{title: "prune backups", text: out, err: err}
+					if err == nil && strings.Contains(out, "would remove") {
+						msg.thenKey, msg.thenLabel = "p", "to remove them, esc to keep them"
+						msg.then = func(m Model) (Model, tea.Cmd) {
+							return busy(m, "pruning backups", m.cli("prune backups", args...))
+						}
+					}
+					return msg
+				})
+			}, covers: []string{"ipc:PruneBackups", "cli:backup"}},
 		{id: "restore", group: "Services", title: "restore", about: "replace a service's storage from a backup",
 			fields: []formField{svcField, optional("timestamp", "backup", "the newest")}, prefill: selectedService, needs: hasServiceOps,
 			confirm: func(v vals) string {

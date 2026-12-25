@@ -41,6 +41,9 @@ type Config struct {
 	// Theme is the look the portal and its apps share. Left out of
 	// Fingerprint's JSON in the same way as AI.
 	Theme Theme `toml:"theme" json:"-"`
+	// Backup is how many archives each service keeps. Left out of
+	// Fingerprint's JSON in the same way as AI.
+	Backup Backup `toml:"backup" json:"-"`
 }
 
 // Tailscale settings.
@@ -131,6 +134,9 @@ func (c Config) Validate() error {
 	if err := c.Theme.validate(); err != nil {
 		return fmt.Errorf("theme: %w", err)
 	}
+	if err := c.Backup.validate(); err != nil {
+		return fmt.Errorf("backup: %w", err)
+	}
 	if c.Gateway.TailscaleName != "" && (!c.Gateway.Enabled || !c.TailscaleEnabled()) {
 		return errors.New("gateway: tailscale_name puts the portal on the tailnet, so it needs both the gateway " +
 			"([gateway] enabled = true) and Tailscale ([tailscale] enabled = true); turn them on or remove tailscale_name")
@@ -197,6 +203,8 @@ func (c Config) Render() string {
 	c.Push.render(&b)
 	c.Bus.render(&b)
 	c.Theme.render(&b)
+	c.Log.render(&b)
+	c.Backup.render(&b)
 	return b.String()
 }
 
@@ -255,6 +263,15 @@ func (c Config) Fingerprint() string {
 			return "" // can't happen: Bus is plain data
 		}
 		body = append(append(body, "bus"...), more...)
+	}
+	// The daemon reads the policy when it starts, so one running with
+	// another prunes by it.
+	if c.Backup != (Backup{}) {
+		more, err := json.Marshal(c.Backup)
+		if err != nil {
+			return "" // can't happen: Backup is plain data
+		}
+		body = append(append(body, "backup"...), more...)
 	}
 	// The gateway resolves the theme when it starts, so a daemon running
 	// with another one is stale.

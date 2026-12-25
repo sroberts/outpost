@@ -39,6 +39,8 @@ const (
 	CmdBackup  = "backup"
 	CmdRestore = "restore"
 	CmdBackups = "backups"
+	// CmdPrune removes the archives a retention policy doesn't keep.
+	CmdPrune = "backups.prune"
 	// CmdStats reports usage from the sampler; CmdWatch streams the service
 	// list as it changes, the one command that answers with more than one
 	// response.
@@ -142,13 +144,22 @@ const (
 // Timeout returns how long the given command is allowed to take.
 func Timeout(command string) time.Duration {
 	switch command {
-	case CmdBackup, CmdRestore:
+	case CmdBackup, CmdRestore, CmdPrune:
+		// A prune is quick, but it waits its turn behind any backup the
+		// loop is running.
 		return TransferTimeout
 	case CmdAITest:
 		return AITestTimeout
 	default:
 		return RequestTimeout
 	}
+}
+
+// PruneRequest is backups.prune's arguments. The policy is the client's, read
+// from config.toml as it is now, so a change to it applies without a restart.
+type PruneRequest struct {
+	Policy backup.Policy `json:"policy"`
+	DryRun bool          `json:"dry_run,omitempty"`
 }
 
 // Request is what the CLI sends.
@@ -158,6 +169,8 @@ type Request struct {
 	Limit   int    `json:"limit,omitempty"`
 	// Timestamp selects a backup for restore; empty means the newest.
 	Timestamp string `json:"timestamp,omitempty"`
+	// Prune carries backups.prune's arguments.
+	Prune *PruneRequest `json:"prune,omitempty"`
 	// User carries the user.* commands' arguments. A pointer, so every other
 	// request stays byte-identical on the wire.
 	User *UserRequest `json:"user,omitempty"`
@@ -334,6 +347,7 @@ type Response struct {
 	Status   *supervisor.ServiceStatus  `json:"status,omitempty"`
 	Events   []supervisor.EventRecord   `json:"events,omitempty"`
 	Archives []backup.Archive           `json:"archives,omitempty"`
+	Pruned   []backup.Pruned            `json:"pruned,omitempty"`
 	Message  string                     `json:"message,omitempty"`
 	Users    []UserInfo                 `json:"users,omitempty"`
 	Link     *LinkInfo                  `json:"link,omitempty"`
