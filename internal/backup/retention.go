@@ -28,6 +28,12 @@ type Policy struct {
 // --prune` uses when config.toml sets nothing.
 var DefaultPolicy = Policy{Last: 7, Weekly: 4, Monthly: 6}
 
+// OutpostPolicy is what the daemon's own archives keep, whatever config.toml
+// says for apps: each holds password hashes, keys and secrets as they were,
+// including ones since changed or revoked, so old ones are a liability more
+// than a history (docs/design/backup.md, "Retention").
+var OutpostPolicy = Policy{Last: 7}
+
 func (p Policy) String() string {
 	return fmt.Sprintf("the newest %d, then one a week for %d weeks and one a month for %d months", p.Last, p.Weekly, p.Monthly)
 }
