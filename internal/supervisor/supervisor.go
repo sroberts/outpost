@@ -83,6 +83,11 @@ type Options struct {
 	// directory, for the _outpost archive a full backup includes. The
 	// supervisor doesn't know the home's layout, so serve supplies it.
 	OutpostFiles func(dir string) error
+	// BackupSchedule, when set, says how often scheduled backups run and,
+	// if the schedule names one, the one service they cover; every is zero
+	// with no schedule installed. Status uses it to say when a service's
+	// backups look overdue. Asked at most once a minute.
+	BackupSchedule func() (every time.Duration, service string)
 	// Tailnet, when set, gives each running service a Tailscale identity (§7).
 	Tailnet TailnetRouter
 	// ManifestOptions controls validation rules that depend on global config,
@@ -159,6 +164,13 @@ type Supervisor struct {
 	backupDir    string
 	retention    *backup.Policy
 	outpostFiles func(dir string) error
+	backupSched  func() (time.Duration, string)
+	// backupSeen caches each service's backup summary for status, which is
+	// asked for often; backupSeenAt is when it was last emptied.
+	backupSeen   map[string]backup.Summary
+	backupSeenAt time.Time
+	schedEvery   time.Duration
+	schedService string
 	store        *state.Store
 	procRT       runtime.Runtime
 	tailnet      TailnetRouter
@@ -279,6 +291,7 @@ func New(opts Options) (*Supervisor, error) {
 		backupDir:           opts.BackupDir,
 		retention:           opts.Retention,
 		outpostFiles:        opts.OutpostFiles,
+		backupSched:         opts.BackupSchedule,
 		store:               opts.Store,
 		procRT:              opts.ProcessRuntime,
 		tailnet:             opts.Tailnet,

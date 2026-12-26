@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sroberts/outpost/internal/backup"
+	"github.com/sroberts/outpost/internal/size"
 )
 
 // Control is what the gateway needs in order to start, stop, restart and back
@@ -175,6 +176,9 @@ func (g *Gateway) menu(rt route, title string) []appAction {
 			if rt.Desired == "stopped" {
 				what = title + " stays stopped while its storage is archived."
 			}
+			if last := lastBackupWords(rt, g.now()); last != "" {
+				what += " " + last
+			}
 			acts = append(acts, appAction{Action: a, Path: "/apps", Verb: "Back up", Suffix: " now",
 				Confirm: "Back up " + title + " now? " + what})
 		case actStop:
@@ -231,6 +235,26 @@ func (g *Gateway) manage(sts []station) (busy bool) {
 		}
 	}
 	return busy
+}
+
+// lastBackupWords is the Back up prompt's note on the newest backup.
+func lastBackupWords(rt route, now time.Time) string {
+	if rt.LastBackup.IsZero() {
+		return "It hasn't been backed up yet."
+	}
+	d := now.Sub(rt.LastBackup)
+	var ago string
+	switch {
+	case d < time.Hour:
+		ago = agoWords(rt.LastBackup, now)
+	case d < 2*time.Hour:
+		ago = "an hour ago"
+	case d < 48*time.Hour:
+		ago = fmt.Sprintf("%d hours ago", int(d.Hours()))
+	default:
+		ago = fmt.Sprintf("%d days ago", int(d.Hours()/24))
+	}
+	return fmt.Sprintf("Last backed up %s (%s).", ago, size.Bytes(uint64(max(rt.LastBackupSize, 0))))
 }
 
 func agoWords(at, now time.Time) string {

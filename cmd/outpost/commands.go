@@ -235,6 +235,11 @@ func (a *app) cmdStatus(args []string) error {
 	if !st.NextAttempt.IsZero() && st.NextAttempt.After(time.Now()) {
 		fmt.Fprintf(a.out, "  next attempt:  in %s\n", truncateDur(time.Until(st.NextAttempt)))
 	}
+	if st.Runtime != "" {
+		for _, line := range a.backupLines(st) {
+			fmt.Fprintln(a.out, line)
+		}
+	}
 
 	events, err := c.Events(name, *limit)
 	if err != nil {
