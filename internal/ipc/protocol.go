@@ -41,6 +41,8 @@ const (
 	CmdBackups = "backups"
 	// CmdPrune removes the archives a retention policy doesn't keep.
 	CmdPrune = "backups.prune"
+	// CmdVerify reads archives back and checks them against their sidecars.
+	CmdVerify = "backups.verify"
 	// CmdStats reports usage from the sampler; CmdWatch streams the service
 	// list as it changes, the one command that answers with more than one
 	// response.
@@ -144,9 +146,9 @@ const (
 // Timeout returns how long the given command is allowed to take.
 func Timeout(command string) time.Duration {
 	switch command {
-	case CmdBackup, CmdRestore, CmdPrune:
+	case CmdBackup, CmdRestore, CmdPrune, CmdVerify:
 		// A prune is quick, but it waits its turn behind any backup the
-		// loop is running.
+		// loop is running. A verify reads every archive back in full.
 		return TransferTimeout
 	case CmdAITest:
 		return AITestTimeout
@@ -348,6 +350,7 @@ type Response struct {
 	Events   []supervisor.EventRecord   `json:"events,omitempty"`
 	Archives []backup.Archive           `json:"archives,omitempty"`
 	Pruned   []backup.Pruned            `json:"pruned,omitempty"`
+	Verified []backup.Verified          `json:"verified,omitempty"`
 	Message  string                     `json:"message,omitempty"`
 	Users    []UserInfo                 `json:"users,omitempty"`
 	Link     *LinkInfo                  `json:"link,omitempty"`

@@ -104,6 +104,9 @@ func Prune(root, service string, p Policy, dryRun bool) (Pruned, error) {
 				out.Kept++
 				continue
 			}
+			// The archive is gone, so its sidecar describes nothing. One
+			// left behind is harmless, so this isn't counted as a failure.
+			_ = os.Remove(SidecarPath(a.Path))
 		}
 		out.Removed = append(out.Removed, a)
 		out.Freed += a.Size

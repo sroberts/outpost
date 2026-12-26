@@ -282,6 +282,16 @@ func actions() []action {
 					return msg
 				})
 			}, covers: []string{"ipc:PruneBackups", "cli:backup"}},
+		{id: "verify", group: "Services", title: "verify backups", about: "read backups back and check them against what was recorded when they were made",
+			fields: []formField{optional("service", "service", "every service")}, prefill: selectedService, needs: hasRunner,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				// Through the CLI, so the TUI shows the same table it prints.
+				args := []string{"backup", "--verify"}
+				if name := v["service"]; name != "" {
+					args = append(args, name)
+				}
+				return busy(m, "reading backups back", m.cli("verify backups", args...))
+			}, covers: []string{"ipc:VerifyBackups", "cli:backup"}},
 		{id: "restore", group: "Services", title: "restore", about: "replace a service's storage from a backup",
 			fields: []formField{svcField, optional("timestamp", "backup", "the newest")}, prefill: selectedService, needs: hasServiceOps,
 			confirm: func(v vals) string {

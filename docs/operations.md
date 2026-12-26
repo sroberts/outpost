@@ -284,6 +284,47 @@ Archives are plain `tar.gz` and can be unpacked with standard tools. Extraction
 refuses entries that escape the target directory, including absolute paths,
 `../` traversal, and writes through a symlink the archive itself created.
 
+### Checking backups
+
+Each backup is read back in full once it's written. One that doesn't read back
+fails then, and nothing is left in the backups directory. Beside each archive
+goes `<timestamp>.json`, recording what it should read back as and what made
+it:
+
+```json
+{
+  "outpost": "v0.9.31",
+  "service": "plumbline",
+  "release": "v1.4.0",
+  "source": "sroberts/plumbline",
+  "binary_sha256": "…",
+  "manifest_sha256": "…",
+  "archive_sha256": "…",
+  "size": 121053804,
+  "files": 412,
+  "created": "2026-12-22T14:17:48Z"
+}
+```
+
+To check that the backups you have are still sound, for example after a disk
+problem:
+
+```sh
+outpost backup --verify              # every service's archives
+outpost backup --verify plumbline    # one service's
+```
+
+Each archive is read back and compared with its `.json` file, and is reported
+as `ok`, `damaged`, or `unchecked`. An unchecked archive reads back but has no
+`.json` to compare with: it was made before Outpost wrote them. The command
+fails if any archive is damaged, and damage goes in the activity feed, so it
+can run unattended. It reads every archive in full, so it takes about as long
+as copying them.
+
+A restore checks the archive the same way first and **refuses a damaged one**,
+before the service is stopped, so its data stays as it is. An archive with no
+`.json` still restores, with a note that it couldn't be checked.
+
 ### Keeping fewer backups
 
 Each backup adds an archive, so without a limit they fill the disk. Set how
