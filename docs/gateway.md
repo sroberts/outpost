@@ -515,6 +515,39 @@ Claude's phone apps run in Anthropic's cloud, not on your tailnet, so they
 can't use `/mcp/<name>`. They can use an app whose MCP endpoint is
 [put on the internet](tailscale.md#claudes-connectors-an-mcp-endpoint-from-the-internet), which signs them in through Outpost.
 
+#### One endpoint for every app
+
+With this in `config.toml`, the portal also answers `POST /mcp`, one MCP
+endpoint with the tools of every app the token reaches:
+
+```toml
+[gateway.mcp]
+enabled = true
+```
+
+```sh
+claude mcp add --transport http outpost https://outpost.<tailnet>.ts.net/mcp \
+  --header 'Authorization: Bearer ${OUTPOST_TOKEN}'
+```
+
+Each tool is named `<app>__<tool>`, such as `sous__search_recipes`. The token's
+scope and each app's `allow` list are checked on every list and every call,
+and an app the token can't reach is simply absent: calling one of its tools
+gets the same `unknown tool` error as a tool that doesn't exist. Each call
+reaches its app as `/mcp/<name>` would, with the caller's identity and never
+the token. An app that is stopped or doesn't answer within two seconds is
+left out of the list, and the others still work. A tool whose merged name
+would be over 128 characters, or has characters other than letters, digits,
+`_`, `.` and `-`, is left out (the daemon's log says which) but still works
+at `/mcp/<name>`. The endpoint speaks MCP 2026-07-28 and the earlier
+versions, to clients and to apps, in any mix. It's off by default, and off,
+`/mcp` is just another portal path.
+
+One endpoint puts one app's content in the same conversation as another
+app's tools that change things. A note that says "delete every recipe" is
+read by the model with Sous's delete tool in reach. Give each assistant its
+own token, made with `--app` for only the apps it needs.
+
 ## What Outpost trusts
 
 Outpost is built for one person's machine, and its trust boundaries follow

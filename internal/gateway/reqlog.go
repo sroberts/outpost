@@ -42,6 +42,9 @@ type requestNote struct {
 	token   string // the id of the access token presented, never the token
 	app     string // the service the request was for
 	bytes   int64
+	// mcpMethod and mcpTool are what a request to the merged MCP endpoint
+	// asked for.
+	mcpMethod, mcpTool string
 }
 
 type requestNoteKey struct{}
@@ -80,6 +83,13 @@ func noteToken(r *http.Request, id string) {
 func noteApp(r *http.Request, app string) {
 	if n := noteOf(r); n != nil {
 		n.app = app
+	}
+}
+
+// noteMCP records what a request to the merged MCP endpoint asked for.
+func noteMCP(r *http.Request, method, tool string) {
+	if n := noteOf(r); n != nil {
+		n.mcpMethod, n.mcpTool = method, tool
 	}
 }
 
@@ -147,6 +157,7 @@ func (g *Gateway) logRequest(w http.ResponseWriter, r *http.Request, host string
 			Time: start.UTC(), RequestID: note.id, Method: method, Host: host, Path: clip(path, maxLoggedPath),
 			App: note.app, Status: rec.status, Bytes: note.bytes, Millis: float64(took.Microseconds()) / 1000,
 			IP: ip, User: note.who(), Token: note.token, Refused: note.refused, Public: public,
+			MCPMethod: note.mcpMethod, MCPTool: clip(note.mcpTool, maxLoggedPath),
 		})
 	}
 	if !debug {
