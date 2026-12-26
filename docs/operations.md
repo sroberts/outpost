@@ -446,3 +446,28 @@ On Linux the units are `outpost-backup.timer` and `outpost-backup.service`, so
 `journalctl -u outpost-backup` shows the runs. v0.1.0 and earlier named them
 `backup.timer` and `backup.service`; scheduling again with `--enable`, or
 `--unschedule`, clears those old units, and only if Outpost wrote them.
+
+`outpost install` offers to schedule a nightly backup of everything, at 03:00,
+when there's a terminal to ask on and no schedule yet. Without a terminal it
+says how to set one up. `--backup-schedule daily` (or `hourly`, `weekly`) sets
+one up without asking, and `--backup-schedule none` skips the question.
+
+### Seeing that backups happen
+
+`outpost status <service>` shows when the service was last backed up, the
+backup's size, and how many there are:
+
+```
+  last backup:   9h ago (42 MB)
+  backups:       12, 480 MB in all
+```
+
+The TUI shows the same on a service's screen, and the portal's **Back up now**
+prompt says when the app was last backed up.
+
+With a schedule installed, a service with no backup in twice the schedule's
+interval, or none at all, is flagged: `status` shows a warning pointing at the
+scheduled job's log, the TUI shows it in red, and an admin sees **Backup
+overdue** beside the app in the portal. That usually means the scheduled job
+isn't running, or is failing. While `config.toml` has no `[backup]` section,
+`status` also notes that no backup is ever removed.
