@@ -27,6 +27,9 @@ import (
 // Backup stops a service, archives its storage, and restarts it if it was
 // running. A service the user had already stopped stays stopped.
 func (s *Supervisor) Backup(ctx context.Context, name string) (backup.Archive, error) {
+	if name == manifest.OutpostArchiveName {
+		return s.backupOutpost(ctx)
+	}
 	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {
 		svc, ok := s.desired[name]
 		if !ok {
@@ -69,9 +72,62 @@ func (s *Supervisor) Backup(ctx context.Context, name string) (backup.Archive, e
 	return v.(backup.Archive), nil
 }
 
+// backupOutpost archives the daemon's own data as backups/_outpost. Nothing
+// is stopped: OutpostFiles copies the databases with VACUUM INTO, which is
+// consistent while they're open. It prunes by OutpostPolicy, not the apps'.
+func (s *Supervisor) backupOutpost(ctx context.Context) (backup.Archive, error) {
+	name := manifest.OutpostArchiveName
+	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {
+		if s.backupDir == "" {
+			return nil, fmt.Errorf("no backup directory configured")
+		}
+		if s.outpostFiles == nil {
+			return nil, fmt.Errorf("this daemon can't back up its own data")
+		}
+		if err := os.MkdirAll(s.backupDir, 0o700); err != nil {
+			return nil, err
+		}
+		// Staged beside the archives, so the copies never leave the disk
+		// they'll be archived on, and owner-only, as they hold keys.
+		staging, err := os.MkdirTemp(s.backupDir, ".outpost-staging-*")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(staging)
+
+		now := time.Now()
+		path := backup.ArchivePath(s.backupDir, name, now)
+		fail := func(err error) (any, error) {
+			s.event("", state.EventError, fmt.Sprintf("backing up Outpost's own data failed: %v", err))
+			s.lg("action", "backup", "service", name).Errorf("backing up Outpost's own data: %v", err)
+			return nil, err
+		}
+		if err := s.outpostFiles(staging); err != nil {
+			return fail(err)
+		}
+		meta := backup.Meta{Outpost: version.Get().Version, Service: name, Created: now}
+		if _, err := backup.CreateWithSidecar(staging, path, meta); err != nil {
+			return fail(err)
+		}
+		s.event("", state.EventBackup, "backed up Outpost's own data to "+path)
+		s.lg("action", "backup", "service", name, "path", path).Infof("backed up Outpost's own data to %s", path)
+		_, _ = s.prune(name, backup.OutpostPolicy, false) // prune reports its own failure; the backup is good
+		return backup.Find(s.backupDir, name, now.UTC().Format(backup.TimestampFormat))
+	})
+	if err != nil {
+		return backup.Archive{}, err
+	}
+	return v.(backup.Archive), nil
+}
+
 // Restore stops a service, replaces its storage from an archive, and restarts
 // it if it was running. An empty timestamp restores the most recent backup.
 func (s *Supervisor) Restore(ctx context.Context, name, timestamp string) (backup.Archive, error) {
+	if name == manifest.OutpostArchiveName {
+		// The daemon has its databases open; replacing them under it would
+		// corrupt them. The CLI does this with the daemon stopped.
+		return backup.Archive{}, errors.New("the daemon can't restore its own data while it runs: stop it, then run `outpost restore --outpost`")
+	}
 	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {
 		svc, ok := s.desired[name]
 		if !ok {
@@ -134,9 +190,13 @@ func (s *Supervisor) BackupAll(ctx context.Context) ([]backup.Archive, error) {
 	// reading s.desired directly here would race the reconcile loop.
 	names, err := s.submit(ctx, func(s *Supervisor) (any, error) {
 		svcs := s.servicesLocked()
-		out := make([]string, 0, len(svcs))
+		out := make([]string, 0, len(svcs)+1)
 		for _, svc := range svcs {
 			out = append(out, svc.Name)
+		}
+		if s.outpostFiles != nil {
+			// Last, so its copy of the manifests is as of the end of the run.
+			out = append(out, manifest.OutpostArchiveName)
 		}
 		return out, nil
 	})
@@ -171,23 +231,20 @@ func (s *Supervisor) PruneBackups(ctx context.Context, name string, policy backu
 		if s.backupDir == "" {
 			return nil, fmt.Errorf("no backup directory configured")
 		}
-		var names []string
-		if name != "" {
-			if _, ok := s.desired[name]; !ok {
-				return nil, fmt.Errorf("no such service %q", name)
-			}
-			names = []string{name}
-		} else {
-			for _, svc := range s.servicesLocked() {
-				names = append(names, svc.Name)
-			}
+		names, err := s.backupNames(name)
+		if err != nil {
+			return nil, err
 		}
 		var (
 			out      []backup.Pruned
 			failures []string
 		)
 		for _, n := range names {
-			p, err := s.prune(n, policy, dryRun)
+			pol := policy
+			if n == manifest.OutpostArchiveName {
+				pol = backup.OutpostPolicy
+			}
+			p, err := s.prune(n, pol, dryRun)
 			out = append(out, p)
 			if err != nil {
 				failures = append(failures, err.Error())
@@ -202,17 +259,51 @@ func (s *Supervisor) PruneBackups(ctx context.Context, name string, policy backu
 	return pruned, err
 }
 
+// feedSubject is the service an activity-feed entry about name's backups is
+// filed under: the daemon's own data is no app's, so it goes under none, as
+// an apply does.
+func feedSubject(name string) string {
+	if name == manifest.OutpostArchiveName {
+		return ""
+	}
+	return name
+}
+
+// backupNames is whose backups a prune or verify covers: the one named, or
+// every declared service and the daemon's own. Reconcile-loop goroutine only.
+func (s *Supervisor) backupNames(name string) ([]string, error) {
+	if name == manifest.OutpostArchiveName {
+		return []string{name}, nil
+	}
+	if name != "" {
+		if _, ok := s.desired[name]; !ok {
+			return nil, fmt.Errorf("no such service %q", name)
+		}
+		return []string{name}, nil
+	}
+	var names []string
+	for _, svc := range s.servicesLocked() {
+		names = append(names, svc.Name)
+	}
+	// Archives of the daemon's data are covered when there are any, even if
+	// this daemon wasn't given OutpostFiles: they're still on disk.
+	if as, err := backup.List(s.backupDir, manifest.OutpostArchiveName); err == nil && len(as) > 0 || s.outpostFiles != nil {
+		names = append(names, manifest.OutpostArchiveName)
+	}
+	return names, nil
+}
+
 // prune applies policy to one service's archives and records what went.
 // Reconcile-loop goroutine only.
 func (s *Supervisor) prune(name string, policy backup.Policy, dryRun bool) (backup.Pruned, error) {
 	p, err := backup.Prune(s.backupDir, name, policy, dryRun)
 	if err != nil {
-		s.event(name, state.EventError, "pruning backups: "+err.Error())
+		s.event(feedSubject(name), state.EventError, "pruning backups: "+err.Error())
 		s.lg("service", name, "action", "prune").Warnf("%s: %v", name, err)
 	}
 	if !dryRun && len(p.Removed) > 0 {
 		msg := fmt.Sprintf("removed %d older backup(s), %s, keeping %d", len(p.Removed), size.Bytes(uint64(max(p.Freed, 0))), p.Kept)
-		s.event(name, state.EventBackup, msg)
+		s.event(feedSubject(name), state.EventBackup, msg)
 		s.lg("service", name, "action", "prune", "removed", len(p.Removed), "freed", p.Freed).Infof("%s: %s", name, msg)
 	}
 	return p, err
@@ -265,16 +356,9 @@ func (s *Supervisor) VerifyBackups(ctx context.Context, name string) ([]backup.V
 		if s.backupDir == "" {
 			return nil, fmt.Errorf("no backup directory configured")
 		}
-		var names []string
-		if name != "" {
-			if _, ok := s.desired[name]; !ok {
-				return nil, fmt.Errorf("no such service %q", name)
-			}
-			names = []string{name}
-		} else {
-			for _, svc := range s.servicesLocked() {
-				names = append(names, svc.Name)
-			}
+		names, err := s.backupNames(name)
+		if err != nil {
+			return nil, err
 		}
 		var all []backup.Archive
 		for _, n := range names {
@@ -308,7 +392,7 @@ func (s *Supervisor) VerifyBackups(ctx context.Context, name string) ([]backup.V
 	if len(damaged) > 0 {
 		_, err := s.submit(ctx, func(s *Supervisor) (any, error) {
 			for svc, n := range damaged {
-				s.event(svc, state.EventError, fmt.Sprintf("%d backup(s) failed verification: `outpost backup --verify %s` lists them", n, svc))
+				s.event(feedSubject(svc), state.EventError, fmt.Sprintf("%d backup(s) of %s failed verification: `outpost backup --verify %s` lists them", n, svc, svc))
 			}
 			return nil, nil
 		})

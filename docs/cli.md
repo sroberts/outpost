@@ -30,13 +30,14 @@ outpost logs --source <log> [service] [-f]
 outpost start <service>          start a stopped service
 outpost stop <service>           stop a running service
 outpost restart <service>        restart a service
-outpost backup [service]         archive a service's storage (all if omitted)
+outpost backup [service]         archive a service's storage (every service and Outpost's own data if omitted)
 outpost backup --list <service>  list existing backups
 outpost backup --prune [--dry-run] [service]
                                  remove older backups that [backup] doesn't keep
 outpost backup --verify [service]
                                  read backups back and check them against their checksums
 outpost restore <service> [ts]   restore from a backup (newest if ts omitted)
+outpost restore --outpost [ts]   restore Outpost's own data (the daemon must be stopped)
 outpost tui                      launch the dashboard
 outpost config [--init]          show the global configuration, or write a starter
 outpost config --tailscale on|off

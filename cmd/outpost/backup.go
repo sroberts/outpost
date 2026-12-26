@@ -224,9 +224,21 @@ func retention(cfg config.Config) *backup.Policy {
 func (a *app) cmdRestore(args []string) error {
 	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
 	fs.SetOutput(a.err)
+	outpost := fs.Bool("outpost", false, "restore Outpost's own data (users, secrets, config, manifests) rather than an app's; the daemon must be stopped")
 	rest, err := parseOptionalService(fs, "restore", args)
 	if err != nil {
 		return err
+	}
+	if *outpost {
+		// `restore --outpost [timestamp]`: the one positional is a time.
+		if len(rest) > 1 {
+			return fmt.Errorf("restore --outpost: unexpected argument %q", rest[1])
+		}
+		timestamp := ""
+		if len(rest) == 1 {
+			timestamp = rest[0]
+		}
+		return a.restoreOutpost(timestamp)
 	}
 	if len(rest) == 0 {
 		return fmt.Errorf("restore: a service name is required (`outpost restore <service> [timestamp]`)")

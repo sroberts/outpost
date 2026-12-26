@@ -284,6 +284,43 @@ Archives are plain `tar.gz` and can be unpacked with standard tools. Extraction
 refuses entries that escape the target directory, including absolute paths,
 `../` traversal, and writes through a symlink the archive itself created.
 
+### Outpost's own data
+
+`outpost backup` with no service named also archives Outpost's own data, to
+`backups/_outpost/<timestamp>.tar.gz`, after the apps:
+
+- the databases holding users and passwords, sessions and access tokens,
+  secrets, Funnel settings, AI, push and mail settings (`auth.db`,
+  `secrets.db`, `exposure.db`, `ai.db`, `push.db`, `mail.db`), copied while
+  the daemon runs;
+- `secrets.key`, which the secrets can't be read without;
+- `portal-theme.json`, `config.toml` and the manifests in `services/`.
+
+Nothing is stopped for it. `outpost backup _outpost` makes one on its own.
+The archive leaves out the **Tailscale auth key**: `config.toml` goes in
+with that line replaced by a comment. Also left out are `state.db` (a cache
+the manifests rebuild), `bin/` (`outpost update` fetches the binaries
+again), the event bus, Tailscale's node state, and logs.
+
+These archives hold password hashes and keys as they were, so **only the
+newest 7 are kept**, whatever `[backup]` says for apps.
+
+To put it back, stop the daemon first (`outpost uninstall` if it runs at
+startup, `outpost install` afterwards), then:
+
+```sh
+outpost restore --outpost                       # the newest
+outpost restore --outpost 2026-12-22T03-00-00   # a particular one
+```
+
+Before anything is written, the files it replaces are moved to
+`backups/_outpost/replaced-<time>/`. If the home's `config.toml` has an auth
+key, it's kept in the restored one. If not, set it again with
+`outpost config --authkey`. Users, passwords, secrets and push subscriptions
+go back to how they were when the backup was made, and sign-ins and access
+tokens made since are gone. Apps' data isn't part of it: restore each app
+with `outpost restore <app>`.
+
 ### Checking backups
 
 Each backup is read back in full once it's written. One that doesn't read back

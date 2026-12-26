@@ -79,6 +79,10 @@ type Options struct {
 	// service's older archives by. Nil prunes nothing unless asked
 	// (PruneBackups): an existing install opts in.
 	Retention *backup.Policy
+	// OutpostFiles, when set, copies the daemon's own data into an empty
+	// directory, for the _outpost archive a full backup includes. The
+	// supervisor doesn't know the home's layout, so serve supplies it.
+	OutpostFiles func(dir string) error
 	// Tailnet, when set, gives each running service a Tailscale identity (§7).
 	Tailnet TailnetRouter
 	// ManifestOptions controls validation rules that depend on global config,
@@ -154,6 +158,7 @@ type Supervisor struct {
 	servicesDir  string
 	backupDir    string
 	retention    *backup.Policy
+	outpostFiles func(dir string) error
 	store        *state.Store
 	procRT       runtime.Runtime
 	tailnet      TailnetRouter
@@ -273,6 +278,7 @@ func New(opts Options) (*Supervisor, error) {
 		servicesDir:         opts.ServicesDir,
 		backupDir:           opts.BackupDir,
 		retention:           opts.Retention,
+		outpostFiles:        opts.OutpostFiles,
 		store:               opts.Store,
 		procRT:              opts.ProcessRuntime,
 		tailnet:             opts.Tailnet,
