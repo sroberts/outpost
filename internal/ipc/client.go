@@ -203,6 +203,13 @@ func (c *Client) PruneBackups(name string, policy backup.Policy, dryRun bool) ([
 	return resp.Pruned, err
 }
 
+// VerifyBackups reads back each archive of one service, or of every one when
+// name is empty, and checks it against its sidecar.
+func (c *Client) VerifyBackups(name string) ([]backup.Verified, error) {
+	resp, err := c.do(Request{Command: CmdVerify, Service: name})
+	return resp.Verified, err
+}
+
 // Backups lists a service's archives, newest first.
 func (c *Client) Backups(name string) ([]backup.Archive, error) {
 	resp, err := c.do(Request{Command: CmdBackups, Service: name})

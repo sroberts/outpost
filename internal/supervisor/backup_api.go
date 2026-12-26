@@ -2,13 +2,22 @@ package supervisor
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/sroberts/outpost/internal/backup"
+	"github.com/sroberts/outpost/internal/manifest"
 	"github.com/sroberts/outpost/internal/size"
 	"github.com/sroberts/outpost/internal/state"
+	"github.com/sroberts/outpost/internal/version"
 )
 
 // Backup and restore run on the reconcile-loop goroutine like every other API
@@ -39,7 +48,7 @@ func (s *Supervisor) Backup(ctx context.Context, name string) (backup.Archive, e
 		}
 		archive.Path = backup.ArchivePath(s.backupDir, name, now)
 
-		if err := backup.Create(svc.ExpandStorage(), archive.Path); err != nil {
+		if _, err := backup.CreateWithSidecar(svc.ExpandStorage(), archive.Path, s.backupMeta(svc, now)); err != nil {
 			s.event(name, state.EventError, fmt.Sprintf("backup failed: %v", err))
 			return nil, err
 		}
@@ -75,6 +84,16 @@ func (s *Supervisor) Restore(ctx context.Context, name, timestamp string) (backu
 		archive, err := backup.Find(s.backupDir, name, timestamp)
 		if err != nil {
 			return nil, err
+		}
+		// Before stopping anything: a damaged archive is refused with the app
+		// still running on the data it has.
+		note, err := backup.CheckBeforeRestore(archive)
+		if err != nil {
+			s.event(name, state.EventError, "restore refused: "+err.Error())
+			return nil, err
+		}
+		if note != "" {
+			s.lg("service", name, "action", "restore").Warnf("restoring %s from %s: %s", name, archive.Path, note)
 		}
 
 		wasRunning := s.suspend(ctx, name)
@@ -197,6 +216,107 @@ func (s *Supervisor) prune(name string, policy backup.Policy, dryRun bool) (back
 		s.lg("service", name, "action", "prune", "removed", len(p.Removed), "freed", p.Freed).Infof("%s: %s", name, msg)
 	}
 	return p, err
+}
+
+// backupMeta is what a backup's sidecar records about the app. Checksums that
+// can't be taken are left out rather than failing the backup: they're for a
+// later restore to compare against, not something the archive needs.
+func (s *Supervisor) backupMeta(svc *manifest.Service, at time.Time) backup.Meta {
+	m := backup.Meta{
+		Outpost: version.Get().Version,
+		Service: svc.Name,
+		Release: svc.Release,
+		Source:  svc.Source,
+		Created: at,
+	}
+	if bin, err := exec.LookPath(svc.Binary); err == nil {
+		m.BinarySHA256 = fileSHA256(bin)
+	}
+	if s.servicesDir != "" {
+		m.ManifestSHA256 = fileSHA256(filepath.Join(s.servicesDir, svc.Name+".toml"))
+	}
+	return m
+}
+
+// fileSHA256 is a file's checksum in hex, or "" if it can't be read.
+func fileSHA256(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// VerifyBackups reads back each archive of one service or, with name empty,
+// of every declared one, and checks it against its sidecar. A damaged
+// archive goes in the activity feed.
+//
+// Only listing runs on the loop. Reading gigabytes back there would hold up
+// every other call for minutes, and nothing needs it: an archive is renamed
+// into place whole, so one can't be seen half written, and one a prune takes
+// away mid-check is simply left out.
+func (s *Supervisor) VerifyBackups(ctx context.Context, name string) ([]backup.Verified, error) {
+	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {
+		if s.backupDir == "" {
+			return nil, fmt.Errorf("no backup directory configured")
+		}
+		var names []string
+		if name != "" {
+			if _, ok := s.desired[name]; !ok {
+				return nil, fmt.Errorf("no such service %q", name)
+			}
+			names = []string{name}
+		} else {
+			for _, svc := range s.servicesLocked() {
+				names = append(names, svc.Name)
+			}
+		}
+		var all []backup.Archive
+		for _, n := range names {
+			as, err := backup.List(s.backupDir, n)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, as...)
+		}
+		return all, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []backup.Verified
+	damaged := map[string]int{}
+	for _, a := range v.([]backup.Archive) {
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
+		r := backup.Verify(a)
+		if r.Verdict == backup.VerdictDamaged {
+			if _, err := os.Stat(a.Path); errors.Is(err, os.ErrNotExist) {
+				continue // pruned while we looked
+			}
+			damaged[a.Service]++
+			s.lg("service", a.Service, "action", "verify", "path", a.Path).Errorf("backup %s of %s is damaged: %s", a.Timestamp, a.Service, r.Detail)
+		}
+		out = append(out, r)
+	}
+	if len(damaged) > 0 {
+		_, err := s.submit(ctx, func(s *Supervisor) (any, error) {
+			for svc, n := range damaged {
+				s.event(svc, state.EventError, fmt.Sprintf("%d backup(s) failed verification: `outpost backup --verify %s` lists them", n, svc))
+			}
+			return nil, nil
+		})
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, nil
 }
 
 // suspend stops a running instance for the duration of a backup or restore,

@@ -32,6 +32,7 @@ func (a *app) cmdBackup(args []string) error {
 	unschedule := fs.Bool("unschedule", false, "remove a previously installed schedule")
 	prune := fs.Bool("prune", false, "remove older backups that [backup] in config.toml doesn't keep, instead of making one")
 	dryRun := fs.Bool("dry-run", false, "with --prune, list what would be removed and remove nothing")
+	verify := fs.Bool("verify", false, "read existing backups back and check them against their checksums, instead of making one")
 	positional, err := parseOptionalService(fs, "backup", args)
 	if err != nil {
 		return err
@@ -51,6 +52,9 @@ func (a *app) cmdBackup(args []string) error {
 	if *prune && (*list || *schedule != "" || *unschedule) {
 		return fmt.Errorf("backup: --prune can't be combined with --list, --schedule or --unschedule")
 	}
+	if *verify && (*prune || *list || *schedule != "" || *unschedule) {
+		return fmt.Errorf("backup: --verify can't be combined with --prune, --list, --schedule or --unschedule")
+	}
 
 	// Scheduling writes an init-system job; it does not need a running daemon.
 	if *schedule != "" || *unschedule {
@@ -64,6 +68,9 @@ func (a *app) cmdBackup(args []string) error {
 
 	if *prune {
 		return a.pruneBackups(c, name, *dryRun)
+	}
+	if *verify {
+		return a.verifyBackups(c, name)
 	}
 
 	if *list {
@@ -163,6 +170,44 @@ func (a *app) pruneBackups(c *ipc.Client, name string, dryRun bool) error {
 	a.config = cfg
 	fmt.Fprintf(a.out, "Wrote this policy to [backup] in %s, so each backup from now on removes older ones the same way.\n", a.configPath())
 	a.hintRestart()
+	return nil
+}
+
+// verifyBackups reads back every archive of one service, or all of them, and
+// prints what each was found to be. It fails when any is damaged, so a
+// scheduled run's exit status says whether the backups can be trusted.
+func (a *app) verifyBackups(c *ipc.Client, name string) error {
+	verified, err := c.VerifyBackups(name)
+	counts := map[backup.Verdict]int{}
+	tw := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	for _, v := range verified {
+		counts[v.Verdict]++
+		// A good archive is one line; one that isn't says why.
+		line := fmt.Sprintf("  %s\t%s\t%s\t%s", v.Archive.Service, v.Archive.Timestamp, humanSize(v.Archive.Size), v.Verdict)
+		if v.Detail != "" {
+			line += ": " + v.Detail
+		}
+		fmt.Fprintln(tw, line)
+	}
+	if ferr := tw.Flush(); ferr != nil && err == nil {
+		err = ferr
+	}
+	if err != nil {
+		return err
+	}
+	total := len(verified)
+	switch {
+	case total == 0:
+		fmt.Fprintln(a.out, "No backups to check.")
+		return nil
+	case counts[backup.VerdictDamaged] > 0:
+		return fmt.Errorf("%d of %d backup(s) are damaged and shouldn't be restored from", counts[backup.VerdictDamaged], total)
+	}
+	msg := fmt.Sprintf("All %d read back as recorded.", total)
+	if n := counts[backup.VerdictUnchecked]; n > 0 {
+		msg = fmt.Sprintf("%d read back as recorded. %d read back but were made before Outpost recorded checksums, so there was nothing to compare them with.", counts[backup.VerdictOK], n)
+	}
+	fmt.Fprintln(a.out, msg)
 	return nil
 }
 

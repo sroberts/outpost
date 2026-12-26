@@ -41,7 +41,14 @@ func ArchivePath(root, service string, at time.Time) string {
 //
 // It builds the archive at a temporary path and renames it into place, so an
 // interrupted backup never leaves a truncated file that looks restorable.
+// CreateWithSidecar also reads it back and records what it holds.
 func Create(storageDir, destPath string) error {
+	return create(storageDir, destPath, nil)
+}
+
+// create is Create, with finish run on the finished temporary archive before
+// it's renamed into place. An error from finish leaves nothing at destPath.
+func create(storageDir, destPath string, finish func(tmpPath string) error) error {
 	info, err := os.Stat(storageDir)
 	if err != nil {
 		return fmt.Errorf("backup source %s: %w", storageDir, err)
@@ -123,7 +130,16 @@ func Create(storageDir, destPath string) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close archive: %w", err)
 	}
+	if finish != nil {
+		if err := finish(tmpPath); err != nil {
+			return err
+		}
+	}
 	if err := os.Rename(tmpPath, destPath); err != nil {
+		if finish != nil {
+			// The sidecar finish wrote describes an archive that never landed.
+			_ = os.Remove(SidecarPath(destPath)) // best effort; List ignores a sidecar with no archive
+		}
 		return fmt.Errorf("finalise archive: %w", err)
 	}
 	return os.Chmod(destPath, 0o600)

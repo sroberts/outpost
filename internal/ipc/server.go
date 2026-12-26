@@ -278,8 +278,13 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 		if err != nil {
 			return errorResponse(err)
 		}
-		return Response{OK: true, Archives: []backup.Archive{archive},
-			Message: fmt.Sprintf("restored %s from %s", req.Service, archive.Timestamp)}
+		msg := fmt.Sprintf("restored %s from %s", req.Service, archive.Timestamp)
+		if _, err := backup.ReadSidecar(archive.Path); errors.Is(err, backup.ErrNoSidecar) {
+			// The restore went ahead, as it must for an archive made before
+			// sidecars, but whoever asked should know it wasn't checked.
+			msg += " (it was made before Outpost recorded checksums, so it couldn't be checked first)"
+		}
+		return Response{OK: true, Archives: []backup.Archive{archive}, Message: msg}
 
 	case CmdUserAdd, CmdUserPasswd, CmdUserRemove, CmdUserList, CmdUserGroups,
 		CmdUserDisable, CmdUserEnable, CmdUserLogout, CmdUserAdmin, CmdUserSignIns, CmdUserTailnet, CmdAuthRotate,
@@ -329,6 +334,15 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 			return resp
 		}
 		return Response{OK: true, Pruned: pruned}
+
+	case CmdVerify:
+		verified, err := s.sup.VerifyBackups(ctx, req.Service)
+		if err != nil {
+			resp := errorResponse(err)
+			resp.Verified = verified
+			return resp
+		}
+		return Response{OK: true, Verified: verified}
 
 	case CmdBackups:
 		archives, err := s.sup.ListBackups(ctx, req.Service)
