@@ -29,6 +29,11 @@ type Archive struct {
 	Path      string    `json:"path"`
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"created_at"`
+	// Release is the app's release when the archive was made, from its
+	// sidecar: empty for an archive with none, or an app added from a local
+	// binary. A restore warns before putting back data from a newer release
+	// than the one installed.
+	Release string `json:"release,omitempty"`
 }
 
 // ArchivePath is where a service's backup for a given time lives:
@@ -379,13 +384,19 @@ func List(root, service string) ([]Archive, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, Archive{
+		a := Archive{
 			Service:   service,
 			Timestamp: stamp,
 			Path:      filepath.Join(dir, e.Name()),
 			Size:      info.Size(),
 			CreatedAt: at,
-		})
+		}
+		// Unreadable or missing is the same here: a listing shouldn't fail
+		// over a sidecar, and Verify reports what's wrong with one.
+		if sc, err := ReadSidecar(a.Path); err == nil {
+			a.Release = sc.Release
+		}
+		out = append(out, a)
 	}
 
 	sortNewestFirst(out)

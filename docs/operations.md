@@ -269,6 +269,8 @@ outpost backup                    # every service, in turn
 outpost backup --list plumbline
 outpost restore plumbline
 outpost restore plumbline 2026-09-08T23-04-11
+outpost restore plumbline --to ~/plumbline-copy   # unpack it elsewhere instead
+outpost restore --all                             # every service, from its newest
 ```
 
 A backup stops the service, tars its storage directory to
@@ -279,6 +281,23 @@ Restore stops the service, replaces its storage from the archive, and restarts
 it. **Restore discards anything written since the backup**, including files the
 archive does not contain. The previous directory is kept until the new one is
 in place, so a failed restore does not destroy the data it was replacing.
+
+If the backup was made by a newer release of the app than the one installed,
+for example after rolling an update back, the restore says so and asks first:
+the newer release may have changed the data in a way the older one can't read.
+`outpost update <service>` installs the newest release. Without a terminal to
+ask on, it stops there unless given `--yes`.
+
+**To look inside a backup without touching the service**, unpack it into an
+empty or new folder with `--to`. The service isn't stopped or changed. It works
+as a test restore, to fetch one file back, or for a service whose manifest is
+gone. The folder can't be inside any service's storage or the backups
+directory.
+
+`outpost restore --all` restores every service from its newest backup. It lists
+which backup each one gets, and any it has none for, then asks once (or takes
+`--yes`). It carries on past one that fails and says which did. Outpost's own
+data isn't part of it: that's `restore --outpost`, below.
 
 Archives are plain `tar.gz` and can be unpacked with standard tools. Extraction
 refuses entries that escape the target directory, including absolute paths,

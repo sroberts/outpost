@@ -37,6 +37,9 @@ outpost backup --prune [--dry-run] [service]
 outpost backup --verify [service]
                                  read backups back and check them against their checksums
 outpost restore <service> [ts]   restore from a backup (newest if ts omitted)
+outpost restore <service> --to <dir> [ts]
+                                 unpack a backup into an empty folder, leaving the service alone
+outpost restore --all [--yes]    restore every service from its newest backup
 outpost restore --outpost [ts]   restore Outpost's own data (the daemon must be stopped)
 outpost tui                      launch the dashboard
 outpost config [--init]          show the global configuration, or write a starter

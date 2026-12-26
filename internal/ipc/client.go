@@ -203,6 +203,14 @@ func (c *Client) PruneBackups(name string, policy backup.Policy, dryRun bool) ([
 	return resp.Pruned, err
 }
 
+// RestoreTo unpacks one of a service's archives into dir, an absolute path
+// that's empty or not yet there, leaving the service as it is. An empty
+// timestamp takes the newest.
+func (c *Client) RestoreTo(name, timestamp, dir string) (string, error) {
+	resp, err := c.do(Request{Command: CmdRestoreTo, Service: name, Timestamp: timestamp, Dir: dir})
+	return resp.Message, err
+}
+
 // VerifyBackups reads back each archive of one service, or of every one when
 // name is empty, and checks it against its sidecar.
 func (c *Client) VerifyBackups(name string) ([]backup.Verified, error) {
