@@ -169,6 +169,67 @@ func (s *Supervisor) Restore(ctx context.Context, name, timestamp string) (backu
 	return v.(backup.Archive), nil
 }
 
+// RestoreTo unpacks one of a service's archives into dir, which must be
+// absolute and empty or not yet there, without stopping or touching the
+// service: a test restore, or a way to fetch one file back. An empty
+// timestamp takes the newest. It works for a service that's no longer
+// declared, and for the daemon's own archives, as long as they're on disk.
+//
+// Only finding the archive runs on the loop: unpacking gigabytes there would
+// hold up every other call. The note is CheckBeforeRestore's, for an archive
+// that couldn't be checked first.
+func (s *Supervisor) RestoreTo(ctx context.Context, name, timestamp, dir string) (archive backup.Archive, note string, err error) {
+	if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") {
+		return backup.Archive{}, "", fmt.Errorf("%q isn't a service name", name)
+	}
+	if !filepath.IsAbs(dir) {
+		return backup.Archive{}, "", fmt.Errorf("restore to %q: the directory must be an absolute path", dir)
+	}
+	dir = filepath.Clean(dir)
+	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {
+		if s.backupDir == "" {
+			return nil, fmt.Errorf("no backup directory configured")
+		}
+		// "Without touching the app" has to hold for any app, and for the
+		// backups themselves, so dir can't be inside any of them.
+		inside := map[string]string{"the backups directory": s.backupDir}
+		for _, svc := range s.servicesLocked() {
+			inside[svc.Name+"'s storage"] = svc.ExpandStorage()
+		}
+		for what, root := range inside {
+			if within(dir, root) || within(root, dir) {
+				return nil, fmt.Errorf("restore to %s: that's %s, or holds it; pick a directory of its own", dir, what)
+			}
+		}
+		return backup.Find(s.backupDir, name, timestamp)
+	})
+	if err != nil {
+		return backup.Archive{}, "", err
+	}
+	archive = v.(backup.Archive)
+
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return backup.Archive{}, "", fmt.Errorf("restore to %s: it isn't empty; pick an empty directory or a new one", dir)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return backup.Archive{}, "", fmt.Errorf("restore to %s: %w", dir, err)
+	}
+	if note, err = backup.CheckBeforeRestore(archive); err != nil {
+		return backup.Archive{}, "", err
+	}
+	if err := backup.Extract(archive.Path, dir); err != nil {
+		return backup.Archive{}, "", err
+	}
+	s.lg("service", name, "action", "restore-to", "path", archive.Path, "dir", dir).Infof("unpacked %s's backup %s into %s", name, archive.Timestamp, dir)
+	return archive, note, nil
+}
+
+// within reports whether path is root or inside it, by path alone.
+func within(path, root string) bool {
+	root = filepath.Clean(root)
+	rel, err := filepath.Rel(root, filepath.Clean(path))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // ListBackups reports a service's archives, newest first.
 func (s *Supervisor) ListBackups(ctx context.Context, name string) ([]backup.Archive, error) {
 	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {

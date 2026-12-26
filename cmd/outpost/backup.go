@@ -220,14 +220,21 @@ func retention(cfg config.Config) *backup.Policy {
 	return nil
 }
 
-// cmdRestore replaces a service's storage from an archive.
+// cmdRestore replaces a service's storage from an archive, or, with --to,
+// unpacks one somewhere else, or with --all restores every service.
 func (a *app) cmdRestore(args []string) error {
 	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
 	fs.SetOutput(a.err)
 	outpost := fs.Bool("outpost", false, "restore Outpost's own data (users, secrets, config, manifests) rather than an app's; the daemon must be stopped")
+	to := fs.String("to", "", "unpack the backup into this empty directory instead, leaving the service as it is")
+	all := fs.Bool("all", false, "restore every service from its newest backup")
+	yes := fs.Bool("yes", false, "don't ask before going ahead")
 	rest, err := parseOptionalService(fs, "restore", args)
 	if err != nil {
 		return err
+	}
+	if n := countTrue(*outpost, *to != "", *all); n > 1 {
+		return fmt.Errorf("restore: --outpost, --to and --all each go on their own")
 	}
 	if *outpost {
 		// `restore --outpost [timestamp]`: the one positional is a time.
@@ -239,6 +246,12 @@ func (a *app) cmdRestore(args []string) error {
 			timestamp = rest[0]
 		}
 		return a.restoreOutpost(timestamp)
+	}
+	if *all {
+		if len(rest) > 0 {
+			return fmt.Errorf("restore --all: unexpected argument %q; it restores every service from its newest backup", rest[0])
+		}
+		return a.restoreAll(*yes)
 	}
 	if len(rest) == 0 {
 		return fmt.Errorf("restore: a service name is required (`outpost restore <service> [timestamp]`)")
@@ -257,6 +270,21 @@ func (a *app) cmdRestore(args []string) error {
 		return errNoDaemon()
 	}
 
+	if *to != "" {
+		return a.restoreTo(c, name, timestamp, *to)
+	}
+
+	archive, err := pickArchive(c, name, timestamp)
+	if err != nil {
+		return err
+	}
+	if warning := a.newerRelease(c, archive); warning != "" {
+		fmt.Fprintln(a.out, warning)
+		if err := a.confirm(*yes, "Restore it anyway?"); err != nil {
+			return err
+		}
+	}
+
 	// Restoring discards whatever the service has written since the backup, so
 	// name what is about to happen before it happens.
 	target := timestamp
@@ -265,7 +293,7 @@ func (a *app) cmdRestore(args []string) error {
 	}
 	fmt.Fprintf(a.out, "restoring %s from %s; current contents of its storage directory will be replaced\n", name, target)
 
-	msg, err := c.Restore(name, timestamp)
+	msg, err := c.Restore(name, archive.Timestamp)
 	if err != nil {
 		return err
 	}

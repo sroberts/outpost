@@ -43,6 +43,9 @@ const (
 	CmdPrune = "backups.prune"
 	// CmdVerify reads archives back and checks them against their sidecars.
 	CmdVerify = "backups.verify"
+	// CmdRestoreTo unpacks an archive into a directory of its own, leaving
+	// the service alone.
+	CmdRestoreTo = "restore.to"
 	// CmdStats reports usage from the sampler; CmdWatch streams the service
 	// list as it changes, the one command that answers with more than one
 	// response.
@@ -146,7 +149,7 @@ const (
 // Timeout returns how long the given command is allowed to take.
 func Timeout(command string) time.Duration {
 	switch command {
-	case CmdBackup, CmdRestore, CmdPrune, CmdVerify:
+	case CmdBackup, CmdRestore, CmdPrune, CmdVerify, CmdRestoreTo:
 		// A prune is quick, but it waits its turn behind any backup the
 		// loop is running. A verify reads every archive back in full.
 		return TransferTimeout
@@ -171,6 +174,9 @@ type Request struct {
 	Limit   int    `json:"limit,omitempty"`
 	// Timestamp selects a backup for restore; empty means the newest.
 	Timestamp string `json:"timestamp,omitempty"`
+	// Dir is where restore.to unpacks the archive: absolute, and empty or
+	// not yet there.
+	Dir string `json:"dir,omitempty"`
 	// Prune carries backups.prune's arguments.
 	Prune *PruneRequest `json:"prune,omitempty"`
 	// User carries the user.* commands' arguments. A pointer, so every other
