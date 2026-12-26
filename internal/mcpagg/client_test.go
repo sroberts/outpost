@@ -331,3 +331,22 @@ func TestClient_ReplyOverTheLimit(t *testing.T) {
 		t.Fatal("a reply over the limit was accepted")
 	}
 }
+
+func TestClient_ClosesASessionAsWhoOpenedIt(t *testing.T) {
+	h := newHarness(t)
+	f := newFake(t, Legacy)
+	f.stateful = true
+	h.serve("svc", f)
+	ctx, cancel := context.WithCancel(withCaller(context.Background(), "alice"))
+	if _, err := h.client.Request(ctx, Service{"svc", "1"}, "tok-a", "tools/list", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The request that opened it is long over by the time it's closed.
+	cancel()
+	h.client.ForgetCaller("tok-a")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.deletedBy) != 1 || f.deletedBy[0] != "alice" {
+		t.Fatalf("closed as %q; want alice", f.deletedBy)
+	}
+}

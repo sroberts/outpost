@@ -107,6 +107,10 @@ type session struct {
 	id      string
 	version string
 	last    time.Time
+	// opened is the context the session was opened with, its values kept
+	// and its cancellation dropped, so closing it later goes as whoever
+	// opened it: a Caller learns who a request is for from the context.
+	opened context.Context
 }
 
 // NewClient is a Client that reaches services through caller.
@@ -385,6 +389,7 @@ func (c *Client) session(ctx context.Context, svc Service, caller string) (*sess
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.open {
+		s.opened = context.WithoutCancel(ctx)
 		if err := c.initialize(ctx, svc, s); err != nil {
 			c.mu.Lock()
 			if c.sessions[key] == s {
@@ -461,12 +466,12 @@ func (c *Client) end(service string, s *session) {
 	// The lock waits out a session still being opened, whose id isn't
 	// known until it is.
 	s.mu.Lock()
-	id, open := s.id, s.open
+	id, open, opened := s.id, s.open, s.opened
 	s.mu.Unlock()
 	if !open || id == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(opened, 5*time.Second)
 	defer cancel()
 	rep, err := c.caller.Call(ctx, service, http.MethodDelete, legacyHeaders(s), nil)
 	if err == nil {

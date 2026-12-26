@@ -33,7 +33,9 @@ type fakeServer struct {
 	seen     []seenRequest
 	declined []json.RawMessage
 	deleted  []string
-	answered chan struct{}
+	// deletedBy is who each DELETE came as.
+	deletedBy []string
+	answered  chan struct{}
 }
 
 type seenRequest struct {
@@ -52,6 +54,7 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		id := r.Header.Get(HeaderSessionID)
 		f.deleted = append(f.deleted, id)
+		f.deletedBy = append(f.deletedBy, r.Header.Get("X-Test-Caller"))
 		delete(f.sessions, id)
 		f.mu.Unlock()
 		w.WriteHeader(http.StatusOK)
