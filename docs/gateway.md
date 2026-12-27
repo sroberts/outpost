@@ -538,10 +538,23 @@ reaches its app as `/mcp/<name>` would, with the caller's identity and never
 the token. An app that is stopped or doesn't answer within two seconds is
 left out of the list, and the others still work. A tool whose merged name
 would be over 128 characters, or has characters other than letters, digits,
-`_`, `.` and `-`, is left out (the daemon's log says which) but still works
-at `/mcp/<name>`. The endpoint speaks MCP 2026-07-28 and the earlier
-versions, to clients and to apps, in any mix. It's off by default, and off,
-`/mcp` is just another portal path.
+`_`, `.` and `-`, is left out (the daemon's log and `outpost gateway status`
+say which) but still works at `/mcp/<name>`. The endpoint speaks MCP
+2026-07-28 and the earlier versions, to clients and to apps, in any mix. It's
+off by default, and off, `/mcp` is just another portal path.
+
+For an admin's token, `/mcp` also offers Outpost's own tools from
+`/.outpost/mcp`, named `outpost__list_services`, `outpost__read_logs` and so
+on, under the same rules as there: a token made for the internet gets none of
+them, and one made for some apps reads only those apps' logs.
+
+With `/mcp` on, the Connect page offers **One address for all of them**: the
+setup it writes adds one server, `outpost`, at `/mcp`, with a token for the
+apps picked. An app picked that `/mcp` leaves out is set up at its own
+address beside it. `outpost gateway status` and the TUI's gateway view add an
+**In /mcp** column saying, for each app, whether it's in and why not, or how
+its `[mcp_gateway]` narrows it; `outpost status <app>` says the same on its
+`mcp:` line, and Outpost's own `list_services` tool reports it too.
 
 An app's manifest can narrow what `/mcp` offers of it:
 

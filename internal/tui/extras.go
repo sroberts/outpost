@@ -523,6 +523,9 @@ func (m Model) gatewayPane() string {
 	} else {
 		kv("apps", "<name>."+st.Domain)
 	}
+	if st.MCP != nil {
+		kv("mcp", st.MCP.URL+", every app's tools for one token")
+	}
 
 	return b.String()
 }
@@ -539,8 +542,15 @@ func (m Model) routesPane() string {
 		return b.String()
 	}
 	rows := [][]string{{"NAME", "ADDRESS", "STATUS"}}
+	if st.MCP != nil {
+		rows[0] = append(rows[0], "IN /MCP")
+	}
 	for _, r := range st.Routes {
-		rows = append(rows, []string{r.Name, r.URL, r.Status})
+		row := []string{r.Name, r.URL, r.Status}
+		if st.MCP != nil {
+			row = append(row, r.MCP.InMCP())
+		}
+		rows = append(rows, row)
 	}
 	widths := cellWidths(rows)
 	b.WriteString("  " + headerStyle.Render(truncate(joinCells(rows[0], widths), m.width-4)) + "\n")

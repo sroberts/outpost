@@ -3,7 +3,8 @@
 <main class="page connect">
 {{with .Connected}}<h1>Set up {{.Label}}</h1>
 <p class="lede">A token named <strong>{{.Name}}</strong> for {{.Apps}}, which {{.Expires}}. It's in the setup below, and this is the only time it's shown.</p>
-<section class="panel" aria-labelledby="checks-title">
+{{if .Merged}}<p class="hint">The setup reaches them at one address, <code>{{.Merged}}</code>, with tools named <code>app__tool</code>.{{with .Separate}} {{range $i, $t := .}}{{if $i}}, {{end}}{{$t}}{{end}} {{if eq (len .) 1}}isn't{{else}}aren't{{end}} offered there, so {{if eq (len .) 1}}it's{{else}}they're{{end}} set up on {{if eq (len .) 1}}its{{else}}their{{end}} own.{{end}}</p>
+{{end}}<section class="panel" aria-labelledby="checks-title">
 <h2 id="checks-title">Checked with the token</h2>
 <ul class="devices">
 {{range .Checks}}<li class="device"><div class="body">
