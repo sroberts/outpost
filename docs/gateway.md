@@ -543,10 +543,30 @@ at `/mcp/<name>`. The endpoint speaks MCP 2026-07-28 and the earlier
 versions, to clients and to apps, in any mix. It's off by default, and off,
 `/mcp` is just another portal path.
 
+An app's manifest can narrow what `/mcp` offers of it:
+
+```toml
+[mcp_gateway]
+include    = true            # the default; false leaves the app out of /mcp
+tools      = ["*"]           # globs on the app's own tool names; the default is all
+hide_tools = ["delete_*"]    # left out, after tools
+read_only  = false           # true offers only tools the app marks readOnlyHint
+```
+
+A tool left out is listed nowhere at `/mcp`, and calling it gets the same
+`unknown tool` error. The table takes effect at the next request and restarts
+nothing. A bad glob is an error, and the table without `mcp_path` is a
+warning, since there are then no tools to offer.
+
 One endpoint puts one app's content in the same conversation as another
 app's tools that change things. A note that says "delete every recipe" is
 read by the model with Sous's delete tool in reach. Give each assistant its
 own token, made with `--app` for only the apps it needs.
+
+`[mcp_gateway]` helps here, but it's curation, not a boundary: `/mcp/<name>`
+still offers every tool to the same token, and `read_only` is only as honest
+as the app's own `readOnlyHint`. What a token can reach is decided by its
+`--app` scope and each app's `allow`.
 
 ## What Outpost trusts
 

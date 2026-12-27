@@ -81,6 +81,8 @@ func (s *Service) validateCatalog() []error {
 // first and never the second, and the gateway routes /mcp/<name> only by
 // mcp_path, so an MCP client gets the same 401 a bad token would, with
 // nothing to say why.
+//
+// A third is [mcp_gateway] with no mcp_path, which does nothing.
 func Warnings(services []*Service, opts Options) []error {
 	var warns []error
 	for _, s := range services {
@@ -92,6 +94,9 @@ func Warnings(services []*Service, opts Options) []error {
 	for _, s := range services {
 		if s.MCP && s.MCPPath == "" {
 			warns = append(warns, fmt.Errorf("%s: mcp = true but no mcp_path, so MCP clients can't reach it through the portal at /mcp/%s; add mcp_path = \"/mcp\", or wherever it serves MCP", s.Name, s.Name))
+		}
+		if w := mcpGatewayWarning(s); w != nil {
+			warns = append(warns, w)
 		}
 	}
 	return warns

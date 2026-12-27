@@ -40,6 +40,9 @@ type route struct {
 	MCPPath     string // where the app serves MCP; "" if it doesn't say
 	// MCP is whether the manifest says the app serves MCP at all.
 	MCP bool
+	// MCPGateway is the manifest's [mcp_gateway]: what /mcp offers of the
+	// app. The zero value offers everything.
+	MCPGateway manifest.MCPGateway
 	// Funnel is whether PublicPaths are meant to be answered from the
 	// internet, and FunnelState whether the node says they are.
 	Funnel      bool
@@ -158,6 +161,9 @@ func (g *Gateway) refreshRoutes(ctx context.Context) {
 			MCPFromPortal: s.MCPFromPortal, ManifestMCPFunnel: s.ManifestMCPFunnel,
 			AllowFromPortal: s.AllowFromPortal, ManifestAllow: s.ManifestAllow,
 			GatewayOnly: s.Visibility == manifest.VisibilityGateway,
+		}
+		if s.MCPGateway != nil {
+			r.MCPGateway = *s.MCPGateway
 		}
 		if t := s.Tailnet; t != nil {
 			r.FunnelState, r.FunnelError = t.Funnel, t.FunnelError

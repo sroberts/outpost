@@ -57,6 +57,9 @@ type Service struct {
 	// internet through Funnel, for access tokens made for the internet and
 	// this app. See docs/design/mcp-over-funnel.md.
 	MCPFunnel bool `toml:"mcp_funnel"`
+	// MCPGateway is what the gateway's merged endpoint, /mcp, offers of the
+	// app; see mcpgateway.go.
+	MCPGateway MCPGateway `toml:"mcp_gateway"`
 
 	// TCP forwards raw TCP from the service's tailnet node to loopback, for
 	// protocols the HTTP proxy can't carry, such as SSH: each key is a port on
@@ -218,6 +221,7 @@ func (s *Service) validateWith(opts Options) []error {
 	errs = append(errs, s.validateVisibility()...)
 	errs = append(errs, s.validateFunnel(opts)...)
 	errs = append(errs, s.validateMCPFunnel(opts)...)
+	errs = append(errs, s.validateMCPGateway()...)
 	errs = append(errs, s.validateCatalog()...)
 	errs = append(errs, s.validateTCP(opts)...)
 	errs = append(errs, s.validateBus()...)
