@@ -759,6 +759,11 @@ func checkVerified(body []byte, verified bool) error {
 // lockUpdate takes a lock beside a service's binary for the length of an
 // update. The lock is the kernel's, so a crashed update leaves none behind.
 func lockUpdate(binary string) (func(), error) {
+	// A home just restored onto a new machine has manifests but no bin/,
+	// and the binary is about to be installed there anyway.
+	if err := os.MkdirAll(filepath.Dir(binary), 0o700); err != nil {
+		return nil, err
+	}
 	return lockFile(filepath.Join(filepath.Dir(binary), "."+filepath.Base(binary)+".update-lock"))
 }
 

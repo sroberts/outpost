@@ -165,6 +165,14 @@ skipped. `--no-backup` and `--wait` apply to each service; `--to`, `--from` and
 update --all --check` is the same list as `outpost update --check`, and changes
 nothing.
 
+A service whose binary is missing from `~/.outpost/bin/`, such as after
+restoring onto a new machine
+([disaster recovery](operations.md#a-new-machine)), is first reinstalled at the
+release its manifest records, not the latest. That's the release that wrote its
+data. No backup is taken for it: the release is the same, and a backup of an
+app not yet restored would become the newest archive, the one `restore --all`
+puts back.
+
 ### From the portal
 
 With the [login gateway](gateway.md#the-login-gateway) on, an admin can do the same from
