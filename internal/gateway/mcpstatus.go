@@ -14,6 +14,9 @@ import (
 type MCPGatewayStatus struct {
 	// URL is where clients reach it.
 	URL string `json:"url"`
+	// Search is whether it offers the tools by search, through four tools
+	// of its own, and doesn't list them.
+	Search bool `json:"search,omitempty"`
 }
 
 // RouteMCP is an app's MCP endpoints and its place in /mcp. Nil in a
@@ -52,7 +55,7 @@ func (g *Gateway) mcpStatus() *MCPGatewayStatus {
 	if g.mcp == nil {
 		return nil
 	}
-	return &MCPGatewayStatus{URL: g.portalOrigin + mcpGatewayPath}
+	return &MCPGatewayStatus{URL: g.portalOrigin + mcpGatewayPath, Search: g.cfg.MCP.Search()}
 }
 
 // routeMCP is rt's MCP endpoints and its place in /mcp.

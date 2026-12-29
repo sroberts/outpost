@@ -56,19 +56,26 @@ type Gateway struct {
 type GatewayMCP struct {
 	Enabled bool `toml:"enabled"`
 	// Tools is how the tools are offered: "direct" (the default), every
-	// app's tools in one list.
+	// app's tools in one list, or "search", four tools that find, describe
+	// and call them, for when there are too many to list.
 	Tools string `toml:"tools"`
 }
 
-// MCPToolsDirect is the one way of offering tools built so far.
-const MCPToolsDirect = "direct"
+// The ways of offering tools at /mcp.
+const (
+	MCPToolsDirect = "direct"
+	MCPToolsSearch = "search"
+)
+
+// Search is whether /mcp offers its tools by search.
+func (m GatewayMCP) Search() bool { return m.Tools == MCPToolsSearch }
 
 func (m GatewayMCP) validate() error {
 	switch m.Tools {
-	case "", MCPToolsDirect:
+	case "", MCPToolsDirect, MCPToolsSearch:
 		return nil
 	}
-	return fmt.Errorf("mcp.tools = %q: want %q", m.Tools, MCPToolsDirect)
+	return fmt.Errorf("mcp.tools = %q: want %q or %q", m.Tools, MCPToolsDirect, MCPToolsSearch)
 }
 
 // ListenAddr is Listen, or the default.

@@ -44,7 +44,7 @@ func (a *app) cmdGateway(args []string) error {
 		fmt.Fprintf(a.out, "Apps:    <name>.%s\n", st.Domain)
 	}
 	if st.MCP != nil {
-		fmt.Fprintf(a.out, "MCP:     %s, every app's tools for one access token\n", st.MCP.URL)
+		fmt.Fprintf(a.out, "MCP:     %s, every app's tools for one access token%s\n", st.MCP.URL, mcpSearchNote(st.MCP))
 	}
 	if len(st.Routes) == 0 {
 		fmt.Fprintln(a.out, "\nNo services routed yet.")
@@ -73,6 +73,14 @@ func (a *app) cmdGateway(args []string) error {
 		}
 	}
 	return nil
+}
+
+// mcpSearchNote says, after /mcp's address, that it offers tools by search.
+func mcpSearchNote(m *gateway.MCPGatewayStatus) string {
+	if m.Search {
+		return ", found by search (tools = \"search\")"
+	}
+	return ""
 }
 
 // mcpLine is what `outpost status` says about an app's MCP endpoints,
