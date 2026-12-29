@@ -89,10 +89,10 @@ on every request, never cached across requests.
 **Own tools.** Outpost's own log and bus tools from `/.outpost/mcp` appear as
 `outpost__read_logs` and so on, for a token `logsCaller` would accept there
 (an admin's, unscoped where those tools ask for it). The `outpost__`
-prefix is reserved for them: a service actually named `outpost` is left out
-of the merged list, with a warning on apply, and still works at
-`/mcp/outpost`. Refusing the name outright would break a manifest that works
-today, for a collision only the gateway cares about.
+prefix is reserved for them, and no app can take it: the manifest already
+refuses a service named `outpost`, the name of the daemon's own log
+(`DaemonLogName`). The gateway still leaves such a route out of `/mcp`, in
+case that rule ever changes.
 
 ### The risk this adds
 
@@ -290,7 +290,10 @@ merged list, to save a model's context when there are hundreds:
 (no embeddings: the gateway can't assume a model is there). `call_read_tool`
 is marked `readOnlyHint` itself, so a client that auto-approves read tools
 can approve it, and `call_tool` isn't. Every call goes through the same steps
-as a direct `tools/call`.
+as a direct `tools/call`, so `call_tool`, like a direct call, leaves an app
+the token reaches to judge its own tools. In this mode the apps' tools can't
+be called by their merged names, only through the four, since only the four
+are listed.
 
 `readOnlyHint` is the service's own claim and the spec calls annotations
 untrusted. Here the services are the operator's, which is why the gateway
@@ -345,12 +348,11 @@ only, never at `/mcp/<name>` (open decision 3).
   only when the feature is on. When it's off, `/mcp` falls through as now: a
   token there is refused by `refuseAccessToken`, and anything else gets the
   portal's not-found page.
-- **`internal/manifest`**: `[mcp_gateway]`, and the warning for a service named
-  `outpost`.
+- **`internal/manifest`**: `[mcp_gateway]`.
 - **`internal/config`**: `[gateway.mcp]`.
 - Step 5 adds the status everywhere else: `outpost status` and the TUI say
   whether an app is in the gateway and why not; the Connect page offers the
-  one URL; the REST API and own MCP report the same.
+  one URL; the own MCP server reports the same.
 
 The supervisor isn't involved: nothing here is reconciled, and the route
 table the gateway already has carries what it needs.
@@ -384,7 +386,8 @@ As in #254:
 3. `POST /mcp`, config, listing, calling and the access-log fields: the first
    usable version.
 4. `[mcp_gateway]` in the manifest.
-5. CLI, TUI, portal, REST and own-MCP status; user docs, with the risk above.
+5. CLI, TUI, portal and own-MCP status; user docs, with the risk above.
+   (No REST endpoint lists services, so REST has nothing to report it in.)
 6. Search mode.
 7. External MCP servers over HTTPS, keys from the secrets store (after v1).
 8. The merged endpoint on the internet, after its own design note (after v1).
