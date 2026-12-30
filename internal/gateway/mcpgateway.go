@@ -313,6 +313,16 @@ func (g *Gateway) mcpInstructions(ctx context.Context, who mcpCaller) string {
 	if len(apps) > 0 {
 		fmt.Fprintf(&b, " Apps: %s.", strings.Join(apps, ", "))
 	}
+	if _, ok := g.mcpOwnAccess(who); ok {
+		b.WriteString(" Tools named outpost__<tool> are Outpost's own: list_services says how each app is doing")
+		if g.logs != nil {
+			b.WriteString(", and read_logs and recent_errors read their logs")
+		}
+		if g.bus != nil {
+			b.WriteString("; the bus_ tools look at the event bus")
+		}
+		b.WriteString(".")
+	}
 	if len(missing) > 0 {
 		fmt.Fprintf(&b, " Not answering just now, so their tools are missing: %s.", strings.Join(missing, ", "))
 	}
@@ -387,6 +397,7 @@ func (g *Gateway) mcpGather(ctx context.Context, who mcpCaller) (tools []json.Ra
 		})
 	}
 	wg.Wait()
+	tools = g.mcpOwnTools(who)
 	for i, rt := range routes {
 		if errs[i] != nil {
 			missing = append(missing, rt.Name)
@@ -421,7 +432,7 @@ func (g *Gateway) mergedTool(service string, def json.RawMessage) (json.RawMessa
 		return nil, false
 	}
 	if err := mcpagg.Mergeable(service, name); err != nil {
-		g.mcpLists.warnOnce(service+"\x00"+name, func() {
+		g.mcpLists.drop(service, name, func() {
 			g.lg("service", service).Warnf("gateway: mcp: %v; it's left out of /mcp but works at /mcp/%s", err, service)
 		})
 		return nil, false
@@ -534,6 +545,9 @@ func (g *Gateway) mcpCall(ctx context.Context, r *http.Request, who mcpCaller, r
 	if !ok {
 		return nil, unknownTool(name)
 	}
+	if service == mcpOwnPrefix {
+		return g.mcpOwnCall(ctx, who, name, tool, fields)
+	}
 	rt, found := g.routes.get(service)
 	if !found || !g.mcpReaches(who, rt) || !rt.MCPGateway.OffersName(tool) {
 		return nil, unknownTool(name)
@@ -641,7 +655,10 @@ type mcpListEntry struct {
 type mcpListCache struct {
 	mu      sync.Mutex
 	entries map[mcpListKey]mcpListEntry
-	warned  map[string]bool
+	// dropped is each app's tools left out because their names can't be
+	// merged, for its status. Forgotten with the app's lists, since a new
+	// run may name them differently.
+	dropped map[string]map[string]bool
 }
 
 func (c *mcpListCache) get(k mcpListKey, now time.Time) ([]json.RawMessage, bool) {
@@ -668,6 +685,7 @@ func (c *mcpListCache) forget(service string) {
 			delete(c.entries, k)
 		}
 	}
+	delete(c.dropped, service)
 }
 
 func (c *mcpListCache) sweep(now time.Time) {
@@ -680,19 +698,34 @@ func (c *mcpListCache) sweep(now time.Time) {
 	}
 }
 
-// warnOnce runs warn the first time key is seen, so a tool that can't be
-// merged is logged once and not on every list.
-func (c *mcpListCache) warnOnce(key string, warn func()) {
+// drop records that service's tool was left out, and runs warn the first
+// time, so it's logged once and not on every list.
+func (c *mcpListCache) drop(service, tool string, warn func()) {
 	c.mu.Lock()
-	if c.warned == nil {
-		c.warned = map[string]bool{}
+	if c.dropped == nil {
+		c.dropped = map[string]map[string]bool{}
 	}
-	seen := c.warned[key]
-	c.warned[key] = true
+	if c.dropped[service] == nil {
+		c.dropped[service] = map[string]bool{}
+	}
+	seen := c.dropped[service][tool]
+	c.dropped[service][tool] = true
 	c.mu.Unlock()
 	if !seen {
 		warn()
 	}
+}
+
+// droppedTools are service's tools left out so far, in name order.
+func (c *mcpListCache) droppedTools(service string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, 0, len(c.dropped[service]))
+	for t := range c.dropped[service] {
+		out = append(out, t)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // gatewayCaller carries mcpagg's requests to apps through the proxy, as the

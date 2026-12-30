@@ -15,6 +15,7 @@
 <p class="device-name">{{.Title}}</p>
 <p class="device-meta"><code>{{.URL}}</code></p>
 {{with .Down}}<p class="device-meta">{{.}}</p>{{end}}
+{{with .NotMerged}}<p class="device-meta">Not at the one address: {{.}}</p>{{end}}
 {{with .Check}}<p class="{{if .OK}}notice{{else}}check-err{{end}}" role="status">{{.Words}}</p>{{end}}
 </div>
 <form method="post" action="/connect">
@@ -40,7 +41,13 @@
 <legend>Apps it can use</legend>
 {{range .Apps}}<label class="check"><input type="checkbox" name="app" value="{{.Name}}"{{if .Checked}} checked{{end}}> {{.Title}}</label>
 {{end}}</fieldset>
-<label>Token expires
+{{if .MergedURL}}<fieldset class="apps">
+<legend>How it reaches them</legend>
+<label class="check"><input type="radio" name="shape" value="one"{{if eq .Shape "one"}} checked{{end}}> One address for all of them</label>
+<label class="check"><input type="radio" name="shape" value="each"{{if eq .Shape "each"}} checked{{end}}> One address per app</label>
+</fieldset>
+<p class="hint">One address is <code>{{.MergedURL}}</code>, with each app's tools named <code>app__tool</code>. It puts every app's tools in one conversation, so what one app holds, such as a note, is read with another's tools that change things in reach. Pick only the apps this assistant needs.</p>
+{{end}}<label>Token expires
 <select name="expires">
 {{range .Expiries}}<option value="{{.Value}}"{{if eq .Value $.Connect.Expiry}} selected{{end}}>{{.Label}}</option>
 {{end}}</select>

@@ -251,6 +251,8 @@ type Status struct {
 	Require2FA bool `json:"require_2fa,omitempty"`
 	// Portal is the portal's name, which emailed links are signed with.
 	Portal string `json:"portal,omitempty"`
+	// MCP is the merged MCP endpoint, /mcp; nil with it off.
+	MCP *MCPGatewayStatus `json:"mcp,omitempty"`
 }
 
 // RouteStatus is one routed service.
@@ -259,6 +261,9 @@ type RouteStatus struct {
 	URL    string `json:"url"`
 	Port   int    `json:"port"`
 	Status string `json:"status"`
+	// MCP is the app's MCP endpoints and its place in /mcp; nil for an app
+	// that says nothing about MCP.
+	MCP *RouteMCP `json:"mcp,omitempty"`
 }
 
 // Status reports the gateway's addresses and the services it routes.
@@ -274,6 +279,7 @@ func (g *Gateway) Status() Status {
 
 		Require2FA: g.cfg.Require2FA,
 		Portal:     g.cfg.PortalName(),
+		MCP:        g.mcpStatus(),
 	}
 	for _, rt := range g.routes.all() {
 		st.Routes = append(st.Routes, RouteStatus{
@@ -281,6 +287,7 @@ func (g *Gateway) Status() Status {
 			URL:    g.appOrigin(rt.Name),
 			Port:   rt.Port,
 			Status: rt.Status,
+			MCP:    g.routeMCP(rt),
 		})
 	}
 	return st

@@ -333,14 +333,32 @@ func (g *Gateway) toolListServices(ctx context.Context, a logsAccess) map[string
 		g.lg("err", err).Errorf("gateway: mcp: list services: %v", err)
 		return toolResult("Couldn't list the services.", nil, true)
 	}
+	// Each with its MCP endpoints and its place in /mcp, so an assistant
+	// can say where an app's tools are and why they might be missing.
+	type service struct {
+		logsService
+		MCP *RouteMCP `json:"mcp,omitempty"`
+	}
+	out := make([]service, len(svcs))
 	var b strings.Builder
-	for _, s := range svcs {
-		fmt.Fprintf(&b, "%s (%s): %s\n", s.Name, s.Title, orWord(s.Status, "unknown"))
+	for i, s := range svcs {
+		out[i].logsService = s
+		if rt, ok := g.routes.get(s.Name); ok {
+			out[i].MCP = g.routeMCP(rt)
+		}
+		fmt.Fprintf(&b, "%s (%s): %s", s.Name, s.Title, orWord(s.Status, "unknown"))
+		if m := out[i].MCP; m != nil && m.URL != "" {
+			fmt.Fprintf(&b, "; MCP at %s", m.URL)
+			if g.mcp != nil {
+				fmt.Fprintf(&b, ", in %s: %s", mcpGatewayPath, m.InMCP())
+			}
+		}
+		b.WriteString("\n")
 	}
 	if len(svcs) == 0 {
 		b.WriteString("No services are declared.")
 	}
-	return toolResult(strings.TrimSuffix(b.String(), "\n"), map[string]any{"services": svcs}, false)
+	return toolResult(strings.TrimSuffix(b.String(), "\n"), map[string]any{"services": out}, false)
 }
 
 func orWord(s, empty string) string {

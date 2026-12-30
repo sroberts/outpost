@@ -90,7 +90,7 @@ outpost token create <user> [--name N] [--app A]... [--expires 90d]
 outpost token list [<user>]      access tokens: scope, expiry and last use
 outpost token revoke <id>        end an access token
 outpost auth rotate-key          replace the key that signs identity tokens
-outpost gateway status           the portal address and the apps it routes
+outpost gateway status           the portal address, the apps it routes, and which are in /mcp
 outpost gateway activity [-n N]  sign-ins, failures and refusals at the gateway
 ```
 

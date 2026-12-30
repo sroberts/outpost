@@ -216,6 +216,15 @@ func (a *app) cmdStatus(args []string) error {
 			}
 			fmt.Fprintf(a.out, "  mcp funnel:    %s%s\n", mcpFunnelLine(st), from)
 		}
+		if st.MCPPath != "" || st.MCP {
+			// Only the gateway knows the portal's addresses and /mcp; with
+			// it off there's nothing to add to the manifest's own fields.
+			if gw, err := c.GatewayStatus(); err == nil {
+				if line := mcpLine(st.Name, &gw); line != "" {
+					fmt.Fprintf(a.out, "  mcp:           %s\n", line)
+				}
+			}
+		}
 		fmt.Fprintf(a.out, "  restart:       %s (backoff %ds)\n", st.RestartPolicy, st.Backoff)
 		if st.Source != "" {
 			fmt.Fprintf(a.out, "  installed:     %s from %s\n", orDash(st.Release), st.Source)
