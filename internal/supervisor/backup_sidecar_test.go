@@ -12,6 +12,18 @@ import (
 	"github.com/sroberts/outpost/internal/state"
 )
 
+// hasEvent reports whether events holds one of kind whose message contains
+// text. Tests look for the entry they're about rather than at the newest,
+// because the service a backup restarts can log its start a moment after.
+func hasEvent(events []EventRecord, kind, text string) bool {
+	for _, e := range events {
+		if e.Kind == kind && strings.Contains(e.Message, text) {
+			return true
+		}
+	}
+	return false
+}
+
 func damage(t *testing.T, path string) {
 	t.Helper()
 	body, err := os.ReadFile(path)
@@ -74,8 +86,8 @@ func TestRestore_RefusesADamagedArchive(t *testing.T) {
 	if string(got) != "v2" {
 		t.Errorf("storage is %q after a refused restore; want it untouched, v2", got)
 	}
-	events, _ := h.sup.Events(ctx, "alpha", 5)
-	if len(events) == 0 || events[0].Kind != state.EventError || !strings.Contains(events[0].Message, "restore refused") {
+	events, _ := h.sup.Events(ctx, "alpha", 20)
+	if !hasEvent(events, state.EventError, "restore refused") {
 		t.Errorf("the refusal isn't in the activity feed: %+v", events)
 	}
 }
@@ -129,12 +141,12 @@ func TestVerifyBackups_ReportsEachArchive(t *testing.T) {
 		}
 	}
 
-	events, _ := h.sup.Events(ctx, "alpha", 5)
-	if len(events) == 0 || events[0].Kind != state.EventError || !strings.Contains(events[0].Message, "failed verification") {
+	events, _ := h.sup.Events(ctx, "alpha", 20)
+	if !hasEvent(events, state.EventError, "failed verification") {
 		t.Errorf("the damage isn't in alpha's activity feed: %+v", events)
 	}
-	if beta, _ := h.sup.Events(ctx, "beta", 5); len(beta) > 0 && beta[0].Kind == state.EventError {
-		t.Errorf("beta's good backup put an error in its feed: %+v", beta[0])
+	if beta, _ := h.sup.Events(ctx, "beta", 20); hasEvent(beta, state.EventError, "failed verification") {
+		t.Errorf("beta's good backup put an error in its feed: %+v", beta)
 	}
 
 	if one, err := h.sup.VerifyBackups(ctx, "beta"); err != nil || len(one) != 1 {

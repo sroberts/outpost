@@ -74,6 +74,12 @@ type route struct {
 	Halted       bool
 	RestartCount int
 	NextAttempt  time.Time
+
+	// The newest backup, for an admin's Back up prompt, and why scheduled
+	// backups look overdue, if they do.
+	LastBackup     time.Time
+	LastBackupSize int64
+	BackupOverdue  string
 }
 
 type routeTable struct {
@@ -161,6 +167,7 @@ func (g *Gateway) refreshRoutes(ctx context.Context) {
 			MCPFromPortal: s.MCPFromPortal, ManifestMCPFunnel: s.ManifestMCPFunnel,
 			AllowFromPortal: s.AllowFromPortal, ManifestAllow: s.ManifestAllow,
 			GatewayOnly: s.Visibility == manifest.VisibilityGateway,
+			LastBackup:  s.LastBackup, LastBackupSize: s.LastBackupSize, BackupOverdue: s.BackupOverdue,
 		}
 		if s.MCPGateway != nil {
 			r.MCPGateway = *s.MCPGateway

@@ -292,6 +292,10 @@ for push notifications, and consume only from the subjects declared under
 `[bus] subscribes`; undeclared publishes, undeclared subscriptions and
 dynamic consumers are rejected by the broker. An app with no `[bus]` can send
 notifications and nothing else.
+`outpost add` copies the `[bus]` from a release's `outpost.toml` into the
+manifest it writes, and says what it grants. `outpost update` never changes
+`[bus]`. If a new release declares a different one, update prints that release's
+table and leaves it to you to paste it in and run `outpost apply`.
 New credentials are minted when the daemon restarts and when an app's `[bus]`
 changes, and the app is restarted to pick them up. An app's name has to be
 letters, digits, `-` or `_` (and not `dlq`) for it to get the bus.
