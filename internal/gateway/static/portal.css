@@ -281,6 +281,8 @@ h2 { font-size: var(--t19); font-weight: 680; }
   border-radius: 3px; padding: 2px 6px; align-self: center;
 }
 .tag { color: var(--dim); border: var(--hair) solid var(--rule); }
+/* Admin-only: scheduled backups of this app don't seem to be happening. */
+.tag.overdue { color: var(--down-ink); border-color: color-mix(in srgb, var(--down-ink) 60%, transparent); }
 /* A badge that's a link sits above the row's stretched link, so a tap on it
    lands on it; its target reaches past the 44px floor as the tally's do. */
 .top > a.tag { position: relative; z-index: 2; text-decoration-color: var(--beam); }

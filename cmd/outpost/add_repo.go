@@ -85,6 +85,9 @@ func (a *app) addFromRepo(ref string, opts addOptions) error {
 		fmt.Fprintf(a.err, "outpost: %s publishes no %s; using defaults and the flags given\n",
 			repo, acquire.DescriptorName)
 	}
+	if w := desc.UnknownWarning(repo.String()); w != "" {
+		fmt.Fprintf(a.err, "outpost: %s\n", w)
+	}
 
 	name := serviceName(opts.name, desc.Name, repo.Name)
 	if err := validServiceName(name); err != nil {
@@ -193,6 +196,9 @@ func (a *app) addFromRepo(ref string, opts addOptions) error {
 
 	fmt.Fprintf(a.out, "wrote %s\n", path)
 	fmt.Fprintf(a.out, "  %s %s · port %d · storage %s\n", repo, rel.Tag, svc.Port, svc.ExpandStorage())
+	for _, line := range busGrantLines(svc) {
+		fmt.Fprintf(a.out, "  %s\n", line)
+	}
 	if c := a.client(); c.Available() {
 		fmt.Fprintln(a.out, "\nThe running daemon will pick it up within one interval.")
 	} else {
@@ -292,8 +298,26 @@ func (a *app) serviceFromDescriptor(name, binary string, port int, desc *acquire
 		Title:             desc.Title,
 		Description:       desc.Description,
 		PublicPaths:       desc.PublicPaths,
+		Bus:               desc.Bus,
 	}
 	svc.Env = withOutpostPort(svc.Env, port)
 	svc.SetRoot(a.home)
 	return svc, nil
+}
+
+// busGrantLines says what a service's [bus] lets it do, for the operator to
+// see what installing it granted. Subscriptions are called out because they
+// read what other apps publish.
+func busGrantLines(svc *manifest.Service) []string {
+	var out []string
+	if subs := svc.BusPublishSubjects(); len(subs) > 0 {
+		out = append(out, "bus: publishes "+strings.Join(subs, ", "))
+	}
+	if subs := svc.BusSubscribeSubjects(); len(subs) > 0 {
+		out = append(out, "bus: reads other apps' events on "+strings.Join(subs, ", "))
+	}
+	if len(out) > 0 {
+		out = append(out, "(from the release's "+acquire.DescriptorName+"; edit [bus] in the manifest to change it)")
+	}
+	return out
 }

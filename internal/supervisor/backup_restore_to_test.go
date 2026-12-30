@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sroberts/outpost/internal/backup"
+	"github.com/sroberts/outpost/internal/state"
 )
 
 func (h *harness) events(ctx context.Context, name string) []EventRecord {
@@ -31,7 +32,6 @@ func TestRestoreTo_UnpacksWithoutTouchingTheService(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed(t, h, "alpha", "data.txt", "v2")
-	before := len(h.events(ctx, "alpha"))
 
 	dir := filepath.Join(t.TempDir(), "copy")
 	got, note, err := h.sup.RestoreTo(ctx, "alpha", "", dir)
@@ -47,8 +47,12 @@ func TestRestoreTo_UnpacksWithoutTouchingTheService(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(h.dir, "data", "alpha", "data.txt")); string(b) != "v2" {
 		t.Errorf("alpha's own storage is %q; want it left at v2", b)
 	}
-	if after := len(h.events(ctx, "alpha")); after != before {
-		t.Errorf("restoring elsewhere put %d entries in alpha's feed; it shouldn't touch alpha", after-before)
+	// Nothing about a restore in alpha's feed. Its feed can still change:
+	// the backup above restarted it, and that start may log at any moment.
+	for _, e := range h.events(ctx, "alpha") {
+		if e.Kind == state.EventRestore || strings.Contains(e.Message, "restor") || strings.Contains(e.Message, "unpack") {
+			t.Errorf("restoring elsewhere put %+v in alpha's feed; it shouldn't touch alpha", e)
+		}
 	}
 
 	// An empty directory that already exists is fine too.

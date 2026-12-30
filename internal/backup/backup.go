@@ -426,3 +426,45 @@ func Find(root, service, timestamp string) (Archive, error) {
 	}
 	return Archive{}, fmt.Errorf("no backup for %s at %s", service, timestamp)
 }
+
+// Summary is how many archives a service has and the newest of them, for
+// status, which can't afford List's reading of every sidecar.
+type Summary struct {
+	Count int
+	Total int64
+	// Newest is when the newest archive was made, zero with none, and
+	// NewestSize its size.
+	Newest     time.Time
+	NewestSize int64
+}
+
+// Summarize counts a service's archives from the directory listing alone.
+func Summarize(root, service string) (Summary, error) {
+	entries, err := os.ReadDir(filepath.Join(root, service))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return Summary{}, nil
+		}
+		return Summary{}, fmt.Errorf("read backups for %s: %w", service, err)
+	}
+	var s Summary
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), archiveExt) {
+			continue
+		}
+		at, err := time.Parse(TimestampFormat, strings.TrimSuffix(e.Name(), archiveExt))
+		if err != nil {
+			continue // not one of ours
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		s.Count++
+		s.Total += info.Size()
+		if at.After(s.Newest) {
+			s.Newest, s.NewestSize = at, info.Size()
+		}
+	}
+	return s, nil
+}

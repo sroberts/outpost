@@ -25,8 +25,8 @@ unpacking a `.tar.gz` or `.zip` if that is how the release ships, and
 understanding the usual spellings like `macos` and `x86_64` — verifies it
 against the release's checksums when it publishes any (and refuses to install
 on a mismatch), and installs it under `~/.outpost/bin/`. If the
-repository ships an `outpost.toml`, its declared args, healthcheck and so on
-become the manifest's defaults — see [outpost-service-spec.md](../outpost-service-spec.md)
+repository ships an `outpost.toml`, its declared args, healthcheck, `[bus]`
+and so on become the manifest's defaults — see [outpost-service-spec.md](../outpost-service-spec.md)
 §14 for what a service can declare. Flags you pass override it.
 
 Outpost never builds from source; it only ever unpacks what the release
@@ -111,7 +111,11 @@ downloading, and `--allow-unverified` installs it anyway.
 
 Only the binary changes. Args, env and the rest of the manifest are yours by
 now, so if a release's `outpost.toml` asks for something new, compare it with
-`outpost add <url> --print` and edit the manifest yourself. Update only ever
+`outpost add <url> --print` and edit the manifest yourself. Update does point
+out two cases:
+- If the release's `[bus]` differs from the manifest's, it prints the release's
+  table for you to paste in before running `outpost apply`.
+- If the `outpost.toml` has keys this Outpost doesn't read, it names them. Update only ever
 replaces a binary under `~/.outpost/bin/`, never one declared with `--binary`
 from somewhere else. A service you stopped gets the new binary and stays
 stopped; one the supervisor halted after a crash loop is restarted, since an
@@ -160,6 +164,14 @@ skipped. `--no-backup` and `--wait` apply to each service; `--to`, `--from` and
 `--force` are about one service and are refused, as is naming one. `outpost
 update --all --check` is the same list as `outpost update --check`, and changes
 nothing.
+
+A service whose binary is missing from `~/.outpost/bin/`, such as after
+restoring onto a new machine
+([disaster recovery](operations.md#a-new-machine)), is first reinstalled at the
+release its manifest records, not the latest. That's the release that wrote its
+data. No backup is taken for it: the release is the same, and a backup of an
+app not yet restored would become the newest archive, the one `restore --all`
+puts back.
 
 ### From the portal
 
