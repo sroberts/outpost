@@ -414,6 +414,24 @@ func renderManifest(s *manifest.Service) string {
 	if s.Hidden {
 		b.WriteString("hidden         = true\n")
 	}
+	// A table, so after every top-level key.
+	b.WriteString(renderBus(s))
+	return b.String()
+}
+
+// renderBus is the manifest's [bus] table, or "" when it declares none.
+func renderBus(s *manifest.Service) string {
+	if len(s.Bus.Publishes) == 0 && len(s.Bus.Subscribes) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n[bus]\n")
+	if len(s.Bus.Publishes) > 0 {
+		fmt.Fprintf(&b, "publishes  = %s\n", tomlStrings(s.Bus.Publishes))
+	}
+	if len(s.Bus.Subscribes) > 0 {
+		fmt.Fprintf(&b, "subscribes = %s\n", tomlStrings(s.Bus.Subscribes))
+	}
 	return b.String()
 }
 

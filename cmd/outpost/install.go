@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
@@ -27,8 +28,14 @@ func (a *app) cmdInstall(args []string) error {
 		"shell history, so prefer outpost config --authkey, which reads it from the terminal")
 	tsOn := fs.Bool("tailscale", false, "give each service its own Tailscale identity, without asking")
 	tsOff := fs.Bool("no-tailscale", false, "keep services on loopback only, without asking")
+	backupSched := fs.String("backup-schedule", "", "schedule backups hourly, daily or weekly without asking, or \"none\" for no schedule")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if c := *backupSched; c != "" && !strings.EqualFold(c, "none") {
+		if _, err := autostart.ParseCadence(c); err != nil {
+			return fmt.Errorf("install --backup-schedule: %w, or none", err)
+		}
 	}
 	if *tsOn && *tsOff {
 		return fmt.Errorf("install: --tailscale and --no-tailscale can't be used together")
@@ -107,6 +114,11 @@ func (a *app) cmdInstall(args []string) error {
 
 	for _, note := range mgr.Notes(cfg) {
 		fmt.Fprintf(a.out, "  %s\n", note)
+	}
+	if *label == autostart.DefaultLabel {
+		// Scheduled backups go under the default label, so a daemon
+		// installed under another isn't the one they'd be paired with.
+		a.offerBackupSchedule(*backupSched, *system, *enable)
 	}
 
 	loaded := readErr == nil && initProbe(mgr.LoadedCommand(cfg, effectiveUID()))
@@ -290,4 +302,40 @@ func scopeFlag(cfg autostart.Config) string {
 		return " --system"
 	}
 	return ""
+}
+
+// offerBackupSchedule is install's offer of nightly backups
+// (docs/design/backup.md, "Build order"), since without a schedule nothing
+// is ever backed up unless someone remembers to. choice is --backup-schedule:
+// a cadence installs one without asking, "none" skips it, and "" asks when
+// there's a terminal to ask on and otherwise says how. A home that already
+// has a schedule isn't asked. Nothing here fails the install: the daemon is
+// what was asked for, and the schedule can be set up afterwards.
+func (a *app) offerBackupSchedule(choice string, system, enable bool) {
+	if strings.EqualFold(choice, "none") {
+		return
+	}
+	if every, _ := a.backupSchedule(); every > 0 && choice == "" {
+		return
+	}
+	const hint = "No backups are scheduled. `outpost backup --schedule daily --enable` backs up every app, and Outpost's own data, each night at 03:00."
+	cadence := choice
+	if cadence == "" {
+		if !answerIsTerminal() {
+			fmt.Fprintln(a.out, hint)
+			return
+		}
+		fmt.Fprint(a.out, "\nBack up every app, and Outpost's own data, each night at 03:00? [Y/n] ")
+		line, _ := bufio.NewReader(answerIn).ReadString('\n')
+		switch strings.ToLower(strings.TrimSpace(line)) {
+		case "", "y", "yes":
+			cadence = "daily"
+		default:
+			fmt.Fprintln(a.out, "No schedule, then. `outpost backup --schedule daily --enable` sets one up later.")
+			return
+		}
+	}
+	if err := a.manageSchedule("", cadence, "03:00", system, enable, false); err != nil {
+		fmt.Fprintf(a.err, "outpost: the backup schedule wasn't set up: %v\n", err)
+	}
 }

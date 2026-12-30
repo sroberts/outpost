@@ -49,6 +49,7 @@ outpost config --authkey         save a Tailscale auth key, read from the termin
                                  or stdin (--no-authkey removes it)
 outpost version                  print the build identity of this binary
 outpost install [--system]       install the launchd/systemd autostart service
+                                 (and offer a nightly backup schedule; --backup-schedule daily|none)
 outpost uninstall [--system]     stop that service and remove it
 outpost daemon restart           restart the daemon through that service and wait
                                  for it to come back (--force, --wait D)

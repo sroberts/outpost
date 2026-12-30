@@ -345,6 +345,7 @@ func (a *app) cmdServe(args []string) error {
 		BackupDir:       a.backupsDir(),
 		Retention:       retention(a.config),
 		OutpostFiles:    a.stageOutpost,
+		BackupSchedule:  a.backupSchedule,
 		Tailnet:         router,
 		ManifestOptions: a.manifestOptions(useTailnet),
 		Store:           store,
