@@ -90,6 +90,18 @@ type ServiceStatus struct {
 	// ReleaseCheckError is why the most recent check failed. Any answer above
 	// is from the check before it.
 	ReleaseCheckError string `json:"release_check_error,omitempty"`
+
+	// LastBackup is when the service's newest backup was made, zero with
+	// none, and LastBackupSize its size. Backups and BackupsSize count all
+	// of them. Up to a minute behind a backup made outside the daemon.
+	LastBackup     time.Time `json:"last_backup,omitzero"`
+	LastBackupSize int64     `json:"last_backup_size,omitempty"`
+	Backups        int       `json:"backups,omitempty"`
+	BackupsSize    int64     `json:"backups_size,omitempty"`
+	// BackupOverdue says, in words, that scheduled backups of the service
+	// don't seem to be happening: none yet, or none in twice the schedule's
+	// interval. Empty with no schedule installed.
+	BackupOverdue string `json:"backup_overdue,omitempty"`
 }
 
 // ErrNotRunning is returned when the reconcile loop is not draining commands.
@@ -363,6 +375,7 @@ func (s *Supervisor) statusOf(name string) ServiceStatus {
 			st.AllowFromPortal, st.ManifestAllow = true, m
 		}
 		s.addRelease(&st, svc)
+		s.addBackups(&st)
 	}
 	if rec, found, err := s.store.GetService(name); err == nil && found {
 		st.Status = rec.Status

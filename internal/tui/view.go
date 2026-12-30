@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 
@@ -512,6 +513,10 @@ func (m Model) detail() string {
 		b.WriteString("  " + labelStyle.Render(pad("login", 10)) + valueStyle.Render(t.LoginURL) + "\n")
 	}
 	kv("storage", s.Storage)
+	kv("backup", lastBackup(s))
+	if s.BackupOverdue != "" {
+		b.WriteString("  " + errorStyle.Render(truncate(s.BackupOverdue, m.width-4)) + "\n")
+	}
 	kv("instance", s.InstanceID)
 	if s.Source != "" {
 		kv("installed", s.Release)
@@ -602,4 +607,17 @@ func truncate(s string, width int) string {
 		used += rw
 	}
 	return b.String() + "…"
+}
+
+// lastBackup is the detail screen's backup line: the newest's age and size,
+// and how many there are.
+func lastBackup(s supervisor.ServiceStatus) string {
+	if s.Runtime == "" {
+		return ""
+	}
+	if s.LastBackup.IsZero() {
+		return "never"
+	}
+	return fmt.Sprintf("%s ago, %s · %d kept, %s", shortDuration(time.Since(s.LastBackup)),
+		fmtBytes(float64(s.LastBackupSize)), s.Backups, fmtBytes(float64(s.BackupsSize)))
 }

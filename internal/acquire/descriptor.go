@@ -53,13 +53,28 @@ type Descriptor struct {
 	// ${GOOS} and ${GOARCH}. Absent means match on a name containing both,
 	// which is what a conventional Go release already produces.
 	Asset string `toml:"asset"`
+	// Bus is what the service publishes and subscribes to on the event bus.
+	// The service is the one that knows what it emits and listens for, and
+	// with no [bus] in its manifest the broker refuses all of it. `add`
+	// copies it into the manifest and says what it grants; `update` only
+	// reports a change, since by then the manifest is the operator's.
+	Bus manifest.Bus `toml:"bus"`
+
+	// Unknown is every key the file has that Outpost doesn't read, so `add`
+	// can say so rather than drop it unseen. A [bus] table read by a version
+	// without this field went exactly that way.
+	Unknown []string `toml:"-"`
 }
 
 // ParseDescriptor reads an outpost.toml.
 func ParseDescriptor(data []byte) (*Descriptor, error) {
 	var d Descriptor
-	if err := toml.Unmarshal(data, &d); err != nil {
+	md, err := toml.Decode(string(data), &d)
+	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", DescriptorName, err)
+	}
+	for _, k := range md.Undecoded() {
+		d.Unknown = append(d.Unknown, k.String())
 	}
 	if err := d.validate(); err != nil {
 		return nil, err
@@ -87,6 +102,9 @@ func (d *Descriptor) validate() error {
 		if err := manifest.ValidPublicPath(p); err != nil {
 			return fmt.Errorf("%s: %w", DescriptorName, err)
 		}
+	}
+	if err := manifest.ValidateBus(d.Bus); err != nil {
+		return fmt.Errorf("%s: %w", DescriptorName, err)
 	}
 	switch d.RestartPolicy {
 	case "", "on-failure", "always", "never":
@@ -127,6 +145,21 @@ func (d *Descriptor) TemplatesPort() bool {
 		}
 	}
 	return false
+}
+
+// UnknownWarning says which keys of the descriptor Outpost left out, or ""
+// when it read them all. Its keys are printed as the file spells them,
+// through Printable, since they come from someone else's repository.
+func (d *Descriptor) UnknownWarning(repo string) string {
+	if d == nil || len(d.Unknown) == 0 {
+		return ""
+	}
+	keys := make([]string, len(d.Unknown))
+	for i, k := range d.Unknown {
+		keys[i] = Printable(k)
+	}
+	return fmt.Sprintf("%s's %s has keys this Outpost doesn't read, which were left out: %s; "+
+		"a newer Outpost may know them", repo, DescriptorName, strings.Join(keys, ", "))
 }
 
 // assetName is the release asset to look for on this platform.

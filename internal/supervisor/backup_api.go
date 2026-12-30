@@ -55,6 +55,7 @@ func (s *Supervisor) Backup(ctx context.Context, name string) (backup.Archive, e
 			s.event(name, state.EventError, fmt.Sprintf("backup failed: %v", err))
 			return nil, err
 		}
+		s.forgetBackups(name)
 		s.event(name, state.EventBackup, "backed up to "+archive.Path)
 		s.lg("service", name, "action", "backup", "path", archive.Path).Infof("backed up %s to %s", name, archive.Path)
 		if s.retention != nil {
@@ -320,6 +321,88 @@ func (s *Supervisor) PruneBackups(ctx context.Context, name string, policy backu
 	return pruned, err
 }
 
+// backupSeenFor is how long a backup summary is trusted before the directory
+// is read again: a backup made through the daemon is seen at once, one made
+// or removed by hand within this.
+const backupSeenFor = time.Minute
+
+// addBackups fills in st's last backup and whether it looks overdue.
+// Reconcile-loop goroutine only.
+func (s *Supervisor) addBackups(st *ServiceStatus) {
+	if s.backupDir == "" {
+		return
+	}
+	now := time.Now()
+	if s.backupSeen == nil || now.Sub(s.backupSeenAt) > backupSeenFor {
+		s.backupSeen, s.backupSeenAt = map[string]backup.Summary{}, now
+		s.schedEvery, s.schedService = 0, ""
+		if s.backupSched != nil {
+			s.schedEvery, s.schedService = s.backupSched()
+		}
+	}
+	sum, ok := s.backupSeen[st.Name]
+	if !ok {
+		var err error
+		if sum, err = backup.Summarize(s.backupDir, st.Name); err != nil {
+			return
+		}
+		s.backupSeen[st.Name] = sum
+	}
+	st.LastBackup, st.LastBackupSize = sum.Newest, sum.NewestSize
+	st.Backups, st.BackupsSize = sum.Count, sum.Total
+	st.BackupOverdue = overdue(sum.Newest, now, s.schedEvery, s.schedService, st.Name)
+}
+
+// overdue is BackupOverdue: why a scheduled service's backups look like
+// they aren't happening, or "".
+func overdue(last, now time.Time, every time.Duration, scheduled, name string) string {
+	if every <= 0 || (scheduled != "" && scheduled != name) {
+		return ""
+	}
+	if last.IsZero() {
+		return "never backed up, though backups are scheduled"
+	}
+	if age := now.Sub(last); age > 2*every {
+		return fmt.Sprintf("last backed up %s ago, though backups are scheduled %s", roughAge(age), cadenceWords(every))
+	}
+	return ""
+}
+
+func cadenceWords(every time.Duration) string {
+	switch {
+	case every <= time.Hour:
+		return "hourly"
+	case every <= 24*time.Hour:
+		return "daily"
+	default:
+		return "weekly"
+	}
+}
+
+// roughAge is an age in the largest whole unit: "3 days", "5 hours".
+func roughAge(d time.Duration) string {
+	unit := func(n int, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %ss", n, one)
+	}
+	switch {
+	case d >= 48*time.Hour:
+		return unit(int(d/(24*time.Hour)), "day")
+	case d >= 2*time.Hour:
+		return unit(int(d/time.Hour), "hour")
+	default:
+		return unit(max(int(d/time.Minute), 1), "minute")
+	}
+}
+
+// forgetBackups drops name's cached summary after its archives change.
+// Reconcile-loop goroutine only.
+func (s *Supervisor) forgetBackups(name string) {
+	delete(s.backupSeen, name)
+}
+
 // feedSubject is the service an activity-feed entry about name's backups is
 // filed under: the daemon's own data is no app's, so it goes under none, as
 // an apply does.
@@ -358,6 +441,9 @@ func (s *Supervisor) backupNames(name string) ([]string, error) {
 // Reconcile-loop goroutine only.
 func (s *Supervisor) prune(name string, policy backup.Policy, dryRun bool) (backup.Pruned, error) {
 	p, err := backup.Prune(s.backupDir, name, policy, dryRun)
+	if !dryRun {
+		s.forgetBackups(name)
+	}
 	if err != nil {
 		s.event(feedSubject(name), state.EventError, "pruning backups: "+err.Error())
 		s.lg("service", name, "action", "prune").Warnf("%s: %v", name, err)

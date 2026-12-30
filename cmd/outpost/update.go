@@ -216,6 +216,12 @@ func (a *app) cmdUpdate(args []string) error {
 	if desc == nil {
 		desc = &acquire.Descriptor{}
 	}
+	if w := desc.UnknownWarning(repo.String()); w != "" {
+		fmt.Fprintf(a.err, "outpost: %s\n", w)
+	}
+	if n := busChangeNotice(name, path, svc.Bus, desc.Bus, rel.Tag); n != "" {
+		fmt.Fprint(a.err, n)
+	}
 	asset, err := client.SelectAsset(rel, desc)
 	var missing *acquire.NoPlatformAssetError
 	if errors.As(err, &missing) {
@@ -753,6 +759,11 @@ func checkVerified(body []byte, verified bool) error {
 // lockUpdate takes a lock beside a service's binary for the length of an
 // update. The lock is the kernel's, so a crashed update leaves none behind.
 func lockUpdate(binary string) (func(), error) {
+	// A home just restored onto a new machine has manifests but no bin/,
+	// and the binary is about to be installed there anyway.
+	if err := os.MkdirAll(filepath.Dir(binary), 0o700); err != nil {
+		return nil, err
+	}
 	return lockFile(filepath.Join(filepath.Dir(binary), "."+filepath.Base(binary)+".update-lock"))
 }
 
@@ -823,4 +834,48 @@ func replaceFile(path string, body []byte) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
+}
+
+// busChangeNotice says how a release's [bus] differs from the manifest's, or
+// "" when they match. It never edits the manifest: by now [bus] is the
+// operator's, and what an app may publish and read is theirs to grant, so
+// this hands them the table to paste instead.
+func busChangeNotice(name, path string, have, want manifest.Bus, tag string) string {
+	if sameSet(have.Publishes, want.Publishes) && sameSet(have.Subscribes, want.Subscribes) {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "outpost: %s %s declares a different [bus] from %s, which this update leaves as it is.\n",
+		name, tag, path)
+	if len(want.Publishes) == 0 && len(want.Subscribes) == 0 {
+		b.WriteString("  The release declares none; remove [bus] from the manifest if it no longer uses the bus.\n")
+	} else {
+		b.WriteString("  To grant it, put this in the manifest in place of any [bus] there, then run `outpost apply`:\n\n")
+		svc := &manifest.Service{Bus: want}
+		for _, line := range strings.Split(strings.TrimPrefix(renderBus(svc), "\n"), "\n") {
+			if line != "" {
+				fmt.Fprintf(&b, "    %s\n", line)
+			}
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// sameSet reports whether a and b hold the same strings, in any order.
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[string]int, len(a))
+	for _, s := range a {
+		seen[s]++
+	}
+	for _, s := range b {
+		if seen[s] == 0 {
+			return false
+		}
+		seen[s]--
+	}
+	return true
 }
