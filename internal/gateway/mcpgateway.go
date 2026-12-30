@@ -335,7 +335,26 @@ func (g *Gateway) mcpApps(who mcpCaller) []route {
 // mcpReaches is every check that decides whether who can see rt's tools
 // here. Each failing one gives the same answer.
 func (g *Gateway) mcpReaches(who mcpCaller, rt route) bool {
-	return rt.MCPPath != "" && rt.Name != mcpOwnPrefix && who.token.Reaches(rt.Name) && allowed(who.user, rt)
+	return rt.MCPPath != "" && rt.Name != mcpOwnPrefix && rt.MCPGateway.Included() &&
+		who.token.Reaches(rt.Name) && allowed(who.user, rt)
+}
+
+// mcpToolInfo is what the manifest's filters read of a tool's definition.
+type mcpToolInfo struct {
+	Name        string `json:"name"`
+	Annotations struct {
+		ReadOnlyHint bool `json:"readOnlyHint"`
+	} `json:"annotations"`
+}
+
+// mcpOffered is whether rt's [mcp_gateway] lets /mcp offer the tool def
+// defines.
+func mcpOffered(rt route, def json.RawMessage) bool {
+	var d mcpToolInfo
+	if json.Unmarshal(def, &d) != nil {
+		return false
+	}
+	return rt.MCPGateway.Offers(d.Name, d.Annotations.ReadOnlyHint)
 }
 
 func (g *Gateway) mcpList(ctx context.Context, who mcpCaller) any {
@@ -379,6 +398,9 @@ func (g *Gateway) mcpGather(ctx context.Context, who mcpCaller) (tools []json.Ra
 		}
 		apps = append(apps, rt.Name)
 		for _, def := range lists[i] {
+			if !mcpOffered(rt, def) {
+				continue
+			}
 			if merged, ok := g.mergedTool(rt.Name, def); ok {
 				tools = append(tools, merged)
 			}
@@ -465,15 +487,21 @@ func (g *Gateway) mcpToolDef(ctx context.Context, who mcpCaller, rt route, tool 
 	if err != nil {
 		return nil, false
 	}
+	def := findTool(tools, tool)
+	return def, def != nil
+}
+
+// findTool is the definition named tool in tools, or nil.
+func findTool(tools []json.RawMessage, tool string) json.RawMessage {
 	for _, def := range tools {
 		var d struct {
 			Name string `json:"name"`
 		}
 		if json.Unmarshal(def, &d) == nil && d.Name == tool {
-			return def, true
+			return def
 		}
 	}
-	return nil, false
+	return nil
 }
 
 // unknownTool is the one answer for a tool that isn't there, whichever
@@ -507,12 +535,29 @@ func (g *Gateway) mcpCall(ctx context.Context, r *http.Request, who mcpCaller, r
 		return nil, unknownTool(name)
 	}
 	rt, found := g.routes.get(service)
-	if !found || !g.mcpReaches(who, rt) {
+	if !found || !g.mcpReaches(who, rt) || !rt.MCPGateway.OffersName(tool) {
 		return nil, unknownTool(name)
 	}
 	noteApp(r, rt.Name)
 	if rt.Status != "running" {
 		return mcpToolError("%s isn't running just now, so %s can't be called.", rt.Name, name), nil
+	}
+	// The definition, when something needs it: read_only is judged by it,
+	// and a modern app's headers come from it.
+	var def json.RawMessage
+	if rt.MCPGateway.ReadOnly {
+		tools, err := g.mcpAppTools(ctx, who, rt)
+		if err != nil {
+			if ctx.Err() == nil {
+				g.lg("service", rt.Name, "err", err).Warnf("gateway: mcp: %s: listing tools: %v", rt.Name, err)
+			}
+			return mcpToolError("%s isn't answering just now, so %s couldn't be called.", rt.Name, name), nil
+		}
+		// Only a tool it lists and marks read-only: an unlisted one may be
+		// anything.
+		if def = findTool(tools, tool); def == nil || !mcpOffered(rt, def) {
+			return nil, unknownTool(name)
+		}
 	}
 
 	// The app is told its own name for the tool, and none of the client's
@@ -544,7 +589,10 @@ func (g *Gateway) mcpCall(ctx context.Context, r *http.Request, who mcpCaller, r
 	if e, err := g.mcp.Era(ctx, svc); err == nil && e == mcpagg.Modern {
 		// A modern app may ask for some arguments as headers too; they come
 		// from its own definition, not the client's headers.
-		if def, ok := g.mcpToolDef(ctx, who, rt, tool); ok {
+		if def == nil {
+			def, _ = g.mcpToolDef(ctx, who, rt, tool)
+		}
+		if def != nil {
 			var d struct {
 				InputSchema json.RawMessage `json:"inputSchema"`
 			}

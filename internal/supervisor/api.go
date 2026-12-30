@@ -56,6 +56,9 @@ type ServiceStatus struct {
 	// MCP is the manifest's mcp: the app says it serves MCP, whether or not
 	// MCPPath says where, so the portal can explain one that doesn't.
 	MCP bool `json:"mcp,omitempty"`
+	// MCPGateway is the manifest's [mcp_gateway]: what the gateway's merged
+	// endpoint, /mcp, offers of the app.
+	MCPGateway *manifest.MCPGateway `json:"mcp_gateway,omitempty"`
 	// Funnel is the manifest's funnel: whether public_paths are meant to be
 	// answered from the internet. Tailnet.Funnel says whether they are.
 	Funnel bool `json:"funnel,omitempty"`
@@ -363,6 +366,10 @@ func (s *Supervisor) statusOf(name string) ServiceStatus {
 		st.PublicPaths = svc.PublicPaths
 		st.MCPPath = svc.MCPPath
 		st.MCP = svc.MCP
+		if svc.MCPGateway.IsSet() {
+			m := svc.MCPGateway
+			st.MCPGateway = &m
+		}
 		st.Funnel = svc.Funnel
 		st.MCPFunnel = svc.MCPFunnel
 		if m, ok := s.fromManifest[name]; ok {
