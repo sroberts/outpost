@@ -556,6 +556,33 @@ address beside it. `outpost gateway status` and the TUI's gateway view add an
 its `[mcp_gateway]` narrows it; `outpost status <app>` says the same on its
 `mcp:` line, and Outpost's own `list_services` tool reports it too.
 
+With many apps, the list of tools can take up much of a model's context
+before it has done anything. `tools = "search"` lists four tools in place of
+them all:
+
+```toml
+[gateway.mcp]
+enabled = true
+tools   = "search"   # the default is "direct", every tool listed
+```
+
+| Tool             | Does                                                                |
+|------------------|---------------------------------------------------------------------|
+| `find_tools`     | `query`: up to 20 tools, best match first, each with its name, title and the first line of its description |
+| `describe_tool`  | `name`: the tool's full definition, with its input schema           |
+| `call_read_tool` | `name`, `arguments`: calls the tool, only if its app marks it `readOnlyHint` |
+| `call_tool`      | `name`, `arguments`: calls the tool                                 |
+
+`find_tools` matches the words of the query against each tool's name, title
+and description; there's no model behind it. It finds only what the direct
+list would hold, so the token's scope, `allow` and `[mcp_gateway]` apply as
+before, and the other three say a tool they can't reach isn't there. The
+tools aren't callable by their own names in this mode, only through these
+four. `call_read_tool` is marked read-only, so a client that approves read
+tools without asking approves it, and `call_tool` isn't; `call_read_tool`
+is only as honest as the app's `readOnlyHint`. `outpost gateway status` says
+when the mode is on. Changing it takes a restart of the daemon.
+
 An app's manifest can narrow what `/mcp` offers of it:
 
 ```toml

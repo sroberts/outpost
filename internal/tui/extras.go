@@ -524,7 +524,11 @@ func (m Model) gatewayPane() string {
 		kv("apps", "<name>."+st.Domain)
 	}
 	if st.MCP != nil {
-		kv("mcp", st.MCP.URL+", every app's tools for one token")
+		note := ""
+		if st.MCP.Search {
+			note = ", found by search"
+		}
+		kv("mcp", st.MCP.URL+", every app's tools for one token"+note)
 	}
 
 	return b.String()

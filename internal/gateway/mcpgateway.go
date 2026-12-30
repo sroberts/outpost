@@ -310,6 +310,10 @@ func (g *Gateway) mcpInstructions(ctx context.Context, who mcpCaller) string {
 	_, apps, missing := g.mcpGather(ctx, who)
 	var b strings.Builder
 	b.WriteString("Tools from the apps on this Outpost, named <app>__<tool>.")
+	if g.cfg.MCP.Search() {
+		b.WriteString(" They aren't listed: find them with find_tools, read one's definition with describe_tool, " +
+			"and call it with call_read_tool, for a tool its app marks read-only, or call_tool.")
+	}
 	if len(apps) > 0 {
 		fmt.Fprintf(&b, " Apps: %s.", strings.Join(apps, ", "))
 	}
@@ -368,6 +372,9 @@ func mcpOffered(rt route, def json.RawMessage) bool {
 }
 
 func (g *Gateway) mcpList(ctx context.Context, who mcpCaller) any {
+	if g.cfg.MCP.Search() {
+		return map[string]any{"tools": mcpSearchTools(), "ttlMs": int64(mcpListMaxTTL / time.Millisecond), "cacheScope": "private"}
+	}
 	tools, _, _ := g.mcpGather(ctx, who)
 	if tools == nil {
 		tools = []json.RawMessage{}
@@ -541,6 +548,15 @@ func (g *Gateway) mcpCall(ctx context.Context, r *http.Request, who mcpCaller, r
 		return nil, mcpagg.NewError(mcpagg.CodeInvalidParams, "tools/call needs a tool name")
 	}
 	noteMCP(r, req.Method, name)
+	if g.cfg.MCP.Search() {
+		return g.mcpSearchCall(ctx, r, who, era, name, fields)
+	}
+	return g.mcpDirectCall(ctx, r, who, era, name, fields)
+}
+
+// mcpDirectCall calls the app tool named name, by its merged name, with
+// the client's params otherwise as they came.
+func (g *Gateway) mcpDirectCall(ctx context.Context, r *http.Request, who mcpCaller, era mcpagg.Era, name string, fields map[string]json.RawMessage) (any, *mcpagg.Error) {
 	service, tool, ok := mcpagg.Split(name)
 	if !ok {
 		return nil, unknownTool(name)
