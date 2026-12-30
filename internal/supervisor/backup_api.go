@@ -55,6 +55,7 @@ func (s *Supervisor) Backup(ctx context.Context, name string) (backup.Archive, e
 			s.event(name, state.EventError, fmt.Sprintf("backup failed: %v", err))
 			return nil, err
 		}
+		s.forgetBackups(name)
 		s.event(name, state.EventBackup, "backed up to "+archive.Path)
 		s.lg("service", name, "action", "backup", "path", archive.Path).Infof("backed up %s to %s", name, archive.Path)
 		if s.retention != nil {
@@ -169,6 +170,67 @@ func (s *Supervisor) Restore(ctx context.Context, name, timestamp string) (backu
 	return v.(backup.Archive), nil
 }
 
+// RestoreTo unpacks one of a service's archives into dir, which must be
+// absolute and empty or not yet there, without stopping or touching the
+// service: a test restore, or a way to fetch one file back. An empty
+// timestamp takes the newest. It works for a service that's no longer
+// declared, and for the daemon's own archives, as long as they're on disk.
+//
+// Only finding the archive runs on the loop: unpacking gigabytes there would
+// hold up every other call. The note is CheckBeforeRestore's, for an archive
+// that couldn't be checked first.
+func (s *Supervisor) RestoreTo(ctx context.Context, name, timestamp, dir string) (archive backup.Archive, note string, err error) {
+	if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") {
+		return backup.Archive{}, "", fmt.Errorf("%q isn't a service name", name)
+	}
+	if !filepath.IsAbs(dir) {
+		return backup.Archive{}, "", fmt.Errorf("restore to %q: the directory must be an absolute path", dir)
+	}
+	dir = filepath.Clean(dir)
+	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {
+		if s.backupDir == "" {
+			return nil, fmt.Errorf("no backup directory configured")
+		}
+		// "Without touching the app" has to hold for any app, and for the
+		// backups themselves, so dir can't be inside any of them.
+		inside := map[string]string{"the backups directory": s.backupDir}
+		for _, svc := range s.servicesLocked() {
+			inside[svc.Name+"'s storage"] = svc.ExpandStorage()
+		}
+		for what, root := range inside {
+			if within(dir, root) || within(root, dir) {
+				return nil, fmt.Errorf("restore to %s: that's %s, or holds it; pick a directory of its own", dir, what)
+			}
+		}
+		return backup.Find(s.backupDir, name, timestamp)
+	})
+	if err != nil {
+		return backup.Archive{}, "", err
+	}
+	archive = v.(backup.Archive)
+
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		return backup.Archive{}, "", fmt.Errorf("restore to %s: it isn't empty; pick an empty directory or a new one", dir)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return backup.Archive{}, "", fmt.Errorf("restore to %s: %w", dir, err)
+	}
+	if note, err = backup.CheckBeforeRestore(archive); err != nil {
+		return backup.Archive{}, "", err
+	}
+	if err := backup.Extract(archive.Path, dir); err != nil {
+		return backup.Archive{}, "", err
+	}
+	s.lg("service", name, "action", "restore-to", "path", archive.Path, "dir", dir).Infof("unpacked %s's backup %s into %s", name, archive.Timestamp, dir)
+	return archive, note, nil
+}
+
+// within reports whether path is root or inside it, by path alone.
+func within(path, root string) bool {
+	root = filepath.Clean(root)
+	rel, err := filepath.Rel(root, filepath.Clean(path))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // ListBackups reports a service's archives, newest first.
 func (s *Supervisor) ListBackups(ctx context.Context, name string) ([]backup.Archive, error) {
 	v, err := s.submit(ctx, func(s *Supervisor) (any, error) {
@@ -259,6 +321,88 @@ func (s *Supervisor) PruneBackups(ctx context.Context, name string, policy backu
 	return pruned, err
 }
 
+// backupSeenFor is how long a backup summary is trusted before the directory
+// is read again: a backup made through the daemon is seen at once, one made
+// or removed by hand within this.
+const backupSeenFor = time.Minute
+
+// addBackups fills in st's last backup and whether it looks overdue.
+// Reconcile-loop goroutine only.
+func (s *Supervisor) addBackups(st *ServiceStatus) {
+	if s.backupDir == "" {
+		return
+	}
+	now := time.Now()
+	if s.backupSeen == nil || now.Sub(s.backupSeenAt) > backupSeenFor {
+		s.backupSeen, s.backupSeenAt = map[string]backup.Summary{}, now
+		s.schedEvery, s.schedService = 0, ""
+		if s.backupSched != nil {
+			s.schedEvery, s.schedService = s.backupSched()
+		}
+	}
+	sum, ok := s.backupSeen[st.Name]
+	if !ok {
+		var err error
+		if sum, err = backup.Summarize(s.backupDir, st.Name); err != nil {
+			return
+		}
+		s.backupSeen[st.Name] = sum
+	}
+	st.LastBackup, st.LastBackupSize = sum.Newest, sum.NewestSize
+	st.Backups, st.BackupsSize = sum.Count, sum.Total
+	st.BackupOverdue = overdue(sum.Newest, now, s.schedEvery, s.schedService, st.Name)
+}
+
+// overdue is BackupOverdue: why a scheduled service's backups look like
+// they aren't happening, or "".
+func overdue(last, now time.Time, every time.Duration, scheduled, name string) string {
+	if every <= 0 || (scheduled != "" && scheduled != name) {
+		return ""
+	}
+	if last.IsZero() {
+		return "never backed up, though backups are scheduled"
+	}
+	if age := now.Sub(last); age > 2*every {
+		return fmt.Sprintf("last backed up %s ago, though backups are scheduled %s", roughAge(age), cadenceWords(every))
+	}
+	return ""
+}
+
+func cadenceWords(every time.Duration) string {
+	switch {
+	case every <= time.Hour:
+		return "hourly"
+	case every <= 24*time.Hour:
+		return "daily"
+	default:
+		return "weekly"
+	}
+}
+
+// roughAge is an age in the largest whole unit: "3 days", "5 hours".
+func roughAge(d time.Duration) string {
+	unit := func(n int, one string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %ss", n, one)
+	}
+	switch {
+	case d >= 48*time.Hour:
+		return unit(int(d/(24*time.Hour)), "day")
+	case d >= 2*time.Hour:
+		return unit(int(d/time.Hour), "hour")
+	default:
+		return unit(max(int(d/time.Minute), 1), "minute")
+	}
+}
+
+// forgetBackups drops name's cached summary after its archives change.
+// Reconcile-loop goroutine only.
+func (s *Supervisor) forgetBackups(name string) {
+	delete(s.backupSeen, name)
+}
+
 // feedSubject is the service an activity-feed entry about name's backups is
 // filed under: the daemon's own data is no app's, so it goes under none, as
 // an apply does.
@@ -297,6 +441,9 @@ func (s *Supervisor) backupNames(name string) ([]string, error) {
 // Reconcile-loop goroutine only.
 func (s *Supervisor) prune(name string, policy backup.Policy, dryRun bool) (backup.Pruned, error) {
 	p, err := backup.Prune(s.backupDir, name, policy, dryRun)
+	if !dryRun {
+		s.forgetBackups(name)
+	}
 	if err != nil {
 		s.event(feedSubject(name), state.EventError, "pruning backups: "+err.Error())
 		s.lg("service", name, "action", "prune").Warnf("%s: %v", name, err)

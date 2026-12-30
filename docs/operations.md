@@ -269,6 +269,8 @@ outpost backup                    # every service, in turn
 outpost backup --list plumbline
 outpost restore plumbline
 outpost restore plumbline 2026-09-08T23-04-11
+outpost restore plumbline --to ~/plumbline-copy   # unpack it elsewhere instead
+outpost restore --all                             # every service, from its newest
 ```
 
 A backup stops the service, tars its storage directory to
@@ -279,6 +281,23 @@ Restore stops the service, replaces its storage from the archive, and restarts
 it. **Restore discards anything written since the backup**, including files the
 archive does not contain. The previous directory is kept until the new one is
 in place, so a failed restore does not destroy the data it was replacing.
+
+If the backup was made by a newer release of the app than the one installed,
+for example after rolling an update back, the restore says so and asks first:
+the newer release may have changed the data in a way the older one can't read.
+`outpost update <service>` installs the newest release. Without a terminal to
+ask on, it stops there unless given `--yes`.
+
+**To look inside a backup without touching the service**, unpack it into an
+empty or new folder with `--to`. The service isn't stopped or changed. It works
+as a test restore, to fetch one file back, or for a service whose manifest is
+gone. The folder can't be inside any service's storage or the backups
+directory.
+
+`outpost restore --all` restores every service from its newest backup. It lists
+which backup each one gets, and any it has none for, then asks once (or takes
+`--yes`). It carries on past one that fails and says which did. Outpost's own
+data isn't part of it: that's `restore --outpost`, below.
 
 Archives are plain `tar.gz` and can be unpacked with standard tools. Extraction
 refuses entries that escape the target directory, including absolute paths,
@@ -427,3 +446,179 @@ On Linux the units are `outpost-backup.timer` and `outpost-backup.service`, so
 `journalctl -u outpost-backup` shows the runs. v0.1.0 and earlier named them
 `backup.timer` and `backup.service`; scheduling again with `--enable`, or
 `--unschedule`, clears those old units, and only if Outpost wrote them.
+
+`outpost install` offers to schedule a nightly backup of everything, at 03:00,
+when there's a terminal to ask on and no schedule yet. Without a terminal it
+says how to set one up. `--backup-schedule daily` (or `hourly`, `weekly`) sets
+one up without asking, and `--backup-schedule none` skips the question.
+
+### Seeing that backups happen
+
+`outpost status <service>` shows when the service was last backed up, the
+backup's size, and how many there are:
+
+```
+  last backup:   9h ago (42 MB)
+  backups:       12, 480 MB in all
+```
+
+The TUI shows the same on a service's screen, and the portal's **Back up now**
+prompt says when the app was last backed up.
+
+With a schedule installed, a service with no backup in twice the schedule's
+interval, or none at all, is flagged: `status` shows a warning pointing at the
+scheduled job's log, the TUI shows it in red, and an admin sees **Backup
+overdue** beside the app in the portal. That usually means the scheduled job
+isn't running, or is failing. While `config.toml` has no `[backup]` section,
+`status` also notes that no backup is ever removed.
+
+### Copies off the machine
+
+Every backup is in `~/.outpost/backups`, on the same disk as the data it
+protects. A copy somewhere else is what survives losing the machine. Outpost
+doesn't make that copy itself. Point a tool that already does it at the
+backups directory: restic, Borg, rsync to a NAS, or Time Machine.
+
+**That copy must be encrypted.** The archive of Outpost's own data holds
+`secrets.key` next to `secrets.db`, and the users' password hashes. On this
+machine they're no more exposed than the live files beside them, but a copy
+anyone else can read gives away every secret. restic encrypts everything it
+stores, which is why it's the example here.
+
+```sh
+brew install restic                   # or your distribution's package
+export RESTIC_REPOSITORY=sftp:nas:/backups/outpost   # or s3:…, b2:…, rest:…
+export RESTIC_PASSWORD_FILE=~/.config/restic/outpost-password
+restic init                           # once
+restic backup --tag outpost ~/.outpost/backups
+restic forget --tag outpost --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+restic check
+```
+
+**Keep the restic password somewhere other than this machine**, such as a
+password manager. Without it the copy can't be read, and the copy is only
+needed once the machine is gone.
+
+Run it after the nightly backup. `outpost install` schedules that for 03:00, so
+03:30 is a good time. On macOS, save the commands above as an executable
+script, say `~/.local/bin/outpost-offsite`. Then write a launchd job to
+`~/Library/LaunchAgents/com.example.outpost-offsite.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.example.outpost-offsite</string>
+  <key>ProgramArguments</key>
+  <array><string>/Users/you/.local/bin/outpost-offsite</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key><string>/Users/you/.outpost/logs/offsite.log</string>
+  <key>StandardErrorPath</key><string>/Users/you/.outpost/logs/offsite.log</string>
+</dict>
+</plist>
+```
+
+and load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.outpost-offsite.plist`.
+On Linux, use a systemd user timer:
+
+```ini
+# ~/.config/systemd/user/outpost-offsite.service
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/outpost-offsite
+
+# ~/.config/systemd/user/outpost-offsite.timer
+[Timer]
+OnCalendar=*-*-* 03:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+and start it with `systemctl --user enable --now outpost-offsite.timer`.
+
+Backups are always written to `~/.outpost/backups`; there's no setting to put
+them elsewhere yet. Retention (`[backup]`, above) and restic's `forget` are
+separate: Outpost decides what stays on the machine, and restic decides how far
+back the copy goes.
+
+### A new machine
+
+To move Outpost onto a new machine, or rebuild after losing one, you need:
+- the backups directory, copied across or restored from wherever it was copied;
+- the binaries the apps were installed from, which `outpost update` fetches again.
+
+The steps below have been run end to end, from a restic copy onto an empty home.
+
+1. **Install Outpost** as in the [README](../README.md#install), but don't start
+   it yet. Use the same user name as the old machine if you can: manifests
+   record absolute paths such as `/Users/you/.outpost/bin/yarr`. Under a
+   different home, edit `binary` and `storage` in each manifest after step 3.
+
+2. **Put the backups back** at `~/.outpost/backups`. From restic, this restores
+   the directory's contents rather than its full original path:
+
+   ```sh
+   restic restore "latest:/Users/you/.outpost/backups" --tag outpost --target ~/.outpost/backups
+   ```
+
+3. **Restore Outpost's own data**, with the daemon not running:
+
+   ```sh
+   outpost restore --outpost
+   ```
+
+   That brings back `config.toml`, the manifests, users and passwords, secrets
+   with their key, Funnel, AI, push and mail settings, and the portal's theme.
+
+4. **Tailscale.** In the Tailscale admin console, **remove the old machine's
+   devices first**: the Outpost portal and one per app. If they're still there,
+   the new nodes find their names taken and Tailscale renames them, to `yarr-1`
+   for example. The gateway still works with the new names, but every bookmark,
+   and every app setting that uses the old address, breaks. Then set the auth
+   key, which the backup doesn't hold:
+
+   ```sh
+   outpost config --authkey
+   ```
+
+5. **Fetch the apps' binaries:**
+
+   ```sh
+   outpost update --all
+   ```
+
+   Each app with a `source` is reinstalled at the release its manifest
+   records, not the latest, because that's the release that wrote its data.
+   Apps listed under "No source to update from" were added with `--binary`:
+   copy those binaries across by hand, to the path in their manifest.
+
+6. **Start the daemon**, under launchd or systemd as before:
+
+   ```sh
+   outpost install --enable
+   ```
+
+   It offers to schedule the nightly backup again; the old machine's schedule
+   was a launchd job or systemd timer, not part of any backup. The apps start
+   with empty storage until the next step.
+
+7. **Check the archives and restore every app:**
+
+   ```sh
+   outpost backup --verify
+   outpost restore --all
+   ```
+
+8. **Check it:** `outpost list` shows every app running, and signing in to the
+   portal works with the old passwords. Sign-ins survive if the portal's
+   address is the same as before, since sessions are in `auth.db`.
+
+What doesn't come back: the activity feed and other observed state, which
+`state.db` rebuilds; events on the bus that hadn't been delivered yet; the
+logs; and any TLS certificate `config.toml` names by a path outside
+`~/.outpost`, which you copy across yourself. Set up the off-machine copy again
+too, with the same restic repository.

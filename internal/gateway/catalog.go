@@ -109,6 +109,9 @@ type station struct {
 	// GatewayOnly is whether the app has no tailnet node of its own, by
 	// its manifest's visibility. Only an admin is shown it.
 	GatewayOnly bool
+	// Overdue is why the app's scheduled backups look like they aren't
+	// happening. Only an admin is shown it.
+	Overdue string
 
 	// For an admin, when the portal can control apps.
 	Quick  *appAction  // the one step that brings it back, outside the menu
@@ -139,6 +142,9 @@ func (g *Gateway) stations(u auth.User) []station {
 			Hidden:      rt.Hidden,
 			Public:      u.Admin && (rt.Funnel || rt.MCPFunnel) && rt.FunnelState == "on",
 			GatewayOnly: u.Admin && rt.GatewayOnly,
+		}
+		if u.Admin {
+			st.Overdue = rt.BackupOverdue
 		}
 		if st.Public {
 			st.PublicWhat = publicWhat(rt)

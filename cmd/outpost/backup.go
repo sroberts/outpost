@@ -18,6 +18,7 @@ import (
 	"github.com/sroberts/outpost/internal/backup"
 	"github.com/sroberts/outpost/internal/config"
 	"github.com/sroberts/outpost/internal/ipc"
+	"github.com/sroberts/outpost/internal/supervisor"
 )
 
 // cmdBackup archives one service's storage, or every service's (§12).
@@ -220,14 +221,21 @@ func retention(cfg config.Config) *backup.Policy {
 	return nil
 }
 
-// cmdRestore replaces a service's storage from an archive.
+// cmdRestore replaces a service's storage from an archive, or, with --to,
+// unpacks one somewhere else, or with --all restores every service.
 func (a *app) cmdRestore(args []string) error {
 	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
 	fs.SetOutput(a.err)
 	outpost := fs.Bool("outpost", false, "restore Outpost's own data (users, secrets, config, manifests) rather than an app's; the daemon must be stopped")
+	to := fs.String("to", "", "unpack the backup into this empty directory instead, leaving the service as it is")
+	all := fs.Bool("all", false, "restore every service from its newest backup")
+	yes := fs.Bool("yes", false, "don't ask before going ahead")
 	rest, err := parseOptionalService(fs, "restore", args)
 	if err != nil {
 		return err
+	}
+	if n := countTrue(*outpost, *to != "", *all); n > 1 {
+		return fmt.Errorf("restore: --outpost, --to and --all each go on their own")
 	}
 	if *outpost {
 		// `restore --outpost [timestamp]`: the one positional is a time.
@@ -239,6 +247,12 @@ func (a *app) cmdRestore(args []string) error {
 			timestamp = rest[0]
 		}
 		return a.restoreOutpost(timestamp)
+	}
+	if *all {
+		if len(rest) > 0 {
+			return fmt.Errorf("restore --all: unexpected argument %q; it restores every service from its newest backup", rest[0])
+		}
+		return a.restoreAll(*yes)
 	}
 	if len(rest) == 0 {
 		return fmt.Errorf("restore: a service name is required (`outpost restore <service> [timestamp]`)")
@@ -257,6 +271,21 @@ func (a *app) cmdRestore(args []string) error {
 		return errNoDaemon()
 	}
 
+	if *to != "" {
+		return a.restoreTo(c, name, timestamp, *to)
+	}
+
+	archive, err := pickArchive(c, name, timestamp)
+	if err != nil {
+		return err
+	}
+	if warning := a.newerRelease(c, archive); warning != "" {
+		fmt.Fprintln(a.out, warning)
+		if err := a.confirm(*yes, "Restore it anyway?"); err != nil {
+			return err
+		}
+	}
+
 	// Restoring discards whatever the service has written since the backup, so
 	// name what is about to happen before it happens.
 	target := timestamp
@@ -265,7 +294,7 @@ func (a *app) cmdRestore(args []string) error {
 	}
 	fmt.Fprintf(a.out, "restoring %s from %s; current contents of its storage directory will be replaced\n", name, target)
 
-	msg, err := c.Restore(name, timestamp)
+	msg, err := c.Restore(name, archive.Timestamp)
 	if err != nil {
 		return err
 	}
@@ -447,4 +476,66 @@ func humanSize(n int64) string {
 		n = 0
 	}
 	return size.Bytes(uint64(n))
+}
+
+// backupSchedule is how often the backups `outpost backup --schedule`
+// installed for this home run, and the one service they cover if they name
+// one: zero with none installed. With several, the most frequent that covers
+// every service wins, then the most frequent of the rest.
+func (a *app) backupSchedule() (every time.Duration, service string) {
+	found, err := autostart.ReadBackupSchedules(runtime.GOOS, autostart.DefaultLabel)
+	if err != nil {
+		return 0, ""
+	}
+	home, err := filepath.Abs(a.home)
+	if err != nil {
+		return 0, ""
+	}
+	for _, all := range []bool{true, false} {
+		for _, b := range found {
+			if b.Home != home || (b.Service == "") != all {
+				continue
+			}
+			if e := b.Cadence.Every(); every == 0 || e < every {
+				every, service = e, b.Service
+			}
+		}
+		if every > 0 {
+			return every, service
+		}
+	}
+	return 0, ""
+}
+
+// backupLines is what `status` says about a service's backups: the newest,
+// how many there are, whether scheduled ones look overdue, and, while no
+// retention policy is set, that none are ever removed.
+func (a *app) backupLines(st supervisor.ServiceStatus) []string {
+	if st.LastBackup.IsZero() {
+		lines := []string{fmt.Sprintf("  last backup:   never (`outpost backup %s` makes one)", st.Name)}
+		if st.BackupOverdue != "" {
+			lines[0] = fmt.Sprintf("  last backup:   never; backups are scheduled, so check %s", backupLogs(a.home))
+		}
+		return lines
+	}
+	lines := []string{
+		fmt.Sprintf("  last backup:   %s ago (%s)", truncateDur(time.Since(st.LastBackup)), humanSize(st.LastBackupSize)),
+		fmt.Sprintf("  backups:       %d, %s in all", st.Backups, humanSize(st.BackupsSize)),
+	}
+	if st.BackupOverdue != "" {
+		lines = append(lines, fmt.Sprintf("  warning:       %s; check %s", st.BackupOverdue, backupLogs(a.home)))
+	}
+	if _, configured := a.config.Backup.Retention(); !configured && st.Backups > 1 {
+		lines[1] += "; none are ever removed, as config.toml has no [backup] section (`outpost backup --prune --dry-run` shows what the default would remove)"
+	}
+	return lines
+}
+
+// backupLogs is where a scheduled backup's output goes, for a warning to
+// point at.
+func backupLogs(home string) string {
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(home, "logs", "backup.err.log")
+	}
+	return "`journalctl --user -u " + autostart.BackupUnitName(autostart.DefaultLabel) + "`"
 }

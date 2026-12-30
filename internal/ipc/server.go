@@ -335,6 +335,17 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 		}
 		return Response{OK: true, Pruned: pruned}
 
+	case CmdRestoreTo:
+		archive, note, err := s.sup.RestoreTo(ctx, req.Service, req.Timestamp, req.Dir)
+		if err != nil {
+			return errorResponse(err)
+		}
+		msg := fmt.Sprintf("unpacked %s's backup %s into %s", req.Service, archive.Timestamp, req.Dir)
+		if note != "" {
+			msg += "; " + note
+		}
+		return Response{OK: true, Archives: []backup.Archive{archive}, Message: msg}
+
 	case CmdVerify:
 		verified, err := s.sup.VerifyBackups(ctx, req.Service)
 		if err != nil {

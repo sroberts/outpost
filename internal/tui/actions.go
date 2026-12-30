@@ -307,6 +307,16 @@ func actions() []action {
 					return x.Restore(v["service"], v["timestamp"])
 				}))
 			}, covers: []string{"ipc:Restore", "cli:restore"}},
+		{id: "restore-to", group: "Services", title: "restore to a folder", about: "unpack a backup into an empty folder, leaving the service as it is",
+			fields: []formField{svcField, text("dir", "folder", "an empty folder, or a new one"), optional("timestamp", "backup", "the newest")}, prefill: selectedService, needs: hasRunner,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				// Through the CLI, which makes a relative folder absolute.
+				args := []string{"restore", v["service"], "--to", v["dir"]}
+				if ts := v["timestamp"]; ts != "" {
+					args = append(args, ts)
+				}
+				return busy(m, "unpacking "+v["service"]+"'s backup", m.cli("restore to a folder", args...))
+			}, covers: []string{"ipc:RestoreTo", "cli:restore"}},
 		{id: "forget", group: "Services", title: "forget", about: "clear the record of a service whose manifest is gone",
 			fields: []formField{svcField}, prefill: selectedService, needs: hasServiceOps,
 			confirm: func(v vals) string { return "Stop " + v["service"] + " and clear its record?" },
