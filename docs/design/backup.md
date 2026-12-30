@@ -283,25 +283,16 @@ that it checks the sidecar file (3) first.
     upstream;
   - push subscriptions made since are gone.
 
-**A new machine (disaster recovery).** A written process in
-`docs/operations.md`, using only the commands above:
+**A new machine (disaster recovery).** Written up, and rehearsed end to end
+from a restic copy onto an empty home, in `docs/operations.md`
+("A new machine"). Two things differ from what was planned here:
 
-1. Install Outpost. Copy the backup directory across, or point
-   `[backup] dir` at it.
-2. Run `outpost restore --outpost`. That brings back the configuration,
-   manifests, users, secrets and the portal's settings.
-3. Set the Tailscale auth key again.
-4. Remove the old machine's devices in the Tailscale admin console
-   **first**. Otherwise the new nodes find their names taken and Tailscale
-   renames them, to `yarr-1` for example. The gateway follows the name a
-   node reports (CLAUDE.md, "With the gateway on…"), so this still works,
-   but every bookmark and app setting that uses the old address would break.
-5. `outpost update --all` fetches each app's binary from its `source` and
-   `release`. Any binary without a source was listed by step 2 and has to
-   be copied by hand.
-6. `outpost restore --all` restores each app's newest archive. This is a new
-   shortcut for running `restore <app>` once per app.
-7. `outpost apply`, then `outpost list`.
+- `outpost update --all` didn't fetch anything on a restored home. Each
+  manifest's release was still the latest, so every app read as up to date,
+  and with no `bin/` a single update couldn't take its lock. It now
+  reinstalls a missing binary at the release recorded, with no backup.
+- `[backup] dir` (5) hasn't been built, so the steps copy the backups to
+  `~/.outpost/backups`.
 
 Sessions survive as long as the portal's address hasn't changed, because
 they're stored in `auth.db`.
