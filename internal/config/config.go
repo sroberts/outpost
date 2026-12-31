@@ -44,6 +44,9 @@ type Config struct {
 	// Backup is how many archives each service keeps. Left out of
 	// Fingerprint's JSON in the same way as AI.
 	Backup Backup `toml:"backup" json:"-"`
+	// Tasks is who may have tasks. Left out of Fingerprint's JSON in the
+	// same way as AI.
+	Tasks Tasks `toml:"tasks" json:"-"`
 }
 
 // Tailscale settings.
@@ -137,6 +140,9 @@ func (c Config) Validate() error {
 	if err := c.Backup.validate(); err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
+	if err := c.Tasks.validate(); err != nil {
+		return fmt.Errorf("tasks: %w", err)
+	}
 	if c.Gateway.TailscaleName != "" && (!c.Gateway.Enabled || !c.TailscaleEnabled()) {
 		return errors.New("gateway: tailscale_name puts the portal on the tailnet, so it needs both the gateway " +
 			"([gateway] enabled = true) and Tailscale ([tailscale] enabled = true); turn them on or remove tailscale_name")
@@ -205,6 +211,7 @@ func (c Config) Render() string {
 	c.Theme.render(&b)
 	c.Log.render(&b)
 	c.Backup.render(&b)
+	c.Tasks.render(&b)
 	return b.String()
 }
 
@@ -272,6 +279,9 @@ func (c Config) Fingerprint() string {
 			return "" // can't happen: Backup is plain data
 		}
 		body = append(append(body, "backup"...), more...)
+	}
+	if c.Tasks.Users == TasksForAdmins {
+		body = append(body, "tasksadmins"...)
 	}
 	// The gateway resolves the theme when it starts, so a daemon running
 	// with another one is stale.
