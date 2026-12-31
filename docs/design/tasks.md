@@ -52,6 +52,10 @@ the scheduler, and a record of each run.
   again before it builds a caller.
 - An app that isn't installed is a warning. The task runs with the others.
 - An unknown key is an error: a misspelt `read_only` mustn't be ignored.
+- A `tools` or `hide_tools` pattern that can't match a tool of any of the
+  task's apps is an error. `["delete_*"]` is right in a manifest's
+  `[mcp_gateway]`, but would hide nothing here, where names begin with the
+  app's.
 
 Files are the source of truth, as manifests are. The CLI and the portal write
 them through the daemon.
@@ -184,12 +188,15 @@ task would be one more thing to keep in step.
 - **A new or changed schedule starts from now.** It never makes up a time
   from before it was written.
 - **Clock changes.** A time that doesn't exist that day runs at the next
-  valid minute. One that happens twice runs once.
+  valid minute. One that happens twice runs once, the first time. A schedule
+  for every hour follows elapsed time instead: `*/30 * * * *` stays half an
+  hour apart, so it runs in both of the repeated hours.
 - **Shutdown** cancels a run and records it as `interrupted`. It isn't started
   again, for the same reason nothing is retried after a tool call.
 
-Cron parsing: use `robfig/cron/v3`'s parser alone, or write the five fields
-ourselves. Step 2 decides, after testing it against the clock-change rules.
+The cron parser is our own. `robfig/cron` v3.0.1 was tested against these
+rules and breaks both: it skips a time that doesn't exist that day, and runs
+one that happens twice, twice.
 
 ## Runs
 
