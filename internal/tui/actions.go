@@ -746,7 +746,7 @@ func actions() []action {
 			run: func(m Model, v vals) (Model, tea.Cmd) {
 				return busy(m, "updating Outpost", m.inTerminal("update --self", "update", "--self"))
 			}, covers: []string{"cli:update"}},
-	}, append(append(append(mailActions(), exposureActions()...), accessActions()...), busActions()...)...)
+	}, append(append(append(mailActions(), exposureActions()...), accessActions()...), append(busActions(), taskActions()...)...)...)
 }
 
 // globalOr turns the CLI's --global into the socket's empty service.

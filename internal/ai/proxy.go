@@ -177,7 +177,7 @@ func (s *Service) call(ctx context.Context, c Choice, proto string, body map[str
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("can't reach %s: %w", ProviderTitle(c.Provider), unwrapURL(err))
+		return nil, passing{fmt.Errorf("can't reach %s: %w", ProviderTitle(c.Provider), unwrapURL(err))}
 	}
 	defer func() { _ = resp.Body.Close() }() // read-only
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxReply))
@@ -185,7 +185,11 @@ func (s *Service) call(ctx context.Context, c Choice, proto string, body map[str
 		return nil, err
 	}
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("%s answered %s: %s", ProviderTitle(c.Provider), resp.Status, ollamaError(b))
+		err := fmt.Errorf("%s answered %s: %s", ProviderTitle(c.Provider), resp.Status, ollamaError(b))
+		if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+			return nil, passing{err}
+		}
+		return nil, err
 	}
 	if providers[c.Provider].decisions && proto == protoSystemOne {
 		return fromDecisions(b)

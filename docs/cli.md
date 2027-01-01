@@ -119,6 +119,8 @@ outpost ai key <provider> [--value-stdin]
 outpost ai reset llm|system1     go back to config.toml's
 outpost ai test llm|system1      send it one small request
 outpost ai regenerate <service>  give an app a new token; it restarts
+
+outpost task run <name>          run ~/.outpost/tasks/<name>.toml now, and wait for its result
 ```
 
 Mail, as the portal's Mail page and each app's Mail panel do:

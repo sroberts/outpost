@@ -213,8 +213,10 @@ type Gateway struct {
 	// themeNow is the theme being served, rendered: Options.Theme to begin
 	// with, then whatever an admin picks on the Theme page.
 	// mcp reaches apps for the merged MCP endpoint, and mcpLists keeps
-	// their tools; both nil with the endpoint off.
-	mcp      *mcpagg.Client
+	// their tools; mcp is nil with the endpoint off.
+	mcp *mcpagg.Client
+	// toApps is the same client, there with the endpoint off too, for tasks.
+	toApps   *mcpagg.Client
 	mcpLists *mcpListCache
 
 	themeNow atomic.Pointer[themeFiles]

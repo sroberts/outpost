@@ -15,9 +15,9 @@ import (
 // mcpOwnAccess is who as the own MCP server would take them, and whether it
 // would: an admin, with a token not made for the internet, on an Outpost
 // with logs or a bus to offer. A token scoped to some apps is taken and
-// limits the tools to them, as at /.outpost/mcp.
+// limits the tools to them, as at /.outpost/mcp. A task isn't given them.
 func (g *Gateway) mcpOwnAccess(who mcpCaller) (logsAccess, bool) {
-	if (g.logs == nil && g.bus == nil) || !who.user.Admin || who.token.Internet {
+	if (g.logs == nil && g.bus == nil) || !who.user.Admin || who.token.Internet || who.task != "" {
 		return logsAccess{}, false
 	}
 	a := logsAccess{

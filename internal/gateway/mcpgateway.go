@@ -47,16 +47,16 @@ const (
 	mcpOwnPrefix = "outpost"
 )
 
-// newMCPGateway is the client the merged endpoint reaches apps with, or nil
-// with the endpoint off.
+// newMCPGateway is the client the merged endpoint and tasks reach apps with.
+// mcp stays nil with the endpoint off, which is what says it is.
 func (g *Gateway) newMCPGateway() {
-	if !g.cfg.MCP.Enabled {
-		return
-	}
-	g.mcp = mcpagg.NewClient(gatewayCaller{g}, mcpagg.Options{
+	g.toApps = mcpagg.NewClient(gatewayCaller{g}, mcpagg.Options{
 		Name: "outpost", Version: version.Get().Version, MaxReply: mcpGatewayMaxReply,
 	})
 	g.mcpLists = &mcpListCache{entries: map[mcpListKey]mcpListEntry{}}
+	if g.cfg.MCP.Enabled {
+		g.mcp = g.toApps
+	}
 }
 
 // mcpRun names one run of an app for mcpagg: anything that would change how
@@ -70,9 +70,6 @@ func mcpAggService(rt route) mcpagg.Service { return mcpagg.Service{Name: rt.Nam
 // keepMCPFresh closes idle legacy sessions, and forgets what is known about
 // any app that has stopped or gone, so its next run is asked afresh.
 func (g *Gateway) keepMCPFresh(ctx context.Context) {
-	if g.mcp == nil {
-		return
-	}
 	t := time.NewTicker(routeRefresh)
 	defer t.Stop()
 	lastSweep := g.now()
@@ -91,13 +88,13 @@ func (g *Gateway) keepMCPFresh(ctx context.Context) {
 		}
 		for name, run := range running {
 			if now[name] != run {
-				g.mcp.Forget(name)
+				g.toApps.Forget(name)
 				g.mcpLists.forget(name)
 			}
 		}
 		running = now
 		if g.now().Sub(lastSweep) >= mcpSweepEvery {
-			g.mcp.Sweep()
+			g.toApps.Sweep()
 			g.mcpLists.sweep(g.now())
 			lastSweep = g.now()
 		}
@@ -107,15 +104,24 @@ func (g *Gateway) keepMCPFresh(ctx context.Context) {
 // mcpCaller is who a request to the merged endpoint is from, which every
 // call it makes to an app goes as.
 type mcpCaller struct {
-	user      auth.User
-	token     auth.AccessToken
+	user  auth.User
+	token auth.AccessToken
+	// task is a task's run, which has no token: only its scope is filled
+	// in. See tasktools.go.
+	task      string
 	ip        string
 	requestID string
 }
 
 // session is the key mcpagg keeps a legacy session by: one per token, never
-// shared, since an app may tie a session to who opened it.
-func (c mcpCaller) session() string { return "token:" + strconv.FormatInt(c.token.ID, 10) }
+// shared, since an app may tie a session to who opened it. A task's run has
+// its own.
+func (c mcpCaller) session() string {
+	if c.task != "" {
+		return c.task
+	}
+	return "token:" + strconv.FormatInt(c.token.ID, 10)
+}
 
 type mcpCallerKey struct{}
 
@@ -466,7 +472,7 @@ func (g *Gateway) mcpAppTools(ctx context.Context, who mcpCaller, rt route) ([]j
 		if cursor != "" {
 			params, _ = json.Marshal(map[string]string{"cursor": cursor}) // a string always encodes
 		}
-		resp, err := g.mcp.Request(ctx, mcpAggService(rt), who.session(), "tools/list", params, nil)
+		resp, err := g.toApps.Request(ctx, mcpAggService(rt), who.session(), "tools/list", params, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -616,7 +622,7 @@ func (g *Gateway) mcpDirectCall(ctx context.Context, r *http.Request, who mcpCal
 
 	svc := mcpAggService(rt)
 	var extra http.Header
-	if e, err := g.mcp.Era(ctx, svc); err == nil && e == mcpagg.Modern {
+	if e, err := g.toApps.Era(ctx, svc); err == nil && e == mcpagg.Modern {
 		// A modern app may ask for some arguments as headers too; they come
 		// from its own definition, not the client's headers.
 		if def == nil {
@@ -635,7 +641,7 @@ func (g *Gateway) mcpDirectCall(ctx context.Context, r *http.Request, who mcpCal
 		}
 	}
 
-	resp, err := g.mcp.Request(ctx, svc, who.session(), "tools/call", params, extra)
+	resp, err := g.toApps.Request(ctx, svc, who.session(), "tools/call", params, extra)
 	if err != nil {
 		if ctx.Err() == nil {
 			g.lg("service", rt.Name, "err", err).Warnf("gateway: mcp: %s: calling %s: %v", rt.Name, tool, err)

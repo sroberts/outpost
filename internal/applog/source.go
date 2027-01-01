@@ -49,7 +49,7 @@ const tailnetComponent = "tsnet"
 // daemonComponents are the names the daemon's parts log under, as
 // config.LogComponents lists them. In the text format a component is only
 // told from a message that happens to begin "word: " by being one of these.
-var daemonComponents = []string{"supervisor", "gateway", "ipc", "ai", "mail", "tsnet", "stats"}
+var daemonComponents = []string{"supervisor", "gateway", "ipc", "ai", "mail", "tsnet", "stats", "tasks"}
 
 // daemonText is a line of the daemon's text format: its local time to the
 // second, a four-letter level, then the component and message.

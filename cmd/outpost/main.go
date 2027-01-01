@@ -139,6 +139,9 @@ which apps reach at OUTPOST_AI_URL with their own OUTPOST_AI_TOKEN):
   ai test llm|system1      send it one small request
   ai regenerate <service>  give an app a new token; it restarts
 
+Tasks (prompts in ~/.outpost/tasks that the LLM works through with apps' tools):
+  task run <name>          run one now, and wait for its result
+
 Event bus (embedded NATS/JetStream CloudEvents bus for app-to-app events):
   bus streams              list streams and bus status
   bus events [subject]     browse and search events (--user U, --type T, --contains Q, --since D)
@@ -269,6 +272,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return a.cmdAI(cmdArgs)
 	case "bus":
 		return a.cmdBus(cmdArgs)
+	case "task":
+		return a.cmdTask(cmdArgs)
 	case "auth":
 		return a.cmdAuth(cmdArgs)
 	case "gateway":

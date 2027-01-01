@@ -36,6 +36,7 @@ type Server struct {
 	ai       gateway.AIModels
 	mail     gateway.Mail
 	bus      BusService
+	tasks    TaskRunner
 	exposure gateway.Exposure
 	gateway  GatewayStatus
 	stats    StatsSource
@@ -177,6 +178,10 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	}
 	if req.Command == CmdBusTail {
 		s.busTail(ctx, conn, req)
+		return
+	}
+	if req.Command == CmdTaskRun {
+		s.taskRun(ctx, conn, req)
 		return
 	}
 
