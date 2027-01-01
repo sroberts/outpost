@@ -57,6 +57,9 @@ type Service struct {
 	// internet through Funnel, for access tokens made for the internet and
 	// this app. See docs/design/mcp-over-funnel.md.
 	MCPFunnel bool `toml:"mcp_funnel"`
+	// MCPGateway is what the gateway's merged endpoint, /mcp, offers of the
+	// app; see mcpgateway.go.
+	MCPGateway MCPGateway `toml:"mcp_gateway"`
 
 	// TCP forwards raw TCP from the service's tailnet node to loopback, for
 	// protocols the HTTP proxy can't carry, such as SSH: each key is a port on
@@ -161,6 +164,8 @@ func (s *Service) validateWith(opts Options) []error {
 		errs = append(errs, fmt.Errorf("name %q is reserved: the daemon keeps its own log as logs/%s.log; rename the service", s.Name, s.Name))
 	case AccessLogName:
 		errs = append(errs, fmt.Errorf("name %q is reserved: the gateway keeps its access log as logs/%s.log; rename the service", s.Name, s.Name))
+	case OutpostArchiveName:
+		errs = append(errs, fmt.Errorf("name %q is reserved: Outpost keeps backups of its own data as backups/%s; rename the service", s.Name, s.Name))
 	}
 	if s.Runtime == "" {
 		errs = append(errs, fmt.Errorf("runtime is required"))
@@ -216,6 +221,7 @@ func (s *Service) validateWith(opts Options) []error {
 	errs = append(errs, s.validateVisibility()...)
 	errs = append(errs, s.validateFunnel(opts)...)
 	errs = append(errs, s.validateMCPFunnel(opts)...)
+	errs = append(errs, s.validateMCPGateway()...)
 	errs = append(errs, s.validateCatalog()...)
 	errs = append(errs, s.validateTCP(opts)...)
 	errs = append(errs, s.validateBus()...)
@@ -235,6 +241,11 @@ const DaemonLogName = "outpost"
 // AccessLogName is reserved for the same reason: logs/outpost-access.log is
 // the gateway's access log.
 const AccessLogName = "outpost-access"
+
+// OutpostArchiveName is reserved because a service's backups are
+// backups/<name>/, and backups/_outpost/ holds the daemon's own data: its
+// databases, keys, config and manifests (docs/design/backup.md, "Scope").
+const OutpostArchiveName = "_outpost"
 
 // Options controls the validation rules that depend on global configuration.
 type Options struct {

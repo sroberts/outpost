@@ -71,6 +71,11 @@ func (a *app) cmdConfig(args []string) error {
 			off := false
 			cfg.Tailscale.Enabled = &off
 		}
+		// Retention too, unless there are backups already, which a home
+		// keeps until it opts in.
+		if a.freshHome() && cfg.Backup == (config.Backup{}) {
+			cfg.Backup = config.DefaultBackup()
+		}
 		if err := config.Save(a.configPath(), cfg); err != nil {
 			return err
 		}

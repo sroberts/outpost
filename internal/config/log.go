@@ -108,3 +108,30 @@ func oneOf(s string, set []string) bool {
 	}
 	return false
 }
+
+func (l Log) render(out *strings.Builder) {
+	if l.Level == "" && l.Format == "" && len(l.Levels) == 0 {
+		return
+	}
+	out.WriteString("\n[log]\n")
+	out.WriteString("# How the daemon writes its own log. level: debug, info, warn or error;\n")
+	out.WriteString("# format: text, json or logfmt.\n")
+	if l.Level != "" {
+		fmt.Fprintf(out, "level = %q\n", l.Level)
+	}
+	if l.Format != "" {
+		fmt.Fprintf(out, "format = %q\n", l.Format)
+	}
+	if len(l.Levels) == 0 {
+		return
+	}
+	out.WriteString("\n[log.levels]\n")
+	names := make([]string, 0, len(l.Levels))
+	for k := range l.Levels {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		fmt.Fprintf(out, "%s = %q\n", k, l.Levels[k])
+	}
+}

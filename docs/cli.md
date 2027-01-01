@@ -30,9 +30,17 @@ outpost logs --source <log> [service] [-f]
 outpost start <service>          start a stopped service
 outpost stop <service>           stop a running service
 outpost restart <service>        restart a service
-outpost backup [service]         archive a service's storage (all if omitted)
+outpost backup [service]         archive a service's storage (every service and Outpost's own data if omitted)
 outpost backup --list <service>  list existing backups
+outpost backup --prune [--dry-run] [service]
+                                 remove older backups that [backup] doesn't keep
+outpost backup --verify [service]
+                                 read backups back and check them against their checksums
 outpost restore <service> [ts]   restore from a backup (newest if ts omitted)
+outpost restore <service> --to <dir> [ts]
+                                 unpack a backup into an empty folder, leaving the service alone
+outpost restore --all [--yes]    restore every service from its newest backup
+outpost restore --outpost [ts]   restore Outpost's own data (the daemon must be stopped)
 outpost tui                      launch the dashboard
 outpost config [--init]          show the global configuration, or write a starter
 outpost config --tailscale on|off
@@ -41,6 +49,7 @@ outpost config --authkey         save a Tailscale auth key, read from the termin
                                  or stdin (--no-authkey removes it)
 outpost version                  print the build identity of this binary
 outpost install [--system]       install the launchd/systemd autostart service
+                                 (and offer a nightly backup schedule; --backup-schedule daily|none)
 outpost uninstall [--system]     stop that service and remove it
 outpost daemon restart           restart the daemon through that service and wait
                                  for it to come back (--force, --wait D)
@@ -81,7 +90,7 @@ outpost token create <user> [--name N] [--app A]... [--expires 90d]
 outpost token list [<user>]      access tokens: scope, expiry and last use
 outpost token revoke <id>        end an access token
 outpost auth rotate-key          replace the key that signs identity tokens
-outpost gateway status           the portal address and the apps it routes
+outpost gateway status           the portal address, the apps it routes, and which are in /mcp
 outpost gateway activity [-n N]  sign-ins, failures and refusals at the gateway
 ```
 

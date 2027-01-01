@@ -56,6 +56,9 @@ type ServiceStatus struct {
 	// MCP is the manifest's mcp: the app says it serves MCP, whether or not
 	// MCPPath says where, so the portal can explain one that doesn't.
 	MCP bool `json:"mcp,omitempty"`
+	// MCPGateway is the manifest's [mcp_gateway]: what the gateway's merged
+	// endpoint, /mcp, offers of the app.
+	MCPGateway *manifest.MCPGateway `json:"mcp_gateway,omitempty"`
 	// Funnel is the manifest's funnel: whether public_paths are meant to be
 	// answered from the internet. Tailnet.Funnel says whether they are.
 	Funnel bool `json:"funnel,omitempty"`
@@ -90,6 +93,18 @@ type ServiceStatus struct {
 	// ReleaseCheckError is why the most recent check failed. Any answer above
 	// is from the check before it.
 	ReleaseCheckError string `json:"release_check_error,omitempty"`
+
+	// LastBackup is when the service's newest backup was made, zero with
+	// none, and LastBackupSize its size. Backups and BackupsSize count all
+	// of them. Up to a minute behind a backup made outside the daemon.
+	LastBackup     time.Time `json:"last_backup,omitzero"`
+	LastBackupSize int64     `json:"last_backup_size,omitempty"`
+	Backups        int       `json:"backups,omitempty"`
+	BackupsSize    int64     `json:"backups_size,omitempty"`
+	// BackupOverdue says, in words, that scheduled backups of the service
+	// don't seem to be happening: none yet, or none in twice the schedule's
+	// interval. Empty with no schedule installed.
+	BackupOverdue string `json:"backup_overdue,omitempty"`
 }
 
 // ErrNotRunning is returned when the reconcile loop is not draining commands.
@@ -351,6 +366,10 @@ func (s *Supervisor) statusOf(name string) ServiceStatus {
 		st.PublicPaths = svc.PublicPaths
 		st.MCPPath = svc.MCPPath
 		st.MCP = svc.MCP
+		if svc.MCPGateway.IsSet() {
+			m := svc.MCPGateway
+			st.MCPGateway = &m
+		}
 		st.Funnel = svc.Funnel
 		st.MCPFunnel = svc.MCPFunnel
 		if m, ok := s.fromManifest[name]; ok {
@@ -363,6 +382,7 @@ func (s *Supervisor) statusOf(name string) ServiceStatus {
 			st.AllowFromPortal, st.ManifestAllow = true, m
 		}
 		s.addRelease(&st, svc)
+		s.addBackups(&st)
 	}
 	if rec, found, err := s.store.GetService(name); err == nil && found {
 		st.Status = rec.Status

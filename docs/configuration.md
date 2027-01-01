@@ -19,6 +19,9 @@ enabled  = false
 | `tailscale.enabled` | see below | Whether services get a Tailscale identity |
 | `tailscale.auth_key` | — | Registers nodes unattended; `TS_AUTHKEY` wins over it |
 | `gateway.require_2fa` | `false` | Everyone signs in with a [security key](gateway.md#security-keys) after their password; needs an https `public_url`, or `http://localhost` |
+| `backup.keep_last` | `7` on a new install | How many of each service's newest archives to keep; at least 1 |
+| `backup.keep_weekly` | `4` on a new install | Then the newest of each week, for this many weeks |
+| `backup.keep_monthly` | `6` on a new install | Then the newest of each month, for this many months |
 
 New installs start with Tailscale off: the first command to create
 `~/.outpost` writes `enabled = false`, and `outpost install` asks (see
@@ -26,6 +29,10 @@ New installs start with Tailscale off: the first command to create
 running with it on, since that was the default before, and existing installs
 shouldn't lose their tailnet on upgrade. `outpost config --tailscale on|off`
 changes it at any time; run `outpost daemon restart` afterwards.
+
+`[backup]` sets how many old backups to keep; see
+[Keeping fewer backups](operations.md#keeping-fewer-backups). A home with no
+`[backup]` section keeps every archive.
 
 `[gateway]` turns on the login gateway; its settings are in
 [The login gateway](gateway.md#the-login-gateway). `[ai]` chooses the models apps are

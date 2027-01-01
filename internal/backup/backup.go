@@ -29,6 +29,11 @@ type Archive struct {
 	Path      string    `json:"path"`
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"created_at"`
+	// Release is the app's release when the archive was made, from its
+	// sidecar: empty for an archive with none, or an app added from a local
+	// binary. A restore warns before putting back data from a newer release
+	// than the one installed.
+	Release string `json:"release,omitempty"`
 }
 
 // ArchivePath is where a service's backup for a given time lives:
@@ -41,7 +46,14 @@ func ArchivePath(root, service string, at time.Time) string {
 //
 // It builds the archive at a temporary path and renames it into place, so an
 // interrupted backup never leaves a truncated file that looks restorable.
+// CreateWithSidecar also reads it back and records what it holds.
 func Create(storageDir, destPath string) error {
+	return create(storageDir, destPath, nil)
+}
+
+// create is Create, with finish run on the finished temporary archive before
+// it's renamed into place. An error from finish leaves nothing at destPath.
+func create(storageDir, destPath string, finish func(tmpPath string) error) error {
 	info, err := os.Stat(storageDir)
 	if err != nil {
 		return fmt.Errorf("backup source %s: %w", storageDir, err)
@@ -123,7 +135,16 @@ func Create(storageDir, destPath string) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close archive: %w", err)
 	}
+	if finish != nil {
+		if err := finish(tmpPath); err != nil {
+			return err
+		}
+	}
 	if err := os.Rename(tmpPath, destPath); err != nil {
+		if finish != nil {
+			// The sidecar finish wrote describes an archive that never landed.
+			_ = os.Remove(SidecarPath(destPath)) // best effort; List ignores a sidecar with no archive
+		}
 		return fmt.Errorf("finalise archive: %w", err)
 	}
 	return os.Chmod(destPath, 0o600)
@@ -363,17 +384,27 @@ func List(root, service string) ([]Archive, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, Archive{
+		a := Archive{
 			Service:   service,
 			Timestamp: stamp,
 			Path:      filepath.Join(dir, e.Name()),
 			Size:      info.Size(),
 			CreatedAt: at,
-		})
+		}
+		// Unreadable or missing is the same here: a listing shouldn't fail
+		// over a sidecar, and Verify reports what's wrong with one.
+		if sc, err := ReadSidecar(a.Path); err == nil {
+			a.Release = sc.Release
+		}
+		out = append(out, a)
 	}
 
-	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	sortNewestFirst(out)
 	return out, nil
+}
+
+func sortNewestFirst(as []Archive) {
+	sort.SliceStable(as, func(i, j int) bool { return as[i].CreatedAt.After(as[j].CreatedAt) })
 }
 
 // Find locates one archive by timestamp. An empty timestamp means the newest.
@@ -394,4 +425,46 @@ func Find(root, service, timestamp string) (Archive, error) {
 		}
 	}
 	return Archive{}, fmt.Errorf("no backup for %s at %s", service, timestamp)
+}
+
+// Summary is how many archives a service has and the newest of them, for
+// status, which can't afford List's reading of every sidecar.
+type Summary struct {
+	Count int
+	Total int64
+	// Newest is when the newest archive was made, zero with none, and
+	// NewestSize its size.
+	Newest     time.Time
+	NewestSize int64
+}
+
+// Summarize counts a service's archives from the directory listing alone.
+func Summarize(root, service string) (Summary, error) {
+	entries, err := os.ReadDir(filepath.Join(root, service))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return Summary{}, nil
+		}
+		return Summary{}, fmt.Errorf("read backups for %s: %w", service, err)
+	}
+	var s Summary
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), archiveExt) {
+			continue
+		}
+		at, err := time.Parse(TimestampFormat, strings.TrimSuffix(e.Name(), archiveExt))
+		if err != nil {
+			continue // not one of ours
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		s.Count++
+		s.Total += info.Size()
+		if at.After(s.Newest) {
+			s.Newest, s.NewestSize = at, info.Size()
+		}
+	}
+	return s, nil
 }

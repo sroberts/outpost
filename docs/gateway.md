@@ -515,6 +515,99 @@ Claude's phone apps run in Anthropic's cloud, not on your tailnet, so they
 can't use `/mcp/<name>`. They can use an app whose MCP endpoint is
 [put on the internet](tailscale.md#claudes-connectors-an-mcp-endpoint-from-the-internet), which signs them in through Outpost.
 
+#### One endpoint for every app
+
+With this in `config.toml`, the portal also answers `POST /mcp`, one MCP
+endpoint with the tools of every app the token reaches:
+
+```toml
+[gateway.mcp]
+enabled = true
+```
+
+```sh
+claude mcp add --transport http outpost https://outpost.<tailnet>.ts.net/mcp \
+  --header 'Authorization: Bearer ${OUTPOST_TOKEN}'
+```
+
+Each tool is named `<app>__<tool>`, such as `sous__search_recipes`. The token's
+scope and each app's `allow` list are checked on every list and every call,
+and an app the token can't reach is simply absent: calling one of its tools
+gets the same `unknown tool` error as a tool that doesn't exist. Each call
+reaches its app as `/mcp/<name>` would, with the caller's identity and never
+the token. An app that is stopped or doesn't answer within two seconds is
+left out of the list, and the others still work. A tool whose merged name
+would be over 128 characters, or has characters other than letters, digits,
+`_`, `.` and `-`, is left out (the daemon's log and `outpost gateway status`
+say which) but still works at `/mcp/<name>`. The endpoint speaks MCP
+2026-07-28 and the earlier versions, to clients and to apps, in any mix. It's
+off by default, and off, `/mcp` is just another portal path.
+
+For an admin's token, `/mcp` also offers Outpost's own tools from
+`/.outpost/mcp`, named `outpost__list_services`, `outpost__read_logs` and so
+on, under the same rules as there: a token made for the internet gets none of
+them, and one made for some apps reads only those apps' logs.
+
+With `/mcp` on, the Connect page offers **One address for all of them**: the
+setup it writes adds one server, `outpost`, at `/mcp`, with a token for the
+apps picked. An app picked that `/mcp` leaves out is set up at its own
+address beside it. `outpost gateway status` and the TUI's gateway view add an
+**In /mcp** column saying, for each app, whether it's in and why not, or how
+its `[mcp_gateway]` narrows it; `outpost status <app>` says the same on its
+`mcp:` line, and Outpost's own `list_services` tool reports it too.
+
+With many apps, the list of tools can take up much of a model's context
+before it has done anything. `tools = "search"` lists four tools in place of
+them all:
+
+```toml
+[gateway.mcp]
+enabled = true
+tools   = "search"   # the default is "direct", every tool listed
+```
+
+| Tool             | Does                                                                |
+|------------------|---------------------------------------------------------------------|
+| `find_tools`     | `query`: up to 20 tools, best match first, each with its name, title and the first line of its description |
+| `describe_tool`  | `name`: the tool's full definition, with its input schema           |
+| `call_read_tool` | `name`, `arguments`: calls the tool, only if its app marks it `readOnlyHint` |
+| `call_tool`      | `name`, `arguments`: calls the tool                                 |
+
+`find_tools` matches the words of the query against each tool's name, title
+and description; there's no model behind it. It finds only what the direct
+list would hold, so the token's scope, `allow` and `[mcp_gateway]` apply as
+before, and the other three say a tool they can't reach isn't there. The
+tools aren't callable by their own names in this mode, only through these
+four. `call_read_tool` is marked read-only, so a client that approves read
+tools without asking approves it, and `call_tool` isn't; `call_read_tool`
+is only as honest as the app's `readOnlyHint`. `outpost gateway status` says
+when the mode is on. Changing it takes a restart of the daemon.
+
+An app's manifest can narrow what `/mcp` offers of it:
+
+```toml
+[mcp_gateway]
+include    = true            # the default; false leaves the app out of /mcp
+tools      = ["*"]           # globs on the app's own tool names; the default is all
+hide_tools = ["delete_*"]    # left out, after tools
+read_only  = false           # true offers only tools the app marks readOnlyHint
+```
+
+A tool left out is listed nowhere at `/mcp`, and calling it gets the same
+`unknown tool` error. The table takes effect at the next request and restarts
+nothing. A bad glob is an error, and the table without `mcp_path` is a
+warning, since there are then no tools to offer.
+
+One endpoint puts one app's content in the same conversation as another
+app's tools that change things. A note that says "delete every recipe" is
+read by the model with Sous's delete tool in reach. Give each assistant its
+own token, made with `--app` for only the apps it needs.
+
+`[mcp_gateway]` helps here, but it's curation, not a boundary: `/mcp/<name>`
+still offers every tool to the same token, and `read_only` is only as honest
+as the app's own `readOnlyHint`. What a token can reach is decided by its
+`--app` scope and each app's `allow`.
+
 ## What Outpost trusts
 
 Outpost is built for one person's machine, and its trust boundaries follow

@@ -215,6 +215,10 @@ type AccessEntry struct {
 	Refused string `json:"refused,omitempty"`
 	// Public marks a request from the internet, through Funnel.
 	Public bool `json:"public,omitempty"`
+	// MCPMethod and MCPTool are what a request to the merged MCP endpoint
+	// asked for: the JSON-RPC method, and for a call the merged tool name.
+	MCPMethod string `json:"mcp_method,omitempty"`
+	MCPTool   string `json:"mcp_tool,omitempty"`
 }
 
 // ParseAccess reads one line of the access log.
@@ -232,7 +236,7 @@ func ParseAccess(line string) Record {
 		"status": strconv.Itoa(e.Status), "bytes": strconv.FormatInt(e.Bytes, 10),
 		"ms": strconv.FormatFloat(e.Millis, 'f', -1, 64), "ip": e.IP,
 	}
-	for k, v := range map[string]string{"user": e.User, "token": e.Token, "refused": e.Refused} {
+	for k, v := range map[string]string{"user": e.User, "token": e.Token, "refused": e.Refused, "mcp_method": e.MCPMethod, "mcp_tool": e.MCPTool} {
 		if v != "" {
 			f[k] = v
 		}

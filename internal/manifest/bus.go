@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -52,8 +53,20 @@ func (s *Service) validateBus() []error {
 		}
 	}
 
-	seenPub := make(map[string]bool, len(s.Bus.Publishes))
-	for _, p := range s.Bus.Publishes {
+	return append(errs, s.Bus.entryErrors()...)
+}
+
+// ValidateBus checks a [bus] table's entries on their own, for one that
+// isn't in a manifest yet, such as a release's outpost.toml. What depends on
+// the service's name is checked once it has one.
+func ValidateBus(b Bus) error {
+	return errors.Join(b.entryErrors()...)
+}
+
+func (b Bus) entryErrors() []error {
+	var errs []error
+	seenPub := make(map[string]bool, len(b.Publishes))
+	for _, p := range b.Publishes {
 		if err := validateBusPublish(p); err != nil {
 			errs = append(errs, fmt.Errorf("bus.publishes %q: %w", p, err))
 			continue
@@ -65,8 +78,8 @@ func (s *Service) validateBus() []error {
 		seenPub[p] = true
 	}
 
-	seenSub := make(map[string]bool, len(s.Bus.Subscribes))
-	for _, sub := range s.Bus.Subscribes {
+	seenSub := make(map[string]bool, len(b.Subscribes))
+	for _, sub := range b.Subscribes {
 		if err := validateBusSubscribe(sub); err != nil {
 			errs = append(errs, fmt.Errorf("bus.subscribes %q: %w", sub, err))
 			continue

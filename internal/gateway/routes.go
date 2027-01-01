@@ -40,6 +40,9 @@ type route struct {
 	MCPPath     string // where the app serves MCP; "" if it doesn't say
 	// MCP is whether the manifest says the app serves MCP at all.
 	MCP bool
+	// MCPGateway is the manifest's [mcp_gateway]: what /mcp offers of the
+	// app. The zero value offers everything.
+	MCPGateway manifest.MCPGateway
 	// Funnel is whether PublicPaths are meant to be answered from the
 	// internet, and FunnelState whether the node says they are.
 	Funnel      bool
@@ -71,6 +74,12 @@ type route struct {
 	Halted       bool
 	RestartCount int
 	NextAttempt  time.Time
+
+	// The newest backup, for an admin's Back up prompt, and why scheduled
+	// backups look overdue, if they do.
+	LastBackup     time.Time
+	LastBackupSize int64
+	BackupOverdue  string
 }
 
 type routeTable struct {
@@ -158,6 +167,10 @@ func (g *Gateway) refreshRoutes(ctx context.Context) {
 			MCPFromPortal: s.MCPFromPortal, ManifestMCPFunnel: s.ManifestMCPFunnel,
 			AllowFromPortal: s.AllowFromPortal, ManifestAllow: s.ManifestAllow,
 			GatewayOnly: s.Visibility == manifest.VisibilityGateway,
+			LastBackup:  s.LastBackup, LastBackupSize: s.LastBackupSize, BackupOverdue: s.BackupOverdue,
+		}
+		if s.MCPGateway != nil {
+			r.MCPGateway = *s.MCPGateway
 		}
 		if t := s.Tailnet; t != nil {
 			r.FunnelState, r.FunnelError = t.Funnel, t.FunnelError
@@ -238,6 +251,8 @@ type Status struct {
 	Require2FA bool `json:"require_2fa,omitempty"`
 	// Portal is the portal's name, which emailed links are signed with.
 	Portal string `json:"portal,omitempty"`
+	// MCP is the merged MCP endpoint, /mcp; nil with it off.
+	MCP *MCPGatewayStatus `json:"mcp,omitempty"`
 }
 
 // RouteStatus is one routed service.
@@ -246,6 +261,9 @@ type RouteStatus struct {
 	URL    string `json:"url"`
 	Port   int    `json:"port"`
 	Status string `json:"status"`
+	// MCP is the app's MCP endpoints and its place in /mcp; nil for an app
+	// that says nothing about MCP.
+	MCP *RouteMCP `json:"mcp,omitempty"`
 }
 
 // Status reports the gateway's addresses and the services it routes.
@@ -261,6 +279,7 @@ func (g *Gateway) Status() Status {
 
 		Require2FA: g.cfg.Require2FA,
 		Portal:     g.cfg.PortalName(),
+		MCP:        g.mcpStatus(),
 	}
 	for _, rt := range g.routes.all() {
 		st.Routes = append(st.Routes, RouteStatus{
@@ -268,6 +287,7 @@ func (g *Gateway) Status() Status {
 			URL:    g.appOrigin(rt.Name),
 			Port:   rt.Port,
 			Status: rt.Status,
+			MCP:    g.routeMCP(rt),
 		})
 	}
 	return st

@@ -63,14 +63,7 @@ func TestPortalInABrowser(t *testing.T) {
 	}
 
 	// First run: the one-time link creates the first admin and signs them in.
-	run("create the first admin",
-		chromedp.Navigate(d.setupURL),
-		chromedp.SendKeys(`input[name="username"]`, adminName, chromedp.ByQuery),
-		chromedp.SendKeys(`input[name="password"]`, adminPassword, chromedp.ByQuery),
-		chromedp.SendKeys(`input[name="confirm"]`, adminPassword, chromedp.ByQuery),
-		chromedp.Submit(`form[action="/setup"]`, chromedp.ByQuery),
-		chromedp.WaitVisible(`li#app-echo.up a.name.go`, chromedp.ByQuery),
-	)
+	setupAdmin(t, ctx, d)
 
 	// The session cookie is host-only and can't be read by script or sent
 	// cross-site: the __Host- prefix makes the browser itself enforce that.
@@ -185,6 +178,48 @@ func waitRestarted(t *testing.T, ctx context.Context, d *daemon) {
 	t.Fatalf("the catalog didn't show echo back up after a restart; daemon log:\n%s", d.log())
 }
 
+// setupAdmin creates the first admin through the setup link and waits for
+// echo's row to show it up. One wait for that row has hung on CI until the
+// browser's two-minute timeout, with echo started and the admin made, and it
+// hasn't been reproduced, so every wait here has a timeout of its own, a look
+// that goes wrong is tried again, and a failure says what the page showed.
+func setupAdmin(t *testing.T, ctx context.Context, d *daemon) {
+	t.Helper()
+	page := func(ctx context.Context) string {
+		var s string
+		_ = chromedp.Run(ctx, chromedp.Evaluate(`location.href + " " + ((document.getElementById("app-echo") || {}).outerHTML || "no echo row")`, &s))
+		return s
+	}
+	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	err := chromedp.Run(sctx,
+		chromedp.Navigate(d.setupURL),
+		chromedp.SendKeys(`input[name="username"]`, adminName, chromedp.ByQuery),
+		chromedp.SendKeys(`input[name="password"]`, adminPassword, chromedp.ByQuery),
+		chromedp.SendKeys(`input[name="confirm"]`, adminPassword, chromedp.ByQuery),
+		chromedp.Submit(`form[action="/setup"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`li#app-echo`, chromedp.ByQuery),
+	)
+	cancel()
+	if err != nil {
+		t.Fatalf("create the first admin: %v; the page: %s", err, page(ctx))
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var up bool
+		lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := chromedp.Run(lctx, chromedp.Navigate(d.portal+"/"),
+			chromedp.Evaluate(`!!document.querySelector("li#app-echo.up a.name.go")`, &up))
+		cancel()
+		if err == nil && up {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("echo's row never showed it up: %v; the page: %s", err, page(ctx))
+		}
+		time.Sleep(time.Second)
+	}
+}
+
 // newBrowser starts a headless browser that resolves every host under domain
 // to loopback and accepts the daemon's self-signed certificate.
 func newBrowser(t *testing.T, chrome string) (context.Context, *errorLog) {
@@ -295,6 +330,32 @@ func (d *daemon) started(name string) int {
 
 func startDaemon(t *testing.T) *daemon {
 	t.Helper()
+	bin, err := os.MkdirTemp("", "ope2ebin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(bin) }) // a leftover temp dir is harmless
+	outpost := build(t, bin, "outpost", "github.com/sroberts/outpost/cmd/outpost", "..")
+	echo := build(t, bin, "echoapp", "./echoapp", ".")
+	// A free port is only free until it's closed: another process, on Linux
+	// often an outgoing connection, can take it before the daemon binds it.
+	// That's the test's race, not Outpost's, so it's run again on new ports.
+	for attempt := 1; ; attempt++ {
+		d, raced := tryDaemon(t, bin, outpost, echo)
+		if !raced {
+			return d
+		}
+		if attempt == 3 {
+			t.Fatalf("the daemon's port was taken before it could bind it, three times:\n%s", d.log())
+		}
+		t.Logf("the daemon's port was taken before it bound it; trying new ports")
+	}
+}
+
+// tryDaemon starts a daemon in a fresh home, reporting raced when it exited
+// because a port it was given had been taken meanwhile.
+func tryDaemon(t *testing.T, bin, outpost, echo string) (d *daemon, raced bool) {
+	t.Helper()
 	// Under os.TempDir, not t.TempDir: the control socket's path has to fit
 	// darwin's 104 bytes.
 	home, err := os.MkdirTemp("", "ope2e")
@@ -302,11 +363,8 @@ func startDaemon(t *testing.T) *daemon {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(home) }) // a leftover temp dir is harmless
-	bin := filepath.Join(home, "bin")
-	outpost := build(t, bin, "outpost", "github.com/sroberts/outpost/cmd/outpost", "..")
-	echo := build(t, bin, "echoapp", "./echoapp", ".")
 
-	d := &daemon{home: home, bin: bin, port: freePort(t)}
+	d = &daemon{home: home, bin: bin, port: freePort(t)}
 	d.portal = fmt.Sprintf("https://%s:%d", domain, d.port)
 	cert, key := writeCert(t, home)
 	appPort := freePort(t)
@@ -341,17 +399,19 @@ healthcheck = "/up"
 	must(t, err)
 	cmd.Stderr = cmd.Stdout
 	must(t, cmd.Start())
+	var lost bool // set before exited closes
 	t.Cleanup(func() {
 		cancel()
 		_ = cmd.Wait() // the daemon exits non-zero on a signal; its log is what matters
-		if t.Failed() {
+		if t.Failed() && !lost {
 			t.Logf("daemon log:\n%s", d.log())
 		}
 	})
 
 	setupRe := regexp.MustCompile(`create the first admin at (\S+)`)
-	ready := make(chan struct{})
+	ready, exited := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(exited)
 		sc := bufio.NewScanner(stdout)
 		var once sync.Once
 		for sc.Scan() {
@@ -373,10 +433,17 @@ healthcheck = "/up"
 	}()
 	select {
 	case <-ready:
+	case <-exited:
+		// Its output ends when it exits; whatever it said is in the log.
+		if strings.Contains(d.log(), "address already in use") {
+			lost = true
+			return d, true
+		}
+		t.Fatalf("the daemon exited before it was ready:\n%s", d.log())
 	case <-time.After(60 * time.Second):
 		t.Fatalf("the daemon didn't print a setup link and start echo within a minute:\n%s", d.log())
 	}
-	return d
+	return d, false
 }
 
 // build compiles pkg from dir into bin and returns the binary's path.

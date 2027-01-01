@@ -259,6 +259,39 @@ func actions() []action {
 					return b.String(), nil
 				})
 			}, covers: []string{"ipc:Backups"}},
+		{id: "prune", group: "Services", title: "prune backups", about: "remove older backups that [backup] in config.toml doesn't keep; shows what would go first",
+			fields: []formField{optional("service", "service", "every service")}, prefill: selectedService, needs: hasRunner,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				// Through the CLI, which reads the policy from config.toml as
+				// it is now and writes the default there on a home's first
+				// prune. A dry run first, so nothing goes before it's seen.
+				args := []string{"backup", "--prune"}
+				if name := v["service"]; name != "" {
+					args = append(args, name)
+				}
+				r := m.runner
+				return busy(m, "looking at backups", func() tea.Msg {
+					out, err := r(append(args, "--dry-run")...)
+					msg := outputMsg{title: "prune backups", text: out, err: err}
+					if err == nil && strings.Contains(out, "would remove") {
+						msg.thenKey, msg.thenLabel = "p", "to remove them, esc to keep them"
+						msg.then = func(m Model) (Model, tea.Cmd) {
+							return busy(m, "pruning backups", m.cli("prune backups", args...))
+						}
+					}
+					return msg
+				})
+			}, covers: []string{"ipc:PruneBackups", "cli:backup"}},
+		{id: "verify", group: "Services", title: "verify backups", about: "read backups back and check them against what was recorded when they were made",
+			fields: []formField{optional("service", "service", "every service")}, prefill: selectedService, needs: hasRunner,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				// Through the CLI, so the TUI shows the same table it prints.
+				args := []string{"backup", "--verify"}
+				if name := v["service"]; name != "" {
+					args = append(args, name)
+				}
+				return busy(m, "reading backups back", m.cli("verify backups", args...))
+			}, covers: []string{"ipc:VerifyBackups", "cli:backup"}},
 		{id: "restore", group: "Services", title: "restore", about: "replace a service's storage from a backup",
 			fields: []formField{svcField, optional("timestamp", "backup", "the newest")}, prefill: selectedService, needs: hasServiceOps,
 			confirm: func(v vals) string {
@@ -274,6 +307,16 @@ func actions() []action {
 					return x.Restore(v["service"], v["timestamp"])
 				}))
 			}, covers: []string{"ipc:Restore", "cli:restore"}},
+		{id: "restore-to", group: "Services", title: "restore to a folder", about: "unpack a backup into an empty folder, leaving the service as it is",
+			fields: []formField{svcField, text("dir", "folder", "an empty folder, or a new one"), optional("timestamp", "backup", "the newest")}, prefill: selectedService, needs: hasRunner,
+			run: func(m Model, v vals) (Model, tea.Cmd) {
+				// Through the CLI, which makes a relative folder absolute.
+				args := []string{"restore", v["service"], "--to", v["dir"]}
+				if ts := v["timestamp"]; ts != "" {
+					args = append(args, ts)
+				}
+				return busy(m, "unpacking "+v["service"]+"'s backup", m.cli("restore to a folder", args...))
+			}, covers: []string{"ipc:RestoreTo", "cli:restore"}},
 		{id: "forget", group: "Services", title: "forget", about: "clear the record of a service whose manifest is gone",
 			fields: []formField{svcField}, prefill: selectedService, needs: hasServiceOps,
 			confirm: func(v vals) string { return "Stop " + v["service"] + " and clear its record?" },

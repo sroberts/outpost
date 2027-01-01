@@ -47,6 +47,9 @@ type connectApp struct {
 	Down        string // the app's state in words, when it isn't running
 	Checked     bool
 	Check       *mcpProbe // a check just run, if any
+	// NotMerged says why /mcp leaves the app out, with /mcp on; "" when
+	// it's in, or /mcp is off.
+	NotMerged string
 }
 
 // connectView is the connect page.
@@ -60,6 +63,13 @@ type connectView struct {
 	Internet []connectApp
 	Clients  []connectClient
 	Client   string
+
+	// MergedURL is /mcp, every app's tools at one address, when it's on.
+	// Shape is the setup picked: "one" for that address, "each" for one per
+	// app.
+	MergedURL string
+	Shape     string
+
 	Expiries []tokenExpiry
 	Expiry   string
 	Notice   string
@@ -82,7 +92,17 @@ type connectedView struct {
 	Other      string // the common mcpServers JSON
 	AllowHTTP  bool   // the portal isn't on https, which mcp-remote needs told
 	PortalHost string
+	// Merged is /mcp when the setup reaches the apps through it, and
+	// Separate the apps picked that it leaves out, set up on their own.
+	Merged   string
+	Separate []string
 }
+
+// Connect setups: one address for every app, or one per app.
+const (
+	shapeOne  = "one"
+	shapeEach = "each"
+)
 
 func (g *Gateway) connectUser(w http.ResponseWriter, r *http.Request) (auth.User, bool) {
 	tok, s, u, ok := g.session(r)
@@ -118,7 +138,10 @@ func (g *Gateway) renderConnect(w http.ResponseWriter, r *http.Request, u auth.U
 
 // connectData lists the apps u can open that serve MCP, every one ticked.
 func (g *Gateway) connectData(u auth.User) *connectView {
-	v := &connectView{Clients: connectClients, Client: "code", Expiries: tokenExpiries, Expiry: connectExpiryDefault}
+	v := &connectView{Clients: connectClients, Client: "code", Expiries: tokenExpiries, Expiry: connectExpiryDefault, Shape: shapeEach}
+	if st := g.mcpStatus(); st != nil {
+		v.MergedURL, v.Shape = st.URL, shapeOne
+	}
 	for _, rt := range g.routes.all() {
 		if !allowed(u, rt) {
 			continue
@@ -131,6 +154,9 @@ func (g *Gateway) connectData(u auth.User) *connectView {
 			continue
 		}
 		a := connectApp{Name: rt.Name, Title: title, URL: g.portalOrigin + mcpPrefix + rt.Name, Checked: true}
+		if merged, why := g.mcpMerged(rt); !merged && v.MergedURL != "" {
+			a.NotMerged = why
+		}
 		if rt.Status != "running" {
 			a.Down = "Not running"
 			if rt.Status != "" {
@@ -217,6 +243,10 @@ func (g *Gateway) connectMake(w http.ResponseWriter, r *http.Request, u auth.Use
 		g.renderConnect(w, r, u, status, v)
 	}
 	v.Client, v.Expiry = f.Get("client"), f.Get("expires")
+	// A form from before /mcp, or with it off, sets each app up alone.
+	if v.Shape = f.Get("shape"); v.MergedURL == "" || v.Shape == "" {
+		v.Shape = shapeEach
+	}
 	picked := map[string]bool{}
 	for _, a := range f["app"] {
 		picked[a] = true
@@ -253,6 +283,10 @@ func (g *Gateway) connectMake(w http.ResponseWriter, r *http.Request, u auth.Use
 	case exp == nil:
 		v.Expiry = connectExpiryDefault
 		fail(http.StatusBadRequest, "Pick when the token expires.")
+		return
+	case v.Shape != shapeOne && v.Shape != shapeEach:
+		v.Shape = shapeOne
+		fail(http.StatusBadRequest, "Pick how it reaches the apps.")
 		return
 	}
 	if status, msg := g.recheck(r, u, f.Get("current")); msg != "" {
@@ -299,11 +333,36 @@ func (g *Gateway) connectMake(w http.ResponseWriter, r *http.Request, u auth.Use
 		}(i, rt)
 	}
 	wg.Wait()
-	c.Code, c.Desktop, c.Other = clientSetup(c.Checks, secret, c.AllowHTTP)
+	c.Code, c.Desktop, c.Other = clientSetup(c.setupEntries(v), secret, c.AllowHTTP)
 	g.render(w, r, http.StatusOK, "connected", pageData{
 		Title: "Set up " + label, Who: displayName(u), Username: u.Username, Admin: u.Admin,
 		Connected: c, KeysJS: keysURL,
 	})
+}
+
+// setupEntries are the MCP servers the setup adds: with the one address
+// picked, /mcp for every app in it and each app it leaves out on its own;
+// otherwise one per app. The token is scoped to the apps picked either way.
+func (c *connectedView) setupEntries(v *connectView) []connectApp {
+	if v.Shape != shapeOne {
+		return c.Checks
+	}
+	var out []connectApp
+	merged := false
+	for _, a := range c.Checks {
+		if a.NotMerged != "" {
+			out = append(out, a)
+			c.Separate = append(c.Separate, a.Title)
+			continue
+		}
+		merged = true
+	}
+	if !merged {
+		return out
+	}
+	c.Merged = v.MergedURL
+	// "outpost" is no app's name: the manifest refuses it.
+	return append([]connectApp{{Name: mcpOwnPrefix, URL: v.MergedURL}}, out...)
 }
 
 // clientSetup writes each client's setup for apps, with the token in it.

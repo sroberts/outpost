@@ -15,14 +15,7 @@ func TestUsagePanelSurvivesTheActionReload(t *testing.T) {
 	chrome := findChrome(t)
 	d := startDaemon(t)
 	ctx, _ := newBrowser(t, chrome)
-	must(t, chromedp.Run(ctx,
-		chromedp.Navigate(d.setupURL),
-		chromedp.SendKeys(`input[name="username"]`, adminName, chromedp.ByQuery),
-		chromedp.SendKeys(`input[name="password"]`, adminPassword, chromedp.ByQuery),
-		chromedp.SendKeys(`input[name="confirm"]`, adminPassword, chromedp.ByQuery),
-		chromedp.Submit(`form[action="/setup"]`, chromedp.ByQuery),
-		chromedp.WaitVisible(`li#app-echo.up a.name.go`, chromedp.ByQuery),
-	))
+	setupAdmin(t, ctx, d)
 
 	// Usage needs a sample or two before the row offers a panel.
 	deadline := time.Now().Add(30 * time.Second)

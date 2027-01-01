@@ -27,6 +27,7 @@ import (
 
 	"github.com/sroberts/outpost/internal/auth"
 	"github.com/sroberts/outpost/internal/config"
+	"github.com/sroberts/outpost/internal/mcpagg"
 	"github.com/sroberts/outpost/internal/supervisor"
 	"github.com/sroberts/outpost/internal/theme"
 	outposttsnet "github.com/sroberts/outpost/internal/tsnet"
@@ -211,6 +212,11 @@ type Gateway struct {
 	nodeSecret string
 	// themeNow is the theme being served, rendered: Options.Theme to begin
 	// with, then whatever an admin picks on the Theme page.
+	// mcp reaches apps for the merged MCP endpoint, and mcpLists keeps
+	// their tools; both nil with the endpoint off.
+	mcp      *mcpagg.Client
+	mcpLists *mcpListCache
+
 	themeNow atomic.Pointer[themeFiles]
 	// themes keeps an admin's pick; nil means there's no Theme page.
 	themes ThemeChooser
@@ -294,6 +300,7 @@ func New(opts Options) (*Gateway, error) {
 		g.cookieName = "__Host-outpost"
 	}
 	g.proxy = g.newProxy()
+	g.newMCPGateway()
 	// The origin as a browser writes it in clientDataJSON, which leaves out a
 	// default port that public_url may spell.
 	if g.relyingParty, err = newRelyingParty(g.portalHost, origin(u.Scheme, u.Host), g.cfg.PortalName()); err != nil {
@@ -340,6 +347,7 @@ func (g *Gateway) Serve(ctx context.Context) error {
 	}
 	g.refreshRoutes(ctx)
 	go g.keepRoutesFresh(ctx)
+	go g.keepMCPFresh(ctx)
 	// The daemon closes the stores once Serve returns, so the feed's last
 	// writes have to be done by then, however Serve ends.
 	activityCtx, stopActivity := context.WithCancel(ctx)
@@ -407,6 +415,12 @@ func (g *Gateway) route(w http.ResponseWriter, r *http.Request, host string) {
 		// Ahead of the portal, which may itself be served by address.
 		g.serveTailnetAccess(w, r)
 	case host == g.portalHost:
+		// The merged MCP endpoint, only when it's on; off, /mcp is what
+		// it always was, a portal path where a token is refused.
+		if r.URL.Path == mcpGatewayPath && g.mcp != nil {
+			g.serveMCPGateway(w, r)
+			return
+		}
 		// The one place a token works on the portal: an app's MCP
 		// endpoint, which takes nothing else.
 		if strings.HasPrefix(r.URL.Path, mcpPrefix) {

@@ -47,6 +47,35 @@ type Gateway struct {
 	// their password. Someone without one yet can reach only their account
 	// page until they add one.
 	Require2FA bool `toml:"require_2fa"`
+	// MCP is the one MCP endpoint that merges every app's tools, at
+	// /mcp on the portal. See docs/design/mcp-gateway.md.
+	MCP GatewayMCP `toml:"mcp"`
+}
+
+// GatewayMCP configures the merged MCP endpoint. Off unless Enabled.
+type GatewayMCP struct {
+	Enabled bool `toml:"enabled"`
+	// Tools is how the tools are offered: "direct" (the default), every
+	// app's tools in one list, or "search", four tools that find, describe
+	// and call them, for when there are too many to list.
+	Tools string `toml:"tools"`
+}
+
+// The ways of offering tools at /mcp.
+const (
+	MCPToolsDirect = "direct"
+	MCPToolsSearch = "search"
+)
+
+// Search is whether /mcp offers its tools by search.
+func (m GatewayMCP) Search() bool { return m.Tools == MCPToolsSearch }
+
+func (m GatewayMCP) validate() error {
+	switch m.Tools {
+	case "", MCPToolsDirect, MCPToolsSearch:
+		return nil
+	}
+	return fmt.Errorf("mcp.tools = %q: want %q or %q", m.Tools, MCPToolsDirect, MCPToolsSearch)
 }
 
 // ListenAddr is Listen, or the default.
@@ -110,7 +139,13 @@ func parsePrefix(s string) (netip.Prefix, error) {
 
 func (g Gateway) validate() error {
 	if !g.Enabled {
+		if g.MCP.Enabled {
+			return errors.New("mcp.enabled needs the gateway enabled: /mcp is served on the portal")
+		}
 		return nil
+	}
+	if err := g.MCP.validate(); err != nil {
+		return err
 	}
 	if g.PublicURL == "" {
 		return errors.New("public_url is required when the gateway is enabled")
@@ -263,4 +298,13 @@ func (g Gateway) render(b *strings.Builder) {
 	b.WriteString("# Give the portal its own tailnet node by this name, so public_url\n")
 	b.WriteString("# (https://<name>.<tailnet>.ts.net) answers on the tailnet. Needs Tailscale on.\n")
 	optional("tailscale_name", g.TailscaleName, "outpost")
+	// Only once set, so a file that never had it reads back unchanged.
+	if g.MCP != (GatewayMCP{}) {
+		b.WriteString("\n[gateway.mcp]\n")
+		b.WriteString("# One MCP endpoint, /mcp on the portal, with every app's tools.\n")
+		fmt.Fprintf(b, "enabled = %t\n", g.MCP.Enabled)
+		if g.MCP.Tools != "" {
+			fmt.Fprintf(b, "tools = %q\n", g.MCP.Tools)
+		}
+	}
 }

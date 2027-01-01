@@ -937,7 +937,14 @@ mcp         = true                             # you serve /mcp
 restart_policy = "on-failure"                  # on-failure | always | never
 start_grace_seconds = 15                       # if you are slow to bind
 asset       = "yourservice-${GOOS}-${GOARCH}"  # only if your names are unusual
+
+[bus]                                          # if you use the event bus (§19)
+publishes  = ["workout.moved"]
+subscribes = ["outpost.span.block.moved"]
 ```
+
+`outpost add` names any key it doesn't read, and leaves it out of the manifest,
+so check its output after adding a field that's new to you.
 
 **`${PORT}` is the important one.** Outpost assigns the port — that is how it
 keeps services from colliding (§1) — so a service that takes its port as a flag
@@ -951,6 +958,11 @@ a hand-written manifest gets `OUTPOST_PORT` only if it says so.
 
 Setting a fixed `port` is possible and usually wrong: it removes Outpost's
 ability to avoid a collision with another service on the same machine.
+
+A `[bus]` here is copied into the manifest when the service is added, and the
+operator is shown what it grants. A later release that changes it isn't applied
+for them: `outpost update` shows the new table and the operator pastes it in.
+Your release notes should say when it changes.
 
 Every field is optional, and an operator's explicit flag always wins over what
 you declare here — `--healthcheck /ready` overrides your `healthcheck`. What
@@ -1773,7 +1785,9 @@ operator's `[bus] max_deliver`), or at once when you refuse one with a reason
 ### 1. Declare in the manifest
 
 Declare the events your app publishes (relative to `outpost.<app>.`) and the
-full subjects it subscribes to in `services/<app>.toml`:
+full subjects it subscribes to in `services/<app>.toml`. If you also put the
+same `[bus]` in your release's `outpost.toml` (§14), `outpost add` writes it
+into the manifest for the operator:
 
 ```toml
 [bus]

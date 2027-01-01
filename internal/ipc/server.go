@@ -278,8 +278,13 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 		if err != nil {
 			return errorResponse(err)
 		}
-		return Response{OK: true, Archives: []backup.Archive{archive},
-			Message: fmt.Sprintf("restored %s from %s", req.Service, archive.Timestamp)}
+		msg := fmt.Sprintf("restored %s from %s", req.Service, archive.Timestamp)
+		if _, err := backup.ReadSidecar(archive.Path); errors.Is(err, backup.ErrNoSidecar) {
+			// The restore went ahead, as it must for an archive made before
+			// sidecars, but whoever asked should know it wasn't checked.
+			msg += " (it was made before Outpost recorded checksums, so it couldn't be checked first)"
+		}
+		return Response{OK: true, Archives: []backup.Archive{archive}, Message: msg}
 
 	case CmdUserAdd, CmdUserPasswd, CmdUserRemove, CmdUserList, CmdUserGroups,
 		CmdUserDisable, CmdUserEnable, CmdUserLogout, CmdUserAdmin, CmdUserSignIns, CmdUserTailnet, CmdAuthRotate,
@@ -316,6 +321,39 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 
 	case CmdLogs:
 		return s.dispatchLogs(ctx, req)
+
+	case CmdPrune:
+		if req.Prune == nil {
+			return errorResponse(errors.New("backups.prune: no policy given"))
+		}
+		pruned, err := s.sup.PruneBackups(ctx, req.Service, req.Prune.Policy, req.Prune.DryRun)
+		if err != nil {
+			// What did go is still worth reporting alongside what didn't.
+			resp := errorResponse(err)
+			resp.Pruned = pruned
+			return resp
+		}
+		return Response{OK: true, Pruned: pruned}
+
+	case CmdRestoreTo:
+		archive, note, err := s.sup.RestoreTo(ctx, req.Service, req.Timestamp, req.Dir)
+		if err != nil {
+			return errorResponse(err)
+		}
+		msg := fmt.Sprintf("unpacked %s's backup %s into %s", req.Service, archive.Timestamp, req.Dir)
+		if note != "" {
+			msg += "; " + note
+		}
+		return Response{OK: true, Archives: []backup.Archive{archive}, Message: msg}
+
+	case CmdVerify:
+		verified, err := s.sup.VerifyBackups(ctx, req.Service)
+		if err != nil {
+			resp := errorResponse(err)
+			resp.Verified = verified
+			return resp
+		}
+		return Response{OK: true, Verified: verified}
 
 	case CmdBackups:
 		archives, err := s.sup.ListBackups(ctx, req.Service)

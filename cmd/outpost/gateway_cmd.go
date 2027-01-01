@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/sroberts/outpost/internal/gateway"
@@ -42,17 +43,71 @@ func (a *app) cmdGateway(args []string) error {
 	} else {
 		fmt.Fprintf(a.out, "Apps:    <name>.%s\n", st.Domain)
 	}
+	if st.MCP != nil {
+		fmt.Fprintf(a.out, "MCP:     %s, every app's tools for one access token%s\n", st.MCP.URL, mcpSearchNote(st.MCP))
+	}
 	if len(st.Routes) == 0 {
 		fmt.Fprintln(a.out, "\nNo services routed yet.")
 		return nil
 	}
 	fmt.Fprintln(a.out)
 	tw := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tURL\tPORT\tSTATUS")
-	for _, r := range st.Routes {
-		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\n", r.Name, r.URL, r.Port, r.Status)
+	if st.MCP == nil {
+		fmt.Fprintln(tw, "NAME\tURL\tPORT\tSTATUS")
+		for _, r := range st.Routes {
+			fmt.Fprintf(tw, "%s\t%s\t%d\t%s\n", r.Name, r.URL, r.Port, r.Status)
+		}
+		return tw.Flush()
 	}
-	return tw.Flush()
+	fmt.Fprintln(tw, "NAME\tURL\tPORT\tSTATUS\tIN /MCP")
+	for _, r := range st.Routes {
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\n", r.Name, r.URL, r.Port, r.Status, r.MCP.InMCP())
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, r := range st.Routes {
+		if r.MCP != nil && len(r.MCP.Dropped) > 0 {
+			fmt.Fprintf(a.out, "\n%s: left out of /mcp, as their names can't be merged (they still work at %s): %s\n",
+				r.Name, r.MCP.URL, strings.Join(r.MCP.Dropped, ", "))
+		}
+	}
+	return nil
+}
+
+// mcpSearchNote says, after /mcp's address, that it offers tools by search.
+func mcpSearchNote(m *gateway.MCPGatewayStatus) string {
+	if m.Search {
+		return ", found by search (tools = \"search\")"
+	}
+	return ""
+}
+
+// mcpLine is what `outpost status` says about an app's MCP endpoints,
+// with st from the gateway when it's on. "" says nothing to say.
+func mcpLine(name string, st *gateway.Status) string {
+	if st == nil {
+		return ""
+	}
+	for _, r := range st.Routes {
+		if r.Name != name || r.MCP == nil {
+			continue
+		}
+		m := r.MCP
+		if m.URL == "" {
+			return "no mcp_path, so MCP clients can't reach it through the portal"
+		}
+		switch {
+		case st.MCP == nil:
+			return m.URL
+		case !m.Merged:
+			return m.URL + "; not in " + st.MCP.URL + ": " + m.Note
+		case m.Note != "":
+			return m.URL + "; in " + st.MCP.URL + " (" + m.Note + ")"
+		}
+		return m.URL + "; in " + st.MCP.URL
+	}
+	return ""
 }
 
 // printPortalNode reports the portal's own tailnet node.
