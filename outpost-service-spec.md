@@ -654,6 +654,14 @@ A service conforms when all of these are true.
 - [ ] SHOULD link back to the portal from every page, at the start, from `portal.url` in `/.outpost/frame.json` rather than a hard-coded URL
 - [ ] SHOULD show the signed-in user and sign-out at the end, posting to `sign_out.url`
 
+**Native app** (if it has one, §21)
+- [ ] The app uses the same API as every other client, and the service takes identity from `X-Outpost-User`, never from the app
+- [ ] The app asks for the server's address and an access token, and keeps the token in the Keychain
+- [ ] The app follows no redirects, and treats one, or a `401`, as signed out
+- [ ] Lives in `apple/`, with the Xcode project generated and not committed
+- [ ] Builds from the top with `apple-project`, `apple-test`, `apple-build` and `mac-build`, none of them part of the service's own checks
+- [ ] App releases are tagged `apple-v*`, and never published as the repository's latest release
+
 **Logging**
 - [ ] Logs to stdout and stderr only
 - [ ] Does not buffer log output for long periods
@@ -2111,3 +2119,185 @@ by a test key if you verify it:
 6. Run the background jobs, and confirm each result went to its owner.
 7. Delete Alice's data as the operator would, and return as `alice`. It's
    empty, and Bob's is untouched.
+
+---
+
+## 21. Shipping a native app
+
+A service can have a native client: an iPhone, iPad or Mac app that does what
+its web pages do. Outpost doesn't build, install, sign or update it, and
+never runs it. To Outpost it is a non-browser client of your service, like a
+script with a token. So this section has two halves. The first is what the
+gateway does with such a client, and is derived from the running code like
+the rest of this document. The second is convention: how the services that
+have one lay it out and build it, so that the next one looks the same.
+Outpost enforces none of the second half.
+
+Everything here is optional.
+
+### What the gateway does with a native client
+
+- **It comes in the way a browser does.** The app calls your tailnet HTTPS
+  address and the gateway passes the request to your loopback port. Nothing
+  reaches you directly, and there is no second door to build.
+- **It signs in with an access token.** Each user makes one on their
+  Outpost account page, under Access tokens, or the operator does with
+  `outpost token create <user> --name <device> --app <you>`. The app sends
+  it as `Authorization: Bearer opat_…`, or in `Outpost-Token` if your API
+  wants `Authorization` for itself. The gateway removes the token and
+  hands you the same `X-Outpost-*` headers and identity token a signed-in
+  browser gets (§3). You never see the token and have nothing to verify.
+- **A token that doesn't work gets `401`, never a redirect.** The answer is
+  `401` with `WWW-Authenticate: Bearer`, whether the token is mistyped,
+  expired, revoked or not allowed your app. A request presenting a token is
+  never treated as anonymous, so a wrong one can't fall through to a public
+  path. Wrong guesses from one address are slowed down, so don't retry one.
+- **No credential at all gets the sign-in page.** A `GET` is redirected to
+  the portal's sign-in, which is HTML; anything else is refused with `401`.
+- **Tokens end when the login does.** Changing a password, signing out
+  everywhere or removing the user revokes that user's tokens. A token can
+  also carry an expiry (`--expires 90d`), and can be rotated: the new one
+  replaces it, and the old one goes on working for a day so a device can
+  be moved across.
+- **Streaming responses are passed on as you write them.** The gateway
+  doesn't buffer, so server-sent events and long polls work through it.
+- **The theme is there to read.** `/.outpost/theme.json` on your host is
+  public and carries both renditions (§18).
+- **Outpost's notifications don't reach it.** §17 is Web Push, to browsers.
+  A native app's lock-screen notifications go through Apple, and that is
+  yours to run (below).
+- **A release for the app can break `outpost update`.** Update takes your
+  repository's latest published release that isn't a prerelease, whatever
+  its tag (§14). See Releases below.
+
+### One API, and the server decides
+
+- **Serve the app from the API your other clients use.** A versioned prefix
+  such as `/v1`, with an OpenAPI document if you can. When the app needs
+  something, add it to the API first, in the same pull request, and never
+  to an endpoint only the app knows.
+- **Build no second login.** No app passwords, no device pairing secrets,
+  no API keys of your own for the app. The access token is the credential,
+  and `X-Outpost-User` is who is calling. Take nothing about identity from
+  the request body. The app is one more way in for each user, so everything
+  in §20 applies to what it is shown.
+- **Expect the two to be different versions.** An app on a phone is updated
+  on its own schedule, and the operator updates you on theirs. Ignore
+  fields you don't know, in both directions. Keep an endpoint's meaning
+  once an app has shipped against it, and when the app uses something
+  newer, have it fall back when an older server answers `404`.
+
+### Signing in
+
+- **Ask for the server's address. Never build one in.** The host is the
+  operator's tailnet name, and Tailscale renames a node whose name is taken
+  (§3). Take it as typed, require `https`, and let it be changed later.
+- **Keep the token in the Keychain.** Not in preferences, a file, or an App
+  Group container. Say in your README where to make it, and suggest one
+  token per device, limited to your app, so a lost phone is one revocation.
+- **Don't follow redirects.** A redirect means the request carried no
+  credential and is on its way to a sign-in page; followed, it hands your
+  JSON decoder a page of HTML. Treat it as signed out.
+- **On `401`, stop and ask for a new token.** Keep what the user has typed
+  and anything waiting to be sent. Don't retry with the same token.
+- **Tell "can't reach" from "refused".** A phone that has left the tailnet
+  can't connect at all, and that is the common case, not an error to
+  alarm anyone with. Only a `401` means the token is at fault.
+- **Let a debug build talk to `http://127.0.0.1`.** That is your service run
+  outside Outpost, with no gateway and no token. Release builds take
+  `https` only.
+
+### Away from the tailnet
+
+The app will be opened with no route to you more often than a web page is.
+
+- **Show the last copy, and say how old it is.** Cache what you read.
+- **Save a write on the device before the screen moves on,** then send it
+  when you can. Give each queued write an id the server can recognise, so
+  sending it twice does nothing the second time.
+- **Use a stream for liveness, and don't depend on it.** Reconnect with
+  backoff, and read again whenever the app comes to the front.
+- **Widgets and extensions read a snapshot the app wrote,** in the App
+  Group. They hold no token and make no requests. Keep a database out of
+  the App Group: iOS kills an app that holds a lock on a shared file while
+  suspended.
+
+### Notifications
+
+Web Push from §17 keeps working for browsers and needs nothing from the app.
+For the app itself there are two ways, and they can coexist:
+
+- **Local notifications** the app schedules for itself. No server, no Apple
+  key, and they fire with no network.
+- **Apple's push service,** sent by your service. Take the APNs key, key id,
+  team id and topic as Outpost secrets (§3), and treat push as off when
+  they're unset. The app registers its device token through your API,
+  saying whether it is a development or production build, and you store it
+  against `X-Outpost-User`. Delete a device Apple says is gone (`410`).
+  Apple can read what you send, so put nothing in a title or body you
+  wouldn't show on a lock screen, as with §17.
+
+### Where it lives
+
+The app lives in the service's repository, in **`apple/`** at the top, so a
+change to the API and the app that uses it is one pull request. `apple/`
+and not `ios/`: most of these apps run on the Mac too.
+
+| Path | What |
+|---|---|
+| `apple/project.yml` | the [XcodeGen](https://github.com/yonaskolb/XcodeGen) spec; the `.xcodeproj` is generated and never committed |
+| `apple/.gitignore` | the generated project, `.build/`, `.swiftpm/`, `DerivedData/`, `xcuserdata/`, and the signing file below |
+| `apple/README.md` | what the app is, its layout, and how to build and sign it |
+| a Swift package, `<Name>Kit` | models, the API client, the offline store and sync. No UIKit or SwiftUI, so `swift test` runs on a Mac with no simulator |
+| the app, widget and test targets | thin: views, and the glue to the system |
+| a `Local.xcconfig`, ignored, with a committed `.example` | the developer's signing team, which stays out of the repository |
+
+Most of the logic belongs in the package. It is the part that can be tested
+in seconds, on any Mac and in CI, and the part a widget or a second app
+target can share.
+
+### Building it
+
+The repository's `Makefile` builds the app from the top, with the same
+target names in every service, so nobody has to learn one app's commands:
+
+| Target | Does |
+|---|---|
+| `apple-project` | generates the Xcode project from `apple/project.yml` |
+| `apple-test` | `swift test` on each package |
+| `apple-build` | builds the iPhone and iPad app for the simulator, ad-hoc signed |
+| `mac-build` | builds the Mac app |
+| `apple-open` | generates the project and opens it in Xcode |
+
+- **Keep them out of `check`.** They need a Mac, Xcode and XcodeGen, and
+  the service's own checks must still run on Linux.
+- **Sign ad hoc where you can** (`CODE_SIGN_IDENTITY=-`), so a build needs
+  no team and the simulator's Keychain still works. Where the entitlements
+  need a real certificate, as the Mac sandbox and App Groups do, build
+  unsigned (`CODE_SIGNING_ALLOWED=NO`): it proves the code compiles.
+- **Give the app its own CI job, on a Mac runner,** running the first four
+  targets. Start it only when `apple/`, the `Makefile` or the workflow
+  change: Mac runners cost several times a Linux one, and the service's
+  checks never need one. Install XcodeGen from a pinned release with a
+  checksum.
+- **Build with the oldest Xcode you say you support.** CI's Xcode is often
+  older than yours, and Swift's type checker gives up on long expressions
+  that a newer one accepts. If your README says Xcode 26, CI should prove
+  it.
+
+### Releases
+
+- **Tag the app `apple-vX.Y.Z`.** Plain `v*` tags are the service's, and
+  are the only ones your release workflow should match.
+- **Don't publish a GitHub release for an app tag.** `outpost update`
+  takes the latest published release, finds no binary for the operator's
+  machine on it, and refuses, for every operator, until your next service
+  release. If you want release notes for the app, mark the release as a
+  prerelease, which `outpost update` passes over. The app itself ships
+  through TestFlight or the App Store, not through GitHub.
+- **Let a pull request that only touches `apple/` skip the service's
+  release checks,** and one that doesn't touch it skip the Mac job.
+- **Ship the server side first.** When an app version needs a new
+  endpoint, release the service, give operators time to update, and then
+  release the app. The reverse leaves people with an app their server
+  can't answer.
