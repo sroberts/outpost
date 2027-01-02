@@ -32,7 +32,8 @@ type Model struct {
 
 // LLM is the installation's.
 type LLM interface {
-	// Model is the one in force, or why it can't run a task.
+	// Model is the one in force, or why it can't run a task. Its errors are
+	// tried again as Send's are.
 	Model(ctx context.Context) (Model, error)
 	// Send sends one request and returns the reply. as is who it's counted
 	// under. An error with a Passing() bool method that says true is tried
@@ -71,13 +72,15 @@ type Runner struct {
 	now   func() time.Time
 	pause func(ctx context.Context, d time.Duration)
 
+	slots chan struct{} // one held by each run under way
+
 	mu      sync.Mutex
 	running map[string]bool
 }
 
 // NewRunner readies a Runner.
 func NewRunner(o Options) *Runner {
-	return &Runner{o: o, now: time.Now, running: map[string]bool{}, pause: func(ctx context.Context, d time.Duration) {
+	return &Runner{o: o, now: time.Now, running: map[string]bool{}, slots: make(chan struct{}, atOnce), pause: func(ctx context.Context, d time.Duration) {
 		select {
 		case <-ctx.Done():
 		case <-time.After(d):
@@ -89,6 +92,9 @@ func NewRunner(o Options) *Runner {
 var ErrRunning = errors.New("it is already running")
 
 const (
+	// atOnce is how many tasks run at a time; the rest wait. A local model
+	// does little better with more.
+	atOnce = 2
 	// maxResult bounds what the model is given of one tool's result.
 	maxResult = 64 << 10
 	// maxArgs bounds what is kept of one call's arguments.
@@ -134,12 +140,22 @@ func (r *Runner) Run(ctx context.Context, name, trigger string, on func(Call)) (
 		return Run{}, err
 	}
 	limits := t.Budget.Limits()
-	rctx, cancel := context.WithTimeoutCause(ctx, limits.Timeout, errTimeout)
+	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(r.o.Daemon, cancel)
 	defer stop()
 
-	err = r.loop(rctx, t, limits, &run, on)
+	select {
+	case r.slots <- struct{}{}:
+		defer func() { <-r.slots }()
+		run.Started = r.now() // waiting its turn isn't running
+		var done context.CancelFunc
+		rctx, done = context.WithTimeoutCause(rctx, limits.Timeout, errTimeout)
+		defer done()
+		err = r.loop(rctx, t, limits, &run, on)
+	case <-rctx.Done():
+		err = rctx.Err()
+	}
 	// Why it was stopped, if it was, is more use than what broke as a result.
 	var over overBudget
 	switch {
@@ -178,7 +194,11 @@ type overBudget string
 func (o overBudget) Error() string { return string(o) }
 
 func (r *Runner) loop(ctx context.Context, t *Task, limits Limits, run *Run, on func(Call)) error {
-	m, err := r.o.LLM.Model(ctx)
+	var m Model
+	err := r.retry(ctx, run, func() (err error) {
+		m, err = r.o.LLM.Model(ctx)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -241,18 +261,27 @@ func (r *Runner) loop(ctx context.Context, t *Task, limits Limits, run *Run, on 
 	}
 }
 
-// send sends one request, trying again after a failure that may pass, but
-// only while the run has called nothing. After that it may have changed
+// send sends one request, trying again as retry does.
+func (r *Runner) send(ctx context.Context, run *Run, m Model, body map[string]any) (raw []byte, err error) {
+	err = r.retry(ctx, run, func() (err error) {
+		raw, err = r.o.LLM.Send(ctx, "task:"+run.Task, m, body)
+		return err
+	})
+	return raw, err
+}
+
+// retry asks the LLM something, trying again after a failure that may pass,
+// but only while the run has called nothing. After that it may have changed
 // something, and it stops at the first failure.
-func (r *Runner) send(ctx context.Context, run *Run, m Model, body map[string]any) ([]byte, error) {
+func (r *Runner) retry(ctx context.Context, run *Run, ask func() error) error {
 	for try := 0; ; try++ {
-		raw, err := r.o.LLM.Send(ctx, "task:"+run.Task, m, body)
+		err := ask()
 		if err == nil {
-			return raw, nil
+			return nil
 		}
 		var p interface{ Passing() bool }
 		if len(run.Calls) > 0 || try == len(retryAfter) || ctx.Err() != nil || !errors.As(err, &p) || !p.Passing() {
-			return nil, err
+			return err
 		}
 		r.pause(ctx, retryAfter[try])
 	}
@@ -331,11 +360,8 @@ func offered(t *Task, listed []json.RawMessage, missing []string) (defs []toolDe
 		if _, taken := names[wire]; taken {
 			continue
 		}
-		if len(d.InputSchema) == 0 || string(d.InputSchema) == "null" {
-			d.InputSchema = json.RawMessage(`{"type":"object","properties":{}}`)
-		}
 		names[wire] = d.Name
-		defs = append(defs, toolDef{name: wire, description: d.Description, schema: d.InputSchema})
+		defs = append(defs, toolDef{name: wire, description: d.Description, schema: inputSchema(d.InputSchema)})
 	}
 	for _, app := range t.Apps {
 		if !seen[app] && !slices.Contains(missing, app) && !slices.Contains(silent, app) {
@@ -343,6 +369,28 @@ func offered(t *Task, listed []json.RawMessage, missing []string) (defs []toolDe
 		}
 	}
 	return defs, names, silent
+}
+
+// inputSchema is a tool's schema as every provider takes it. MCP lets one
+// that takes no arguments say only that they are an object; OpenAI refuses
+// the whole request unless it has properties too, if only none.
+func inputSchema(raw json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if len(raw) == 0 || string(raw) == "null" {
+		return json.RawMessage(`{"type":"object","properties":{}}`)
+	}
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw // not ours to guess at
+	}
+	if p := fields["properties"]; len(p) > 0 && string(p) != "null" {
+		return raw
+	}
+	fields["properties"] = json.RawMessage(`{}`)
+	b, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return b
 }
 
 var plainName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
@@ -419,7 +467,11 @@ func resultText(raw json.RawMessage) (string, bool) {
 	for _, c := range r.Content {
 		switch {
 		case c.Type == "text":
-			parts = append(parts, c.Text)
+			// A blank one says nothing, and mustn't stand for the result:
+			// Anthropic refuses a failed result with no content.
+			if strings.TrimSpace(c.Text) != "" {
+				parts = append(parts, c.Text)
+			}
 		case c.Type == "resource" && c.Resource.Text != "":
 			parts = append(parts, c.Resource.Text)
 		case c.Type == "resource_link":

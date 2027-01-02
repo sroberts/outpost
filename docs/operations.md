@@ -313,13 +313,14 @@ refuses entries that escape the target directory, including absolute paths,
   `secrets.db`, `exposure.db`, `ai.db`, `push.db`, `mail.db`), copied while
   the daemon runs;
 - `secrets.key`, which the secrets can't be read without;
-- `portal-theme.json`, `config.toml` and the manifests in `services/`.
+- `portal-theme.json`, `config.toml`, the manifests in `services/` and the
+  tasks in `tasks/`.
 
 Nothing is stopped for it. `outpost backup _outpost` makes one on its own.
 The archive leaves out the **Tailscale auth key**: `config.toml` goes in
 with that line replaced by a comment. Also left out are `state.db` (a cache
 the manifests rebuild), `bin/` (`outpost update` fetches the binaries
-again), the event bus, Tailscale's node state, and logs.
+again), `tasks.db` (the record of tasks' runs), the event bus, Tailscale's node state, and logs.
 
 These archives hold password hashes and keys as they were, so **only the
 newest 7 are kept**, whatever `[backup]` says for apps.

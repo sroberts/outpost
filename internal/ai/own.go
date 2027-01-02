@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 )
 
@@ -18,6 +19,11 @@ func (p passing) Unwrap() error { return p.error }
 
 // Passing says another try might work. Callers look for the method.
 func (passing) Passing() bool { return true }
+
+// mayPass is whether a provider's error status is one that may pass.
+func mayPass(status int) bool {
+	return status >= http.StatusInternalServerError || status == http.StatusTooManyRequests
+}
 
 // ToolLLM is the LLM in force, for Outpost's own use of it with tools. It
 // fails if there is none, or if Ollama says it isn't there or can't call

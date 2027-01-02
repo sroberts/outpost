@@ -21,6 +21,8 @@ const (
 	BudgetExceeded Outcome = "budget_exceeded"
 	Cancelled      Outcome = "cancelled"   // someone stopped it
 	Interrupted    Outcome = "interrupted" // the daemon stopped
+	Skipped        Outcome = "skipped"     // it was due while it was running
+	Missed         Outcome = "missed"      // it was due too long ago to run
 )
 
 // Run is one run of a task.
@@ -87,6 +89,12 @@ CREATE TABLE IF NOT EXISTS calls (
 	bytes  INTEGER NOT NULL,
 	took   INTEGER NOT NULL,
 	PRIMARY KEY (run_id, n)
+);
+CREATE TABLE IF NOT EXISTS marks (
+	task  TEXT PRIMARY KEY,
+	spec  TEXT NOT NULL,
+	is_on INTEGER NOT NULL,
+	since INTEGER NOT NULL
 );`
 
 // Store is tasks.db, the record of runs. The task files are the source of
@@ -158,8 +166,8 @@ func (s *Store) addCall(r *Run) error {
 
 // finish records how r ended, and drops history past what is kept.
 func (s *Store) finish(r *Run) error {
-	_, err := s.db.Exec(`UPDATE runs SET ended = ?, outcome = ?, detail = ?, provider = ?, model = ?, turns = ?, tokens_in = ?, tokens_out = ?, text = ? WHERE id = ?`,
-		r.Ended.UnixMilli(), r.Outcome, r.Detail, r.Provider, r.Model, r.Turns, r.TokensIn, r.TokensOut, r.Text, r.ID)
+	_, err := s.db.Exec(`UPDATE runs SET started = ?, ended = ?, outcome = ?, detail = ?, provider = ?, model = ?, turns = ?, tokens_in = ?, tokens_out = ?, text = ? WHERE id = ?`,
+		r.Started.UnixMilli(), r.Ended.UnixMilli(), r.Outcome, r.Detail, r.Provider, r.Model, r.Turns, r.TokensIn, r.TokensOut, r.Text, r.ID)
 	if err != nil {
 		return fmt.Errorf("record how the run ended: %w", err)
 	}
@@ -168,6 +176,52 @@ func (s *Store) finish(r *Run) error {
 		Running, s.now().Add(-keepFor).UnixMilli(), r.Task, r.Task, keepRuns)
 	if err != nil {
 		return fmt.Errorf("drop old runs: %w", err)
+	}
+	return nil
+}
+
+// mark is how far a task's trigger has been dealt with: every time up to
+// since is done with, for the trigger spec describes.
+type mark struct {
+	spec  string
+	on    bool // whether the task was enabled
+	since time.Time
+}
+
+// marks are every task's.
+func (s *Store) marks() (map[string]mark, error) {
+	rows, err := s.db.Query(`SELECT task, spec, is_on, since FROM marks`)
+	if err != nil {
+		return nil, fmt.Errorf("read when tasks last ran: %w", err)
+	}
+	defer func() { _ = rows.Close() }() // read-only
+	out := map[string]mark{}
+	for rows.Next() {
+		var name string
+		var m mark
+		var since int64
+		if err := rows.Scan(&name, &m.spec, &m.on, &since); err != nil {
+			return nil, fmt.Errorf("read when tasks last ran: %w", err)
+		}
+		m.since = time.UnixMilli(since)
+		out[name] = m
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) mark(task string, m mark) error {
+	_, err := s.db.Exec(`INSERT INTO marks (task, spec, is_on, since) VALUES (?, ?, ?, ?)
+		ON CONFLICT (task) DO UPDATE SET spec = excluded.spec, is_on = excluded.is_on, since = excluded.since`,
+		task, m.spec, m.on, m.since.UnixMilli())
+	if err != nil {
+		return fmt.Errorf("record when it last ran: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) unmark(task string) error {
+	if _, err := s.db.Exec(`DELETE FROM marks WHERE task = ?`, task); err != nil {
+		return fmt.Errorf("forget when %s last ran: %w", task, err)
 	}
 	return nil
 }

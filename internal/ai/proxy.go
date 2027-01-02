@@ -182,11 +182,11 @@ func (s *Service) call(ctx context.Context, c Choice, proto string, body map[str
 	defer func() { _ = resp.Body.Close() }() // read-only
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxReply))
 	if err != nil {
-		return nil, err
+		return nil, passing{fmt.Errorf("read %s's reply: %w", ProviderTitle(c.Provider), err)}
 	}
 	if resp.StatusCode >= 400 {
 		err := fmt.Errorf("%s answered %s: %s", ProviderTitle(c.Provider), resp.Status, ollamaError(b))
-		if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		if mayPass(resp.StatusCode) {
 			return nil, passing{err}
 		}
 		return nil, err
