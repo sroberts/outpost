@@ -35,6 +35,7 @@ import (
 	"github.com/sroberts/outpost/internal/state"
 	"github.com/sroberts/outpost/internal/stats"
 	"github.com/sroberts/outpost/internal/supervisor"
+	"github.com/sroberts/outpost/internal/tasks"
 	outposttsnet "github.com/sroberts/outpost/internal/tsnet"
 	"github.com/sroberts/outpost/internal/version"
 )
@@ -547,6 +548,17 @@ func (a *app) cmdServe(args []string) error {
 	say("supervising %d service(s) from %s", len(sup.Services()), a.servicesDir())
 	say("listening on %s", srv.Addr())
 	watch.finished()
+
+	// Tasks call apps through the gateway, so there are none without it. A
+	// run is over before tasks.db closes: the socket server waits for it.
+	if gw != nil {
+		taskStore, err := tasks.OpenStore(a.tasksPath())
+		if err != nil {
+			return err
+		}
+		defer taskStore.Close()
+		srv.UseTasks(newTaskRunner(ctx, a.tasksDir(), taskStore, aiService, gw, a.config.Tasks, component("tasks")))
+	}
 
 	// Registered before Serve, since the stats command starts it. The
 	// gateway's catalog wants usage from the start, so with the gateway on it

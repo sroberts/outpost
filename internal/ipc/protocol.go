@@ -23,6 +23,7 @@ import (
 	"github.com/sroberts/outpost/internal/gateway"
 	"github.com/sroberts/outpost/internal/mail"
 	"github.com/sroberts/outpost/internal/supervisor"
+	"github.com/sroberts/outpost/internal/tasks"
 )
 
 // Request commands.
@@ -127,6 +128,9 @@ const (
 	CmdBusDLQList   = "bus.dlq.list"
 	CmdBusDLQReplay = "bus.dlq.replay"
 	CmdBusPublish   = "bus.publish"
+
+	// CmdTaskRun streams, as bus.tail does, until the run ends.
+	CmdTaskRun = "task.run"
 )
 
 // Timeouts. Most commands are near-instant queries against the supervisor's
@@ -197,6 +201,8 @@ type Request struct {
 	Exposure *ExposureRequest `json:"exposure,omitempty"`
 	// Bus carries the bus.* commands' arguments.
 	Bus *BusRequest `json:"bus,omitempty"`
+	// Task carries the task.* commands' arguments.
+	Task *TaskRequest `json:"task,omitempty"`
 }
 
 // UserRequest is the argument to a user.* command. Password is in clear: it
@@ -392,6 +398,10 @@ type Response struct {
 	// BusPartial, with BusEvents or BusDLQ, says the browse ran out of time
 	// before the oldest message: those are only the newest matches.
 	BusPartial *bus.PartialError `json:"bus_partial,omitempty"`
+
+	// TaskCall and TaskRun are the frames of task.run.
+	TaskCall *tasks.Call `json:"task_call,omitempty"`
+	TaskRun  *tasks.Run  `json:"task_run,omitempty"`
 }
 
 // errorResponse builds a failure reply.

@@ -28,7 +28,7 @@ type Log struct {
 var (
 	LogLevels     = []string{"debug", "info", "warn", "error"}
 	LogFormats    = []string{"text", "json", "logfmt"}
-	LogComponents = []string{"supervisor", "gateway", "ipc", "ai", "mail", "tsnet", "stats"}
+	LogComponents = []string{"supervisor", "gateway", "ipc", "ai", "mail", "tsnet", "stats", "tasks"}
 )
 
 // LevelName is the level to write at, with the default filled in.
