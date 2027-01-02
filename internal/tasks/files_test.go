@@ -218,3 +218,69 @@ func TestParseWhen(t *testing.T) {
 		}
 	}
 }
+
+// A file that can't even be read is still shown, and can be removed.
+func TestShowAndRemove_LinkToNothing(t *testing.T) {
+	r := newFiles(t)
+	if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), filepath.Join(r.o.Dir, "link.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if i, body, err := r.Show("link"); err != nil || i.Problem == "" || body != "" {
+		t.Errorf("show: %+v, %q, %v", i, body, err)
+	}
+	if _, err := r.Enable("link", false); err == nil {
+		t.Error("enable: no error")
+	}
+	if _, err := r.Remove("link"); err != nil {
+		t.Errorf("remove: %v", err)
+	}
+	if _, err := r.Add("link", Draft{Owner: "scott", Prompt: "x", Apps: []string{"span"}}); err != nil {
+		t.Errorf("add after: %v", err)
+	}
+}
+
+// A time that comes before the scheduler has looked at the change still counts.
+func TestAddAndEnable_DueBeforeTheNextPoll(t *testing.T) {
+	for name, d := range map[string]Draft{
+		"at":       {At: time.Date(2027, 1, 4, 7, 0, 0, 0, time.UTC)},
+		"schedule": {Schedule: "0 7 * * *"},
+	} {
+		h := newSched(t, "2027-01-04 06:00", spanTask)
+		if _, err := h.r.Remove("t"); err != nil {
+			t.Fatal(err)
+		}
+		h.at("2027-01-04 06:59", true)
+		d.Owner, d.Prompt, d.Apps = "scott", "x", []string{"span"}
+		if _, err := h.r.Add("t", d); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		h.at("2027-01-04 07:00", true)
+		h.want(Completed)
+		h.at("2027-01-04 07:01", true)
+		h.want(Completed)
+	}
+
+	h := newSched(t, "2027-01-04 06:00", daily+"\nenabled = false")
+	h.at("2027-01-05 06:59", true)
+	if _, err := h.r.Enable("t", true); err != nil {
+		t.Fatal(err)
+	}
+	h.at("2027-01-05 07:00", true)
+	h.want(Completed)
+}
+
+// Turning a task off and on works however its one time is written.
+func TestEnable_At(t *testing.T) {
+	for _, at := range []string{`"2027-01-05T09:00:00-05:00"`, `2027-01-05T09:00:00-05:00`, `"2027-01-05T09:00:00Z"`} {
+		r := newFiles(t)
+		if err := os.WriteFile(filepath.Join(r.o.Dir, "t.toml"), []byte(spanTask+"at = "+at+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if i, err := r.Enable("t", false); err != nil || i.On {
+			t.Errorf("%s: off: %+v, %v", at, i, err)
+		}
+		if i, err := r.Enable("t", true); err != nil || i.Next.IsZero() {
+			t.Errorf("%s: on: %+v, %v", at, i, err)
+		}
+	}
+}

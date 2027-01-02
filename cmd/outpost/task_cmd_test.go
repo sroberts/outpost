@@ -121,3 +121,12 @@ func TestTaskCommands(t *testing.T) {
 	fails("--owner", "add", "new", "--app", "span", "--prompt", "x")
 	ok([]string{"added"}, "add", "new", "--app", "span", "--prompt", "x", "--owner", "alice")
 }
+
+// Sent as JSON, a prompt in another encoding would be changed on the way.
+func TestTaskAdd_RefusesInvalidUTF8(t *testing.T) {
+	withStdin(t, "caf\xe9")
+	_, _, err := runCLI(t, newHome(t), "task", "add", "new", "--app", "span", "--prompt-file", "-")
+	if err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Errorf("%v", err)
+	}
+}

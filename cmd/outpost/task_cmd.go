@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"text/tabwriter"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/log"
 
@@ -214,6 +215,10 @@ func (a *app) taskAdd(args []string) error {
 		if d.Prompt, err = readPrompt(*promptFile); err != nil {
 			return err
 		}
+	}
+	if !utf8.ValidString(d.Prompt) {
+		// Checked here because JSON would quietly put U+FFFD in its place.
+		return errors.New("task add: the prompt is not valid UTF-8")
 	}
 	if *at != "" {
 		if d.At, err = tasks.ParseWhen(*at, time.Now()); err != nil {

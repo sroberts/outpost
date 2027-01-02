@@ -137,13 +137,14 @@ func (r *Runner) path(name string) (string, error) {
 	return filepath.Join(r.o.Dir, name+".toml"), nil
 }
 
-// existing is path for a task that has to be there.
+// existing is path for a task that has to be there. A link to nothing is
+// there: it's listed, and can be removed.
 func (r *Runner) existing(name string) (string, error) {
 	file, err := r.path(name)
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("there is no task %s: its file would be %s", name, file)
 	} else if err != nil {
 		return "", err
@@ -194,13 +195,10 @@ func (r *Runner) List() ([]Info, error) {
 	return out, nil
 }
 
-// Show is how one task stands, and its file as it is.
+// Show is how one task stands, and its file as it is. One that can't be read
+// has that as its Problem, as in List.
 func (r *Runner) Show(name string) (Info, string, error) {
 	file, err := r.existing(name)
-	if err != nil {
-		return Info{}, "", err
-	}
-	body, err := os.ReadFile(file)
 	if err != nil {
 		return Info{}, "", err
 	}
@@ -208,7 +206,11 @@ func (r *Runner) Show(name string) (Info, string, error) {
 	if err != nil {
 		return Info{}, "", err
 	}
-	t, err := Parse(name, body)
+	var t *Task
+	body, err := os.ReadFile(file)
+	if err == nil {
+		t, err = Parse(name, body)
+	}
 	i := r.info(name, file, t, err)
 	if run, ok := last[name]; ok {
 		i.Last = &run
@@ -227,8 +229,9 @@ func (r *Runner) Add(name string, d Draft) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	if !t.At.IsZero() && !t.At.After(r.now()) {
-		return Info{}, fmt.Errorf("%s has passed", clock(t.At.In(r.now().Location())))
+	now := r.now()
+	if !t.At.IsZero() && !t.At.After(now) {
+		return Info{}, fmt.Errorf("%s has passed", clock(t.At.In(now.Location())))
 	}
 	// As a run would, so an owner who can't have tasks is told now.
 	tools, err := r.o.Open(t, "check")
@@ -247,10 +250,24 @@ func (r *Runner) Add(name string, d Draft) (Info, error) {
 	if err := os.MkdirAll(r.o.Dir, 0o700); err != nil {
 		return Info{}, err
 	}
+	if err := r.startFrom(t, now); err != nil {
+		return Info{}, err
+	}
 	if err := replaceFile(file, []byte(body), 0o600); err != nil {
 		return Info{}, err
 	}
 	return r.info(name, file, t, nil), nil
+}
+
+// startFrom has t's trigger count from now, and not from when the scheduler
+// next looks: a time that came in between would be passed over. It goes before
+// the file is written, since after it a run could already have been made. If
+// the write then fails, the next poll puts the mark right.
+func (r *Runner) startFrom(t *Task, now time.Time) error {
+	if _, spec := t.trigger(); spec != "" {
+		return r.o.Store.mark(t.Name, mark{spec: spec, on: t.On(), since: now})
+	}
+	return nil
 }
 
 // enabledLine is a line that may set enabled. It may also be a line of the
@@ -286,6 +303,11 @@ func (r *Runner) Enable(name string, on bool) (Info, error) {
 		edited, now, ok := setEnabled(t, string(body), on)
 		if !ok {
 			return Info{}, fmt.Errorf("couldn't change only that in %s; set enabled = %t there by hand", file, on)
+		}
+		if on {
+			if err := r.startFrom(now, r.now()); err != nil {
+				return Info{}, err
+			}
 		}
 		if err := replaceFile(file, []byte(edited), fi.Mode().Perm()); err != nil {
 			return Info{}, err
