@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -37,14 +38,27 @@ tailscale_name = %q
 	}
 }
 
+// handedOut is every port freePort has returned in this run.
+var handedOut sync.Map
+
+// freePort returns a port nothing is listening on, and never the same one
+// twice: the kernel may offer a port again once it's closed, and two services
+// declared on one port are an invalid manifest.
 func freePort(t *testing.T) int {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 100 {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := ln.Addr().(*net.TCPAddr).Port
+		ln.Close()
+		if _, taken := handedOut.LoadOrStore(port, true); !taken {
+			return port
+		}
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
+	t.Fatal("no free port that hasn't been handed out already")
+	return 0
 }
 
 // runCLI invokes a command against an isolated home and returns its output.
