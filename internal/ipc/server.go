@@ -37,6 +37,7 @@ type Server struct {
 	mail     gateway.Mail
 	bus      BusService
 	tasks    TaskRunner
+	files    TaskFiles
 	exposure gateway.Exposure
 	gateway  GatewayStatus
 	stats    StatsSource
@@ -313,6 +314,9 @@ func (s *Server) dispatch(ctx context.Context, req Request) Response {
 
 	case CmdBusStreams, CmdBusEvents, CmdBusConsumers, CmdBusDLQList, CmdBusDLQReplay, CmdBusPublish:
 		return s.dispatchBus(ctx, req)
+
+	case CmdTaskList, CmdTaskShow, CmdTaskAdd, CmdTaskEnable, CmdTaskRemove, CmdTaskRuns, CmdTaskPast:
+		return s.dispatchTask(ctx, req)
 
 	case CmdGatewayStatus:
 		if s.gateway == nil {

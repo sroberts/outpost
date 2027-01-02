@@ -131,6 +131,14 @@ const (
 
 	// CmdTaskRun streams, as bus.tail does, until the run ends.
 	CmdTaskRun = "task.run"
+	// The rest work on the task files, and the record of runs.
+	CmdTaskList   = "task.list"
+	CmdTaskShow   = "task.show"
+	CmdTaskAdd    = "task.add"
+	CmdTaskEnable = "task.enable"
+	CmdTaskRemove = "task.rm"
+	CmdTaskRuns   = "task.runs"
+	CmdTaskPast   = "task.past"
 )
 
 // Timeouts. Most commands are near-instant queries against the supervisor's
@@ -399,7 +407,13 @@ type Response struct {
 	// before the oldest message: those are only the newest matches.
 	BusPartial *bus.PartialError `json:"bus_partial,omitempty"`
 
-	// TaskCall and TaskRun are the frames of task.run.
+	// Tasks is task.list's result, and the one task of task.show, .add and
+	// .enable. TaskFile is its file, from task.show; TaskRuns are task.runs'.
+	Tasks    []tasks.Info `json:"tasks,omitempty"`
+	TaskFile string       `json:"task_file,omitempty"`
+	TaskRuns []tasks.Run  `json:"task_runs,omitempty"`
+	// TaskCall and TaskRun are the frames of task.run. TaskRun is
+	// task.past's result too.
 	TaskCall *tasks.Call `json:"task_call,omitempty"`
 	TaskRun  *tasks.Run  `json:"task_run,omitempty"`
 }

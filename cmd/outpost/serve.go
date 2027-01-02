@@ -561,6 +561,7 @@ func (a *app) cmdServe(args []string) error {
 		defer taskStore.Close()
 		runner := newTaskRunner(ctx, a.tasksDir(), taskStore, aiService, gw, a.config.Tasks, component("tasks"))
 		srv.UseTasks(runner)
+		srv.UseTaskFiles(runner)
 		go func() {
 			defer close(tasksDone)
 			runner.Schedule(ctx)

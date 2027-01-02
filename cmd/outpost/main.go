@@ -140,7 +140,18 @@ which apps reach at OUTPOST_AI_URL with their own OUTPOST_AI_TOKEN):
   ai regenerate <service>  give an app a new token; it restarts
 
 Tasks (prompts in ~/.outpost/tasks that the LLM works through with apps' tools):
+  task list                every task, when it next runs and how it last went
+  task show <name>         one task, and its file
+  task add <name> --app A... --prompt TEXT
+                           write a new one (--prompt-file F, or - for stdin;
+                           --schedule "0 7 * * 1-5" or --at "tomorrow 09:00";
+                           --owner U, --tools GLOB, --hide-tools GLOB, --off;
+                           --write offers tools that change things too)
+  task enable <name>       let its schedule or time start it
+  task disable <name>      stop that; it still runs when asked
+  task rm <name>           delete its file (--yes)
   task run <name>          run one now, and wait for its result
+  task runs <name> [run]   its past runs, or what one did and said
 
 Event bus (embedded NATS/JetStream CloudEvents bus for app-to-app events):
   bus streams              list streams and bus status

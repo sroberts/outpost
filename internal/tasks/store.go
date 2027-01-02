@@ -228,7 +228,22 @@ func (s *Store) unmark(task string) error {
 
 // Runs are a task's runs, newest first, without their calls.
 func (s *Store) Runs(task string) ([]Run, error) {
-	rows, err := s.db.Query(selectRuns+` WHERE task = ? ORDER BY id DESC`, task)
+	return s.query(selectRuns+` WHERE task = ? ORDER BY id DESC`, task)
+}
+
+// last is each task's newest run, without its text or calls.
+func (s *Store) last() (map[string]Run, error) {
+	runs, err := s.query(selectRuns + ` WHERE id IN (SELECT MAX(id) FROM runs GROUP BY task)`)
+	out := map[string]Run{}
+	for _, r := range runs {
+		r.Text = ""
+		out[r.Task] = r
+	}
+	return out, err
+}
+
+func (s *Store) query(q string, args ...any) ([]Run, error) {
+	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read runs: %w", err)
 	}
