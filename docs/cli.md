@@ -120,8 +120,34 @@ outpost ai reset llm|system1     go back to config.toml's
 outpost ai test llm|system1      send it one small request
 outpost ai regenerate <service>  give an app a new token; it restarts
 
-outpost task run <name>          run ~/.outpost/tasks/<name>.toml now, and wait for its result
 ```
+
+Tasks are prompts the LLM works through with apps' tools, each a file in
+`~/.outpost/tasks/`:
+
+```
+outpost task list                every task, when it next runs and how it last went
+outpost task show <name>         one task, and its file
+outpost task add <name> --app A... --prompt TEXT
+                                 write a new one, run as you if you're the only
+                                 user, or as --owner U
+  --prompt-file F                read the prompt from a file, or - for stdin
+  --schedule "0 7 * * 1-5"       run on a cron schedule, or
+  --at "tomorrow 09:00"          run once; "fri 17:30" and "2027-01-04 09:00" do too
+  --write                        offer tools that change things, not only those
+                                 their app marks as read-only
+  --tools GLOB, --hide-tools GLOB
+                                 narrow the tools, by names like span__get_day
+  --off                          don't let the schedule start it yet
+outpost task enable <name>       let its schedule or time start it
+outpost task disable <name>      stop that; it still runs when asked
+outpost task rm <name> [--yes]   delete its file; its past runs are kept
+outpost task run <name>          run it now, and wait for its result
+outpost task runs <name> [run]   its past runs, or what one did and said
+```
+
+Budgets and the rest are set in the file, and a change to it is picked up
+within seconds.
 
 Mail, as the portal's Mail page and each app's Mail panel do:
 

@@ -76,6 +76,8 @@ type Runner struct {
 
 	mu      sync.Mutex
 	running map[string]bool
+
+	files sync.Mutex // held while a task file is changed
 }
 
 // NewRunner readies a Runner.

@@ -336,21 +336,14 @@ func (t *Task) validateGlobs(key string, globs []string) []error {
 // left out with its error, and the rest are still read: one task's mistake
 // mustn't stop the others. No directory is no tasks.
 func LoadDir(dir string) ([]*Task, []error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
+	files, err := taskFiles(dir)
 	if err != nil {
 		return nil, []error{err}
 	}
 	var tasks []*Task
 	var errs []error
-	for _, e := range entries {
-		// An editor's temporary files begin with a dot.
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".toml") || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		t, err := Load(filepath.Join(dir, e.Name()))
+	for _, file := range files {
+		t, err := Load(file)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -358,4 +351,24 @@ func LoadDir(dir string) ([]*Task, []error) {
 		tasks = append(tasks, t)
 	}
 	return tasks, errs
+}
+
+// taskFiles are the paths of dir's task files, by name.
+func taskFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, e := range entries {
+		// An editor's temporary files begin with a dot.
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".toml") || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		files = append(files, filepath.Join(dir, e.Name()))
+	}
+	return files, nil
 }
