@@ -67,6 +67,12 @@ func (r *Runner) Schedule(ctx context.Context) {
 
 // poll reads the task files and starts what is due.
 func (s *scheduler) poll(ctx context.Context) {
+	if ctx.Err() != nil {
+		// Stopping, perhaps as the ticker fired. A run started now would only
+		// be cut off, and its time marked as dealt with; the next daemon
+		// makes it instead.
+		return
+	}
 	now, told := s.r.now(), map[string]bool{}
 	problem := func(err error) {
 		if told[err.Error()] = true; !s.told[err.Error()] { // once, not at every poll

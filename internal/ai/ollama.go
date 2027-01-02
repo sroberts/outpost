@@ -142,15 +142,19 @@ func (o *ollama) call(ctx context.Context, method, path string, body, into any) 
 	}
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("can't reach Ollama at %s: %w", o.base, unwrapURL(err))
+		return passing{fmt.Errorf("can't reach Ollama at %s: %w", o.base, unwrapURL(err))}
 	}
 	defer func() { _ = resp.Body.Close() }() // read-only
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxOllamaReply))
 	if err != nil {
-		return fmt.Errorf("read Ollama's reply: %w", err)
+		return passing{fmt.Errorf("read Ollama's reply: %w", err)}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the Ollama server answered %s: %s", resp.Status, ollamaError(b))
+		err := fmt.Errorf("the Ollama server answered %s: %s", resp.Status, ollamaError(b))
+		if mayPass(resp.StatusCode) {
+			return passing{err}
+		}
+		return err
 	}
 	if err := json.Unmarshal(b, into); err != nil {
 		return fmt.Errorf("the Ollama server's reply to %s isn't what Outpost expects: %w", path, err)

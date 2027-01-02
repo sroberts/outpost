@@ -16,6 +16,7 @@ import (
 	"github.com/sroberts/outpost/internal/backup"
 	"github.com/sroberts/outpost/internal/config"
 	"github.com/sroberts/outpost/internal/manifest"
+	"github.com/sroberts/outpost/internal/tasks"
 )
 
 // The daemon's own data, as backups/_outpost archives it (docs/design/
@@ -54,18 +55,32 @@ func (a *app) stageOutpost(dir string) error {
 		return err
 	}
 
-	entries, err := os.ReadDir(a.servicesDir())
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", a.servicesDir(), err)
+	if err := stageDir(a.servicesDir(), filepath.Join(dir, "services")); err != nil {
+		return err
 	}
-	if err := os.Mkdir(filepath.Join(dir, "services"), 0o700); err != nil {
+	// None until someone writes a task. tasks.db is left out: it's the
+	// record of runs, and losing it can skip one but never repeat one.
+	if _, err := os.Stat(a.tasksDir()); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return stageDir(a.tasksDir(), filepath.Join(dir, tasks.Dir))
+}
+
+// stageDir copies the files of src, but not its directories, into a new
+// directory dst, which is empty if src isn't there.
+func stageDir(src, dst string) error {
+	entries, err := os.ReadDir(src)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", src, err)
+	}
+	if err := os.Mkdir(dst, 0o700); err != nil {
 		return err
 	}
 	for _, e := range entries {
 		if !e.Type().IsRegular() {
 			continue
 		}
-		if err := copyIfPresent(filepath.Join(a.servicesDir(), e.Name()), filepath.Join(dir, "services", e.Name())); err != nil {
+		if err := copyIfPresent(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
 			return err
 		}
 	}
@@ -219,7 +234,7 @@ func (a *app) restoreOutpost(timestamp string) error {
 	// Only these names are ever written into the home, whatever the archive
 	// holds.
 	var restored []string
-	names := append(append(append([]string{}, outpostDatabases...), outpostFiles...), outpostConfig, "services")
+	names := append(append(append([]string{}, outpostDatabases...), outpostFiles...), outpostConfig, "services", tasks.Dir)
 	for _, name := range names {
 		src := filepath.Join(from, name)
 		if _, err := os.Lstat(src); err != nil {
@@ -255,7 +270,7 @@ func (a *app) restoreOutpost(timestamp string) error {
 	fmt.Fprintln(a.out, "  - users and passwords; sign-ins and access tokens made since are gone")
 	fmt.Fprintln(a.out, "  - secrets: any rotated since are back to their old values, which may have been revoked")
 	fmt.Fprintln(a.out, "  - push subscriptions made since are gone")
-	fmt.Fprintln(a.out, "  - config.toml and the service manifests")
+	fmt.Fprintln(a.out, "  - config.toml, the service manifests, and tasks if the backup has any")
 	if !keptKey {
 		fmt.Fprintln(a.out, "\nThe backup doesn't hold the Tailscale auth key. Set it again with `outpost config --authkey`, or set TS_AUTHKEY.")
 	}

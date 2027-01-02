@@ -190,6 +190,7 @@ func (c *anthropicChat) read(raw []byte) (reply, error) {
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return reply{}, fmt.Errorf("the LLM's reply isn't what Outpost expects: %w", err)
 	}
+	var whole []json.RawMessage
 	var blocks []struct {
 		Type  string          `json:"type"`
 		Text  string          `json:"text"`
@@ -197,12 +198,18 @@ func (c *anthropicChat) read(raw []byte) (reply, error) {
 		Name  string          `json:"name"`
 		Input json.RawMessage `json:"input"`
 	}
-	if err := json.Unmarshal(r.Content, &blocks); err != nil {
+	if err := errors.Join(json.Unmarshal(r.Content, &blocks), json.Unmarshal(r.Content, &whole)); err != nil {
 		return reply{}, fmt.Errorf("the LLM's reply isn't what Outpost expects: %w", err)
 	}
 	out := reply{in: r.Usage.In + r.Usage.CacheRead + r.Usage.CacheCreate, out: r.Usage.Out}
 	var text []string
-	for _, b := range blocks {
+	kept := []json.RawMessage{}
+	for i, b := range blocks {
+		// The API can send a blank text block, but refuses one sent back.
+		if b.Type == "text" && strings.TrimSpace(b.Text) == "" {
+			continue
+		}
+		kept = append(kept, whole[i])
 		switch b.Type {
 		case "text":
 			text = append(text, b.Text)
@@ -218,9 +225,9 @@ func (c *anthropicChat) read(raw []byte) (reply, error) {
 	default:
 		out.cut = fmt.Sprintf("the LLM stopped early (%s)", r.StopReason)
 	}
-	// Whole and unchanged: thinking blocks are signed, and have to go back
+	// Each block whole and unchanged: thinking blocks are signed, and have to go back
 	// as they came.
-	c.messages = append(c.messages, map[string]any{"role": "assistant", "content": r.Content})
+	c.messages = append(c.messages, map[string]any{"role": "assistant", "content": kept})
 	return out, nil
 }
 
