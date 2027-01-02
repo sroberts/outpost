@@ -550,14 +550,23 @@ func (a *app) cmdServe(args []string) error {
 	watch.finished()
 
 	// Tasks call apps through the gateway, so there are none without it. A
-	// run is over before tasks.db closes: the socket server waits for it.
+	// run is over before tasks.db closes: the socket server waits for those
+	// it was asked for, and tasksDone for the rest.
+	tasksDone := make(chan struct{})
 	if gw != nil {
 		taskStore, err := tasks.OpenStore(a.tasksPath())
 		if err != nil {
 			return err
 		}
 		defer taskStore.Close()
-		srv.UseTasks(newTaskRunner(ctx, a.tasksDir(), taskStore, aiService, gw, a.config.Tasks, component("tasks")))
+		runner := newTaskRunner(ctx, a.tasksDir(), taskStore, aiService, gw, a.config.Tasks, component("tasks"))
+		srv.UseTasks(runner)
+		go func() {
+			defer close(tasksDone)
+			runner.Schedule(ctx)
+		}()
+	} else {
+		close(tasksDone)
 	}
 
 	// Registered before Serve, since the stats command starts it. The
@@ -698,6 +707,7 @@ func (a *app) cmdServe(args []string) error {
 	if err := <-serveErr; err != nil {
 		sayErr("socket server: %v", err)
 	}
+	<-tasksDone
 	<-gwDone
 	<-publicDone
 	<-aiDone

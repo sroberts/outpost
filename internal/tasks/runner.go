@@ -71,13 +71,15 @@ type Runner struct {
 	now   func() time.Time
 	pause func(ctx context.Context, d time.Duration)
 
+	slots chan struct{} // one held by each run under way
+
 	mu      sync.Mutex
 	running map[string]bool
 }
 
 // NewRunner readies a Runner.
 func NewRunner(o Options) *Runner {
-	return &Runner{o: o, now: time.Now, running: map[string]bool{}, pause: func(ctx context.Context, d time.Duration) {
+	return &Runner{o: o, now: time.Now, running: map[string]bool{}, slots: make(chan struct{}, atOnce), pause: func(ctx context.Context, d time.Duration) {
 		select {
 		case <-ctx.Done():
 		case <-time.After(d):
@@ -89,6 +91,9 @@ func NewRunner(o Options) *Runner {
 var ErrRunning = errors.New("it is already running")
 
 const (
+	// atOnce is how many tasks run at a time; the rest wait. A local model
+	// does little better with more.
+	atOnce = 2
 	// maxResult bounds what the model is given of one tool's result.
 	maxResult = 64 << 10
 	// maxArgs bounds what is kept of one call's arguments.
@@ -134,12 +139,22 @@ func (r *Runner) Run(ctx context.Context, name, trigger string, on func(Call)) (
 		return Run{}, err
 	}
 	limits := t.Budget.Limits()
-	rctx, cancel := context.WithTimeoutCause(ctx, limits.Timeout, errTimeout)
+	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(r.o.Daemon, cancel)
 	defer stop()
 
-	err = r.loop(rctx, t, limits, &run, on)
+	select {
+	case r.slots <- struct{}{}:
+		defer func() { <-r.slots }()
+		run.Started = r.now() // waiting its turn isn't running
+		var done context.CancelFunc
+		rctx, done = context.WithTimeoutCause(rctx, limits.Timeout, errTimeout)
+		defer done()
+		err = r.loop(rctx, t, limits, &run, on)
+	case <-rctx.Done():
+		err = rctx.Err()
+	}
 	// Why it was stopped, if it was, is more use than what broke as a result.
 	var over overBudget
 	switch {
